@@ -72,22 +72,45 @@
   }
 
   // The whole screen: no tabs, address bar or window frame. Browsers
-  // only allow it right after a key press or click, and Esc always
-  // leaves it.
+  // only allow it right after a key press or click.
+  //
+  // Esc pauses, so it must not also leave fullscreen: where the browser
+  // lets a page have the Esc key (Chrome, Edge, Brave...), one press
+  // pauses and two quick presses leave. Elsewhere Esc leaves as usual.
   const page = document.documentElement;
   const fullscreenButton = document.getElementById("fullscreen-btn");
   Game.toggleFullscreen = function () {
     if (!page.requestFullscreen) { Game.toast("Fullscreen isn't available here"); return; }
     const change = document.fullscreenElement
       ? document.exitFullscreen() : page.requestFullscreen({ navigationUI: "hide" });
-    if (change) change.catch(function () { Game.toast("The browser refused fullscreen"); });
+    if (change) {
+      change.then(function () {
+        if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) {
+          navigator.keyboard.lock(["Escape"]).catch(function () {});
+        }
+      }, function () { Game.toast("The browser refused fullscreen"); });
+    }
   };
+  let lastEscape = 0;
+  document.addEventListener("keydown", function (e) {
+    if (e.code !== "Escape" || e.repeat || !document.fullscreenElement) return;
+    const now = performance.now();
+    if (now - lastEscape < 500) {
+      lastEscape = 0;
+      document.exitFullscreen().catch(function () {});
+    } else {
+      lastEscape = now;
+      if (document.pointerLockElement) document.exitPointerLock(); // pauses
+      Game.toast("Esc again quickly: leave fullscreen");
+    }
+  });
   fullscreenButton.classList.toggle("hidden", !page.requestFullscreen);
   fullscreenButton.addEventListener("click", function () {
     fullscreenButton.blur(); // or the next Space would press it again
     Game.toggleFullscreen();
   });
   document.addEventListener("fullscreenchange", function () {
+    if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     Game.pixelText(fullscreenButton, document.fullscreenElement ? "Leave fullscreen" : "Fullscreen");
   });
 
