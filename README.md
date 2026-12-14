@@ -29,6 +29,8 @@ python3 -m http.server 8000
 | Enter | Command palette — jump time of day, teleport, tune fog/resolution |
 | 1 / 2 / 3 | Picture height: about 240 (default) / 360 / 480 lines |
 | + / − | Fog distance |
+| P | Save a screenshot (PNG, without the on-screen text) |
+| M | Sound on / off |
 | Touch | Left thumb joystick, right thumb drag to look |
 
 ## What's in the scene
@@ -70,6 +72,11 @@ purely to judge the look at different hours.)
   the terrain shader reads. Nothing is laid on top of the terrain, so
   nothing flickers against it.
 
+- **Sound.** Also generated, at 11 kHz and 8 bits, so there are no audio
+  files. Footsteps change with the ground; wind, the campfire and the
+  pond loop; crows call by day and an owl by night; the chapel bell
+  rings at 6:00, 12:00 and 18:00.
+
 ## Project structure
 
 ```
@@ -86,6 +93,7 @@ js/models/           one file per model or family; kit.js has shared roofs,
 js/world/core.js     terrain, ground painting, sky, pond, grass, smoke
 js/maps/prototype.js the bundled map as data (see docs/map-format.md)
 js/ui.js             pixel font and on-screen messages
+js/sound.js          every sound, generated at 11 kHz / 8 bits; ambience
 js/player.js         first-person controls, collision, touch
 js/time.js           time of day: sky, fog and light colours
 js/palette.js        command palette (Enter)

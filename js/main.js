@@ -1,6 +1,7 @@
 // ------------------------------------------------------------------
 // Entry point: builds the world and runs the game loop.
 //   1 / 2 / 3  internal resolution      + / -  fog distance
+//   P  save a screenshot                M  sound on / off
 // ?view=village (see VIEWS) starts at a fixed spot, &time=21.5 stops
 // the clock at that hour. Handy for quick visual checks.
 // ------------------------------------------------------------------
@@ -47,10 +48,35 @@
     Game.toast("Resolution: " + cfg.resolutionModes[mode].name);
   };
 
+  // Saves the picture, without the interface, as a PNG. The canvas can
+  // only be read right after drawing, so the next frame does the work.
+  let screenshotWanted = false;
+  Game.takeScreenshot = function () { screenshotWanted = true; };
+  function saveScreenshot() {
+    screenshotWanted = false;
+    Game.sound.play("shutter", 0.4);
+    const now = new Date();
+    const local = new Date(now - now.getTimezoneOffset() * 60000);
+    const stamp = local.toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "");
+    canvas.toBlob(function (blob) {
+      if (!blob) { Game.toast("Screenshot failed"); return; }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "village-" + stamp + ".png";
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
+      Game.toast("Screenshot saved");
+    }, "image/png");
+  }
+
   window.addEventListener("keydown", function (e) {
     if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
     if (/^Digit[123]$/.test(e.code)) Game.setResolution(Number(e.code.slice(-1)) - 1);
-    else if (e.code === "Equal" || e.code === "NumpadAdd") {
+    else if (e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      Game.takeScreenshot();
+    } else if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      Game.sound.toggle();
+    } else if (e.code === "Equal" || e.code === "NumpadAdd") {
       Game.toast("Fog distance: " + Game.time.adjustFog(8) + "m");
     } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
       Game.toast("Fog distance: " + Game.time.adjustFog(-8) + "m");
@@ -95,7 +121,9 @@
       clockLabel.classList.remove("hidden");
       Game.pixelText(clockLabel, Game.time.label());
     }
+    Game.sound.update(Math.min(dt, 0.05), camera);
     screen.render(scene, camera);
+    if (screenshotWanted) saveScreenshot();
     window.__gameReady = true;
   }
   animate();

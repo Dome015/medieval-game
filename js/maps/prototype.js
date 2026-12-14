@@ -716,8 +716,8 @@ Game.maps.prototype = {
   {
    "id": "pine-57",
    "type": "pine",
-   "x": 29.93,
-   "z": -16.83,
+   "x": 32.6,
+   "z": -14.9,
    "rotY": 5.656,
    "scale": 1,
    "seed": 441300988,
@@ -1636,13 +1636,13 @@ Game.maps.prototype = {
   {
    "id": "fence-138",
    "type": "fence",
-   "x": 3.05,
-   "z": -26.6,
+   "x": 3.38,
+   "z": -23.97,
    "rotY": 1.695,
    "scale": 1,
    "seed": 525146481,
    "params": {
-    "length": 6.9
+    "length": 1.6
    }
   }
  ]

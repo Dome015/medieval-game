@@ -108,6 +108,10 @@
       return started;
     },
     position: position,
+    // Footfalls so far: one each time the head-bob bottoms out.
+    get steps() {
+      return Math.floor(bobPhase / Math.PI + 0.25);
+    },
 
     init: function (cam, canvasEl) {
       camera = cam;

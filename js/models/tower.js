@@ -52,10 +52,11 @@
         const r = Game.lerp(r0, r1, y / full) * Math.cos(Math.PI / sides);
         b.at(Math.sin(angle) * r, y, Math.cos(angle) * r, angle, function () {
           b.box("ashlar", w + 0.54, h + 0.46, 0.3, 0, -0.18, 0.02);
-          b.panel("dark", w, h, 0, 0, 0.21);
-          if (door) { // what is left of the door hangs off one hinge
-            b.at(-w / 2 + 0.05, 0, 0.28, { y: -0.7, z: -0.07 }, function () {
-              b.box("planksDark", 0.75, h * 0.86, 0.08, 0.38, 0.02, 0);
+          b.panel("dark", w, h, 0, 0, 0.185);
+          if (door) { // stands open, hinged on the left jamb
+            b.at(-w / 2 - 0.03, 0, 0.17, -0.9, function () {
+              b.box("planksDark", w + 0.02, h - 0.06, 0.09, w / 2, 0.02, 0);
+              [0.35, h - 0.5].forEach(function (y) { b.box("iron", 0.6, 0.09, 0.13, 0.26, y, 0); });
             });
             b.box("stone", w + 0.9, 1, 1.1, 0, -1.15, 0.55);
           }

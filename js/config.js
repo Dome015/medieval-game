@@ -43,5 +43,7 @@ Game.CONFIG = {
   contrast: 1.12,
   vignette: 0.36,
 
+  soundVolume: 0.8,   // 0..1
+
   vertexSnap: true,   // vertices land on whole pixels: the PS1 wobble
 };

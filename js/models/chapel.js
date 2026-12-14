@@ -30,7 +30,7 @@
 
       b.at(0, 0, d / 2, 0, function () {
         b.box("ashlar", 1.9, 2.85, 0.34, 0, foot, 0.06);
-        b.panel("door", 1.24, 2.5, 0, foot, 0.27);
+        b.panel("door", 1.24, 2.5, 0, foot, 0.245);
         b.box("stone", 2.3, 1, 1.1, 0, foot - 1.2, 0.6);
         b.panel("chapelWindow", 0.95, 2.2, 0, foot + 3.35, 0.04);
         kit.lantern(b, site, 1.2, foot + 2.1, d / 2);
@@ -38,11 +38,12 @@
 
       // Bellcote: two piers and a lintel astride the ridge.
       const y = top + roofH - 0.55, z = d / 2 - 0.4;
-      b.box("ashlar", 1.5, 0.9, 0.75, 0, y, z);
+      // The base goes down past the slope of the roof on both sides.
+      b.box("ashlar", 1.5, 1.9, 0.75, 0, y - 1, z);
       [-1, 1].forEach(function (s) { b.box("ashlar", 0.32, 1.25, 0.6, s * 0.56, y + 0.9, z); });
       b.box("ashlar", 1.56, 0.28, 0.75, 0, y + 2.15, z);
       b.lathe("shingles", [[1.12, 0], [0.04, 1.35]], 4,
-        { y: y + 2.43, z: z, twist: Math.PI / 4, cap: false });
+        { y: y + 2.43, z: z, twist: Math.PI / 4, cap: false, bottom: true });
       b.lathe("iron", [[0.3, 0], [0.18, 0.4], [0.04, 0.5]], 6, { y: y + 1.25, z: z, bottom: true });
       b.box("beam", 0.9, 0.1, 0.1, 0, y + 1.76, z);
       b.box("iron", 0.08, 0.95, 0.08, 0, y + 3.65, z);

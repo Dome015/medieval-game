@@ -71,6 +71,14 @@
 
   COMMANDS.push(
     {
+      cmd: "screenshot", desc: "save the picture as a PNG (P)",
+      run: function () { Game.takeScreenshot(); },
+    },
+    {
+      cmd: "sound", desc: "turn sound on or off (M)",
+      run: function () { Game.sound.toggle(); },
+    },
+    {
       cmd: "resolution 240", desc: "240 lines, the real thing",
       run: function () { Game.setResolution(0); },
     },
@@ -171,6 +179,7 @@
 
   function runCommand(command) {
     closePalette();
+    Game.sound.play("click", 0.35);
     command.run();
   }
 

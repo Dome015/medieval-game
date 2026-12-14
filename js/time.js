@@ -82,6 +82,7 @@
   function fogLabel() { return Math.round(Game.uniforms.uFogFar.value); }
 
   Game.time = {
+    get hour() { return hour; },
     init: apply,
     setHour: function (h) { hour = ((h % 24) + 24) % 24; apply(); },
     setPaused: function (value) { paused = value; },

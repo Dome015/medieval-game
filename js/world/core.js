@@ -591,6 +591,7 @@
   // ---------------------------------------------------------------
   Game.world = {
     heightAt: heightAt,
+    groundAt: groundAt,
     roadX: roadX,
     pond: POND,
     waterY: WATER_Y,
