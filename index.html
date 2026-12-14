@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>PS1 Medieval Prototype</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="crosshair"></div>
+
+  <div id="hud" class="hidden">
+    WASD walk &nbsp;·&nbsp; Mouse look &nbsp;·&nbsp; Shift run &nbsp;·&nbsp; ` commands &nbsp;·&nbsp; 1/2/3 resolution &nbsp;·&nbsp; +/- fog
+  </div>
+  <div id="clock" class="hidden"></div>
+
+  <div id="palette" class="hidden">
+    <div id="palette-box">
+      <div id="palette-head"><span>Commands</span><span id="palette-clock"></span></div>
+      <input id="palette-input" type="text" placeholder="Type a command — try &quot;time night&quot;" autocomplete="off" spellcheck="false">
+      <div id="palette-list"></div>
+      <div id="palette-foot">↑↓ choose &nbsp;·&nbsp; Enter run &nbsp;·&nbsp; Esc close</div>
+    </div>
+  </div>
+  <div id="toast" class="hidden"></div>
+
+  <!-- Touch controls (shown only after a touch starts the game) -->
+  <div id="joystick" class="hidden"><div id="joystick-knob"></div></div>
+
+  <div id="overlay">
+    <div id="panel">
+      <p id="kicker">A first playable prototype</p>
+      <h1>The Road to the Village</h1>
+      <p id="blurb">
+        A small PS1-style medieval world to walk around in — a dirt road,
+        a patch of forest, and a settlement in the fog. No quests, no
+        inventory. Just look and feel.
+      </p>
+      <button id="start-btn" type="button">Click to walk</button>
+      <p id="controls">
+        <strong>WASD</strong> walk &nbsp;·&nbsp; <strong>Mouse</strong> look &nbsp;·&nbsp;
+        <strong>Shift</strong> run &nbsp;·&nbsp; <strong>Esc</strong> pause<br>
+        <strong>`</strong> command palette (jump to dawn, dusk, night…)<br>
+        <strong>1 / 2 / 3</strong> render resolution &nbsp;·&nbsp; <strong>+ / −</strong> fog distance
+      </p>
+    </div>
+  </div>
+
+  <!-- Three.js is vendored locally so the prototype runs offline,
+       including by simply double-clicking this file. -->
+  <script src="lib/three.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/textures/core.js"></script>
+  <script src="js/textures/shared.js"></script>
+  <script src="js/models/registry.js"></script>
+  <script src="js/world/core.js"></script>
+  <script src="js/models/tree.textures.js"></script>
+  <script src="js/models/tree.js"></script>
+  <script src="js/models/house.textures.js"></script>
+  <script src="js/models/house.js"></script>
+  <script src="js/models/chapel.js"></script>
+  <script src="js/models/barn.js"></script>
+  <script src="js/models/stall.textures.js"></script>
+  <script src="js/models/stall.js"></script>
+  <script src="js/models/camp.textures.js"></script>
+  <script src="js/models/camp.js"></script>
+  <script src="js/models/tower.js"></script>
+  <script src="js/models/stones.js"></script>
+  <script src="js/models/dock.js"></script>
+  <script src="js/models/field.js"></script>
+  <script src="js/models/props.textures.js"></script>
+  <script src="js/models/props.js"></script>
+  <script src="js/models/fence.js"></script>
+  <script src="js/models/rocks.textures.js"></script>
+  <script src="js/models/rocks.js"></script>
+  <script src="js/maps/prototype.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/time.js"></script>
+  <script src="js/palette.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

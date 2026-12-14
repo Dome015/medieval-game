@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Model Lab — PS1 Medieval Prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #939f9a; }
+  #label {
+    position: fixed; left: 16px; top: 12px; z-index: 2;
+    font-family: "Courier New", monospace; font-size: 20px;
+    color: #f0ead8; text-shadow: 1px 1px 2px rgba(0,0,0,.7);
+    letter-spacing: .08em;
+  }
+  #nav {
+    position: fixed; left: 16px; bottom: 12px; z-index: 2;
+    font-family: "Courier New", monospace; font-size: 13px;
+  }
+  #nav a { color: #f0ead8; margin-right: 10px; text-shadow: 1px 1px 2px rgba(0,0,0,.7); }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<div id="label"></div>
+<div id="nav"></div>
+  <script src="../lib/three.min.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/core.js"></script>
+  <script src="../js/textures/core.js"></script>
+  <script src="../js/textures/shared.js"></script>
+  <script src="../js/models/registry.js"></script>
+  <script src="../js/world/core.js"></script>
+  <script src="../js/models/tree.textures.js"></script>
+  <script src="../js/models/tree.js"></script>
+  <script src="../js/models/house.textures.js"></script>
+  <script src="../js/models/house.js"></script>
+  <script src="../js/models/chapel.js"></script>
+  <script src="../js/models/barn.js"></script>
+  <script src="../js/models/stall.textures.js"></script>
+  <script src="../js/models/stall.js"></script>
+  <script src="../js/models/camp.textures.js"></script>
+  <script src="../js/models/camp.js"></script>
+  <script src="../js/models/tower.js"></script>
+  <script src="../js/models/stones.js"></script>
+  <script src="../js/models/dock.js"></script>
+  <script src="../js/models/field.js"></script>
+  <script src="../js/models/props.textures.js"></script>
+  <script src="../js/models/props.js"></script>
+  <script src="../js/models/fence.js"></script>
+  <script src="../js/models/rocks.textures.js"></script>
+  <script src="../js/models/rocks.js"></script>
+  <script src="../js/maps/prototype.js"></script>
+<script>
+// Renders one registered model in isolation on an empty ground plane.
+// Usage: model-lab.html?model=pine  (any type from js/models/)
+// Optional &angle=<radians> orbits, &count=3 shows variants in a row.
+// This is the asset workflow: iterate here until it's right, then
+// place it in the world with the editor.
+(function () {
+  const params = new URLSearchParams(location.search);
+  const modelName = params.get("model") || "pine";
+  const angle = parseFloat(params.get("angle") || "0.7");
+  const count = parseInt(params.get("count") || "1", 10);
+  const def = Game.models[modelName] || Game.models.pine;
+  document.getElementById("label").textContent = def.type + " — " + def.label;
+  document.getElementById("nav").innerHTML = Game.modelOrder.map(function (t) {
+    return '<a href="?model=' + t + '">' + t + "</a>";
+  }).join("");
+
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(1);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x939f9a);
+  scene.add(new THREE.HemisphereLight(0xd6e0da, 0x5c6650, 1.15));
+  const sun = new THREE.DirectionalLight(0xfff1da, 1.7);
+  sun.position.set(18, 26, 12);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -22; sun.shadow.camera.right = 22;
+  sun.shadow.camera.top = 22; sun.shadow.camera.bottom = -22;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  Game.W.editorMode = true; // no chimney smoke in the lab
+  Game.world.dev.buildMaterials();
+
+  const spacing = (def.labRadius || 10) * 0.62;
+  for (let i = 0; i < count; i++) {
+    const obj = Game.createObject(def.type, (i - (count - 1) / 2) * spacing, 0);
+    obj.seed = 1000 + i * 777;
+    Game.buildModel(scene, obj);
+  }
+
+  const groundY = Game.world.heightAt(0, 0);
+  const groundTex = Game.textures.grass.clone();
+  groundTex.needsUpdate = true;
+  groundTex.repeat.set(16, 16);
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(34, 28),
+    Game.makeMaterial({ map: groundTex, color: 0x77856c, snap: false })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, groundY - 0.04, 0);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const radius = (def.labRadius || 12) * (count > 1 ? 1.35 : 1);
+  const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 200);
+  camera.position.set(
+    Math.sin(angle) * radius,
+    groundY + radius * 0.34,
+    Math.cos(angle) * radius
+  );
+  camera.lookAt(0, groundY + (def.labTargetY || 1.5), 0);
+
+  const clock = new THREE.Clock();
+  let first = true;
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    Game.world.update(dt, clock.elapsedTime);
+    renderer.render(scene, camera);
+    if (first) { first = false; window.__labReady = true; }
+  }
+  animate();
+})();
+</script>
+</body>
+</html>

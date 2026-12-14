@@ -1,0 +1,153 @@
+/* World editor — subtle floating glass panels over the world.
+   Everything is translucent, blurred and quiet; the map is the UI. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  background: #232a26; color: #e6e1d0;
+}
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+.panel {
+  background: rgba(22, 28, 24, 0.62);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid rgba(230, 225, 208, 0.13);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* ---- Toolbar: one floating pill, top centre ---- */
+#toolbar {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 10; max-width: calc(100vw - 24px);
+  display: flex; align-items: center; gap: 2px; padding: 5px 8px;
+  border-radius: 999px;
+}
+#title { display: none; }
+#map-name {
+  width: 168px; padding: 5px 10px; margin-right: 4px;
+  background: transparent; color: #efe9d6;
+  border: none; border-radius: 999px; outline: none;
+  font-family: Georgia, serif; font-size: 13.5px; font-style: italic;
+}
+#map-name:hover, #map-name:focus { background: rgba(230, 225, 208, 0.08); }
+button {
+  white-space: nowrap; cursor: pointer;
+  padding: 5px 10px;
+  background: transparent; color: rgba(230, 225, 208, 0.82);
+  border: none; border-radius: 999px;
+  font-family: inherit; font-size: 12.5px;
+  transition: background 0.15s, color 0.15s;
+}
+button:hover { background: rgba(230, 225, 208, 0.1); color: #fff8e6; }
+button.primary { background: rgba(125, 143, 90, 0.5); color: #f4efdc; }
+button.primary:hover { background: rgba(125, 143, 90, 0.75); }
+button.danger { color: rgba(232, 170, 155, 0.9); }
+button.danger:hover { background: rgba(160, 80, 64, 0.35); }
+button.toggle.on { background: rgba(230, 225, 208, 0.16); color: #fff8e6; }
+.sep { width: 1px; height: 18px; background: rgba(230, 225, 208, 0.14); margin: 0 5px; }
+#status {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-left: 8px; font-size: 11.5px; color: rgba(230, 225, 208, 0.5);
+  max-width: 220px;
+}
+
+/* ---- Palette: floating left, model previews ---- */
+#palette {
+  position: fixed; left: 12px; top: 68px; bottom: 52px; width: 204px; z-index: 10;
+  display: flex; flex-direction: column; padding: 8px;
+}
+#palette-search {
+  padding: 7px 10px; margin-bottom: 4px;
+  background: rgba(0, 0, 0, 0.22); color: #efe9d6;
+  border: 1px solid rgba(230, 225, 208, 0.1); border-radius: 8px;
+  outline: none; font-family: inherit; font-size: 12.5px;
+}
+#palette-search::placeholder { color: rgba(230, 225, 208, 0.4); }
+#palette-list { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+#palette-list::-webkit-scrollbar { width: 5px; }
+#palette-list::-webkit-scrollbar-thumb {
+  background: rgba(230, 225, 208, 0.18); border-radius: 99px;
+}
+.palette-category {
+  margin: 12px 4px 4px; font-size: 10px; letter-spacing: 0.16em;
+  text-transform: uppercase; color: rgba(230, 225, 208, 0.42);
+}
+.palette-item {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; text-align: left; margin-bottom: 2px;
+  padding: 4px 6px; border-radius: 9px; font-size: 13px;
+}
+.palette-item img, .palette-item .thumb-placeholder {
+  width: 46px; height: 34px; flex: none;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 78%, rgba(150, 165, 135, 0.35), rgba(0,0,0,0.18) 75%);
+  object-fit: contain;
+}
+.palette-item.placing {
+  background: rgba(125, 143, 90, 0.45); color: #fff8e6;
+}
+#palette-hint {
+  padding: 8px 6px 2px; font-size: 11px; line-height: 1.5;
+  color: rgba(230, 225, 208, 0.45);
+}
+
+/* ---- Inspector: only exists when something is selected ---- */
+#inspector {
+  position: fixed; right: 12px; top: 68px; width: 204px; z-index: 10;
+  padding: 14px; font-size: 12.5px;
+}
+#inspector.hidden { display: none; }
+#inspector-empty { display: none; }
+#insp-title {
+  font-family: Georgia, serif; font-size: 16px; color: #f0ead8;
+  margin-bottom: 12px;
+}
+#inspector label {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px; color: rgba(230, 225, 208, 0.65);
+}
+#inspector input[type="number"], #inspector select {
+  width: 88px; padding: 4px 7px;
+  background: rgba(0, 0, 0, 0.25); color: #efe9d6;
+  border: 1px solid rgba(230, 225, 208, 0.12); border-radius: 6px;
+  outline: none; font-family: inherit; font-size: 12.5px;
+}
+#inspector input[type="checkbox"] { width: 15px; height: 15px; accent-color: #7d8f5a; }
+.insp-buttons {
+  display: flex; gap: 2px; margin-top: 12px;
+  border-top: 1px solid rgba(230, 225, 208, 0.1); padding-top: 10px;
+}
+.insp-buttons button { flex: 1; padding: 5px 2px; font-size: 12px; }
+
+/* ---- Help: one quiet line, bottom centre ---- */
+#help {
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+  z-index: 10; padding: 6px 16px; border-radius: 999px;
+  font-size: 11.5px; color: rgba(230, 225, 208, 0.55);
+  white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden;
+  pointer-events: none;
+}
+#help strong { color: rgba(230, 225, 208, 0.8); font-weight: 500; }
+
+/* ---- Path inspector (inside the floating inspector panel) ---- */
+#path-title {
+  font-family: Georgia, serif; font-size: 16px; color: #f0ead8;
+  margin-bottom: 6px;
+}
+#path-info {
+  font-size: 11.5px; line-height: 1.5; margin-bottom: 10px;
+  color: rgba(230, 225, 208, 0.6);
+}
+#path-hint {
+  font-size: 11px; line-height: 1.55; margin-top: 10px;
+  color: rgba(230, 225, 208, 0.45);
+}
+#inspector button:disabled { opacity: 0.35; cursor: default; }
+#inspector button:disabled:hover { background: transparent; }
+
+@media (max-width: 1150px) {
+  #status { display: none; }
+  #map-name { width: 120px; }
+}
