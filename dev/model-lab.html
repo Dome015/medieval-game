@@ -107,6 +107,7 @@
     const a = q.has("angle") ? Number(q.get("angle")) : 0.6 + t * 0.35;
     camera.position.set(at[0] + Math.sin(a) * radius, groundY + radius * Number(q.get("up") || 0.3), at[1] + Math.cos(a) * radius);
     camera.lookAt(at[0], groundY + (def.labTargetY || 1), at[1]);
+    if (heldItem && Game.items[heldItem].animate) Game.items[heldItem].animate(t);
     Game.world.update(dt, t, camera);
     screen.render(scene, camera);
   })();

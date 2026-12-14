@@ -6,7 +6,7 @@
 //     label,
 //     build(b)   draws the item. Origin = the middle of the fist, where
 //                the fingers close around it; y up, -z away from you.
-//     swings     true: hangs from the fist and sways
+//     animate(t) optional; t = world seconds. Change textures here.
 //     light      { x, y, z, color, radius, strength } in the same space
 //   })
 //   Game.held.equip("lantern" | null)
@@ -72,7 +72,12 @@
 
   Game.defineItem("lantern", {
     label: "Lantern",
-    swings: true,
+    // The glow behind the glass: a short loop of small pictures, in
+    // visible steps. See "lampGlass" in textures.js.
+    animate: function (t) {
+      const frame = Math.floor(t * 9) % Game.LAMP_FRAMES;
+      Game.material("lampGlass").uniforms.map.value = Game.textures["lampGlass" + (frame || "")];
+    },
     light: { x: 0, y: -0.175, z: 0, color: [1, 0.6, 0.27], radius: 13, strength: 3.6 },
     build: function (b) {
       b.at(0, 0, 0, ARM.y, function () {
@@ -100,7 +105,6 @@
   const built = {};
   let name = null, next = null, group = null;
   let raised = 0;            // 0 below the screen .. 1 in place
-  let sway = 0, swayV = 0, tilt = 0, tiltV = 0; // hanging items
   const flame = new THREE.Vector3(), lamp = { pos: new THREE.Vector3() };
 
   function show(itemName) {
@@ -108,12 +112,6 @@
     name = itemName;
     group = name ? built[name] || (built[name] = Game.buildItem(name)) : null;
     if (group) scene.add(group);
-  }
-
-  // A pendulum pulled back to rest, in small steps so it never blows up.
-  function spring(value, speed, push, dt) {
-    speed += (push - value * 60 - speed * 3.2) * dt;
-    return [value + speed * dt, speed];
   }
 
   function update(dt, camera) {
@@ -131,30 +129,21 @@
     scene.visible = visible;
     if (!visible) return;
 
-    // Same place on screen whatever the shape of the window.
-    const bob = Game.player.bob, depth = 0.82;
+    // Same place on screen whatever the shape of the window, and still:
+    // it moves neither with your steps nor with the view.
+    const depth = 0.82;
     const half = Math.tan(camera.fov * Math.PI / 360) * depth;
     const x = Math.min(half * camera.aspect * 0.56, 0.5);
     const hidden = (1 - raised) * (1 - raised);
     const offset = V(
-      x + Math.sin(bob.phase) * 0.013 * bob.amount + hidden * 0.08,
-      -half * 0.24 + Math.abs(Math.cos(bob.phase)) * 0.014 * bob.amount - hidden * 0.62,
+      x + hidden * 0.08,
+      -half * 0.24 - hidden * 0.62,
       -depth);
     group.position.copy(offset).applyQuaternion(camera.quaternion).add(camera.position);
     group.quaternion.copy(camera.quaternion);
 
     const def = Game.items[name], item = group.userData.item;
-    if (def.swings) {
-      for (let left = dt; left > 0; left -= 1 / 120) {
-        const h = Math.min(left, 1 / 120);
-        let s = spring(sway, swayV, Math.sin(bob.phase) * 4 * bob.amount, h);
-        sway = Game.clamp(s[0], -0.5, 0.5); swayV = s[1];
-        s = spring(tilt, tiltV, Math.cos(bob.phase * 2) * 2.5 * bob.amount, h);
-        tilt = Game.clamp(s[0], -0.4, 0.4); tiltV = s[1];
-      }
-      item.rotation.set(tilt, 0, sway); // swings with your steps only
-    } else item.rotation.set(0, 0, 0);
-
+    if (def.animate) def.animate(Game.time.seconds);
     if (def.light) {
       group.updateMatrixWorld(true);
       flame.set(def.light.x, def.light.y, def.light.z);

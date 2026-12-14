@@ -682,15 +682,22 @@
     const n = noise(w, h, 6, 6);
     return function (x, y) { return [n(x, y) > 0.86 ? "rust" : "iron", 0.75 + (n(x, y) - 0.3) * 0.6]; };
   });
-  Game.defineTexture("lampGlass", 12, 14, { metres: [0.112, 0.125], glow: true, fit: true }, function (w, h) {
-    return function (x, y) { // a candle flame behind sooty glass
-      const dx = Math.abs(x - 5.5), up = h - 1 - y;
-      if (up < 3 && dx < 2) return ["pale", 0.8]; // the candle itself
-      const flame = up >= 3 && dx < 2.3 - Math.abs(up - 5) * 0.42 - (up > 5 ? 0.2 : 0);
-      if (flame) return ["amber", 1];
-      return ["amber", 0.74 - Math.hypot(dx, (up - 5) * 0.8) * 0.075];
-    };
-  });
+  // Firelight behind sooty glass. Each frame is one moment of a loop:
+  // the bright patch wanders and waves of light climb through it.
+  Game.LAMP_FRAMES = 24;
+  for (let f = 0; f < Game.LAMP_FRAMES; f++) {
+    Game.defineTexture("lampGlass" + (f || ""), 12, 14, { metres: [0.112, 0.125], glow: true, fit: true }, function () {
+      const a = f / Game.LAMP_FRAMES * Math.PI * 2; // whole turns only, so it loops
+      const cx = 5.5 + Math.sin(a) * 1.3 + Math.sin(a * 3 + 1) * 0.7;
+      const cy = 8.2 + Math.sin(a * 2 + 2) * 1.2;
+      const size = 1 + Math.sin(a * 3) * 0.1 + Math.sin(a * 5 + 1) * 0.08;
+      return function (x, y) {
+        const d = Math.hypot(x - cx, (y - cy) * 0.75) / size;
+        const wave = Math.sin(x * 0.8 + Math.sin(a + y * 0.5) * 1.2) * Math.sin(y * 0.75 + a * 3);
+        return ["amber", Game.clamp(0.8 - d * 0.075 + wave * 0.09, 0.18, 0.82)];
+      };
+    });
+  }
   Game.defineTexture("coals", 16, 16, { metres: [0.5, 0.5], glow: true }, function (w, h) {
     const n = noise(w, h, 6, 6);
     return function (x, y) { return ["ember", n(x, y) * 1.1 - 0.1]; };

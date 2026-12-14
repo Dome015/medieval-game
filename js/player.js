@@ -116,9 +116,6 @@
       return paused;
     },
     position: position,
-    get bob() {
-      return { phase: bobPhase, amount: bobStrength };
-    },
     // Footfalls so far: one each time the head-bob bottoms out.
     get steps() {
       return Math.floor(bobPhase / Math.PI + 0.25);
