@@ -27,17 +27,19 @@ Game.CONFIG = {
   skyZenith: 0x576b7a,
 
   // Daylight cycle. A full day lasts dayLengthSeconds of real time;
-  // the command palette (backquote key) can jump to any hour.
+  // the command palette (Enter key) can jump to any hour.
   startHour: 16.2, // late afternoon — the moodiest default light
   dayLengthSeconds: 600,
 
-  // PS1 rendering: draw at a low internal resolution and upscale.
+  // Rendering resolution. The PS1 look comes from the geometry,
+  // textures and vertex snap; the internal resolution itself is
+  // high by default (240p caused motion sickness in playtesting).
   // Modes are cycled with the 1 / 2 / 3 keys.
   resolutionModes: [
-    { name: "PS1 · 240p", height: 240 },
-    { name: "Chunky · 360p", height: 360 },
+    { name: "480p", height: 480 },
+    { name: "720p", height: 720 },
     { name: "Native", height: 0 }, // 0 = full window resolution
   ],
-  defaultResolutionMode: 0,
+  defaultResolutionMode: 2,
   vertexSnap: true, // wobbly vertices, the other PS1 hallmark
 };

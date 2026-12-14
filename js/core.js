@@ -88,9 +88,10 @@
           "#include <project_vertex>",
           [
             "#include <project_vertex>",
-            // Snap to a 320x240 grid in NDC space.
-            "gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(160.0, 120.0))",
-            "               / vec2(160.0, 120.0) * gl_Position.w;",
+            // Snap to a 960x540 grid in NDC space: a hint of the
+            // PS1 wobble without the motion sickness of 320x240.
+            "gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(480.0, 270.0))",
+            "               / vec2(480.0, 270.0) * gl_Position.w;",
           ].join("\n")
         );
       };

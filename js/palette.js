@@ -1,5 +1,5 @@
 // ------------------------------------------------------------------
-// Command palette (backquote key). Mainly for jumping around the
+// Command palette (Enter key). Mainly for jumping around the
 // daylight cycle while validating the look, plus teleports and the
 // other tuning knobs. Type to filter, arrows + Enter or click.
 // ------------------------------------------------------------------
@@ -71,11 +71,11 @@
 
   COMMANDS.push(
     {
-      cmd: "resolution ps1", desc: "240p, maximum chunk",
+      cmd: "resolution 480", desc: "480p, chunkier",
       run: function () { Game.setResolution(0); },
     },
     {
-      cmd: "resolution chunky", desc: "360p",
+      cmd: "resolution 720", desc: "720p",
       run: function () { Game.setResolution(1); },
     },
     {
@@ -206,11 +206,14 @@
 
       // Capture phase so typing never reaches the movement keys.
       document.addEventListener("keydown", function (e) {
-        if (e.code === "Backquote") {
+        // Enter opens the palette (backquote still works too).
+        // When open, Enter runs the selected command below.
+        if (e.code === "Backquote" || (e.code === "Enter" && !open)) {
+          if (!open && !Game.player.started) return;
           e.preventDefault();
           e.stopPropagation();
           if (open) closePalette();
-          else if (Game.player.started) openPalette();
+          else openPalette();
           return;
         }
         if (!open) return;

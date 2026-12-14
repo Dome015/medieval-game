@@ -27,8 +27,8 @@ python3 -m http.server 8000
 | Mouse | Look |
 | Shift | Run |
 | Esc | Pause |
-| ` (backquote) | Command palette — jump time of day, teleport, tune fog/resolution |
-| 1 / 2 / 3 | Render resolution: PS1 240p / 360p / native |
+| Enter | Command palette — jump time of day, teleport, tune fog/resolution |
+| 1 / 2 / 3 | Render resolution: 480p / 720p / native (default) |
 | + / − | Fog distance |
 | Touch | Left thumb joystick, right thumb drag to look |
 
@@ -46,11 +46,11 @@ python3 -m http.server 8000
 - Full daylight cycle (10 min/day by default): bleak grey dawn/dusk (no golden hour), moody
   afternoon, dusk, moonlit night with stars; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
-- Command palette (backquote): `time dawn/dusk/night/21:30`, `time pause`,
+- Command palette (Enter): `time dawn/dusk/night/21:30`, `time pause`,
   `time fast`, `teleport chapel/camp/tower/...`, fog and resolution tuning
-- PS1 rendering: 240p internal resolution upscaled with nearest-neighbour,
-  vertex snapping (the wobble), flat shading, 32–128px procedural
-  textures, and a pixelated dithered vignette
+- PS1 rendering: native internal resolution by default (480p/720p
+  on keys 1/2), subtle vertex snapping (the wobble), flat shading,
+  32–128px procedural textures, and a pixelated dithered vignette
 
 Deliberately **not** in yet: NPCs, dialogue, inventory, quests,
 weather, saving — per the design guide. (Day/night was added early
@@ -74,7 +74,7 @@ js/maps/prototype.js the bundled map as data (see docs/map-format.md)
 js/editor.js        editor logic
 js/player.js        first-person controls, collision, touch fallback
 js/time.js          daylight cycle: sky/fog/light keyframes, stars, moon
-js/palette.js       command palette (backquote): time jumps, teleports
+js/palette.js       command palette (Enter): time jumps, teleports
 js/main.js          renderer, lighting, fog, game loop, tuning keys
 dev/model-lab.html  one model in isolation (asset workflow)
 docs/map-format.md  the map JSON format
