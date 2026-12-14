@@ -57,8 +57,7 @@
     if (!started || Game.player.suppressPause) return;
     document.body.classList.remove("playing");
     document.getElementById("overlay").style.display = "flex";
-    document.getElementById("start-btn").textContent = "Click to continue";
-    document.getElementById("kicker").textContent = "Paused";
+    Game.pixelText(document.getElementById("start-btn"), "Click to continue");
     Object.keys(keys).forEach(function (k) {
       keys[k] = false;
     });
@@ -67,7 +66,7 @@
   function resolveCollisions() {
     const radius = 0.38;
     for (let pass = 0; pass < 2; pass++) {
-      for (const collider of Game.world.colliders) {
+      for (const collider of Game.placed.colliders) {
         if (collider.type === "circle") {
           const dx = position.x - collider.x;
           const dz = position.z - collider.z;
@@ -78,11 +77,14 @@
             position.z = collider.z + (dz / dist) * minDist;
           }
         } else {
-          // Oriented box: work in the box's local space.
-          const cos = Math.cos(-collider.rotY);
-          const sin = Math.sin(-collider.rotY);
-          let lx = (position.x - collider.x) * cos - (position.z - collider.z) * sin;
-          let lz = (position.x - collider.x) * sin + (position.z - collider.z) * cos;
+          // Oriented box: work in the box's local space, using the
+          // same rotation convention as Three.js.
+          const cos = Math.cos(collider.rotY);
+          const sin = Math.sin(collider.rotY);
+          const dx = position.x - collider.x;
+          const dz = position.z - collider.z;
+          let lx = dx * cos - dz * sin;
+          let lz = dx * sin + dz * cos;
           const hw = collider.hw + radius;
           const hd = collider.hd + radius;
           if (Math.abs(lx) < hw && Math.abs(lz) < hd) {
@@ -90,10 +92,8 @@
             const pushZ = hd - Math.abs(lz);
             if (pushX < pushZ) lx = Math.sign(lx || 1) * hw;
             else lz = Math.sign(lz || 1) * hd;
-            const cosBack = Math.cos(collider.rotY);
-            const sinBack = Math.sin(collider.rotY);
-            position.x = collider.x + lx * cosBack - lz * sinBack;
-            position.z = collider.z + lx * sinBack + lz * cosBack;
+            position.x = collider.x + lx * cos + lz * sin;
+            position.z = collider.z - lx * sin + lz * cos;
           }
         }
       }

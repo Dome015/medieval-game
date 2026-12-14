@@ -1,0 +1,248 @@
+// ------------------------------------------------------------------
+// Rendering: the world material, and the pass that turns the frame
+// into chunky, dithered pixels.
+//
+// Everything works directly in display colours (no linear/sRGB
+// conversion), like the old hardware: what a texture says is what you
+// see, times the light.
+//
+//   Game.uniforms        lighting and fog shared by every material;
+//                        js/time.js writes them, nobody else should
+//   Game.makeMaterial    the one world material (opaque/cutout/glow)
+//   Game.createScreen    low-res target + whole-number upscale + dither
+// ------------------------------------------------------------------
+(function () {
+  "use strict";
+
+  const MAX_LIGHTS = 8;
+  Game.MAX_LIGHTS = MAX_LIGHTS;
+
+  Game.uniforms = {
+    uTime: { value: 0 },
+    uSnap: { value: new THREE.Vector2(0, 0) }, // 0 = off (the editor)
+    uAmbientSky: { value: new THREE.Color(0.7, 0.69, 0.64) },
+    uAmbientGround: { value: new THREE.Color(0.4, 0.38, 0.33) },
+    uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
+    uSunColor: { value: new THREE.Color(0.4, 0.38, 0.33) },
+    uFogColor: { value: new THREE.Color(0.6, 0.58, 0.5) },
+    uFogNear: { value: 90 },
+    uFogFar: { value: 260 },
+    uGlow: { value: 0.4 }, // how much lit windows outshine daylight
+    uLightPos: { value: [] },   // xyz + radius
+    uLightColor: { value: [] },
+  };
+  for (let i = 0; i < MAX_LIGHTS; i++) {
+    Game.uniforms.uLightPos.value.push(new THREE.Vector4(0, -999, 0, 1));
+    Game.uniforms.uLightColor.value.push(new THREE.Vector3(0, 0, 0));
+  }
+
+  const BAYER = [
+    "float bayer4(vec2 p) {",
+    "  ivec2 i = ivec2(mod(p, 4.0));",
+    "  int n = i.x + i.y * 4;",
+    "  float m[16] = float[16](0.,8.,2.,10., 12.,4.,14.,6., 3.,11.,1.,9., 15.,7.,13.,5.);",
+    "  return (m[n] + 0.5) / 16.0;",
+    "}",
+  ].join("\n");
+
+  const VERTEX_COMMON = [
+    "uniform vec2 uSnap;",
+    "vec4 snapped(vec4 p) {",
+    "  if (uSnap.x > 0.0 && p.w > 0.05) {",
+    "    vec2 g = uSnap * 0.5;",
+    "    p.xy = floor(p.xy / p.w * g + 0.5) / g * p.w;",
+    "  }",
+    "  return p;",
+    "}",
+  ].join("\n");
+
+  const LIGHT_VERTEX = [
+    "uniform vec3 uAmbientSky; uniform vec3 uAmbientGround;",
+    "uniform vec3 uSunDir; uniform vec3 uSunColor;",
+    "vec3 daylight(vec3 n) {",
+    "  return mix(uAmbientGround, uAmbientSky, n.y * 0.5 + 0.5)",
+    "       + uSunColor * max(dot(n, uSunDir), 0.0);",
+    "}",
+  ].join("\n");
+
+  // Lanterns and fires, per pixel so big flat walls catch them too.
+  const LIGHT_FRAGMENT = [
+    "uniform vec4 uLightPos[" + MAX_LIGHTS + "]; uniform vec3 uLightColor[" + MAX_LIGHTS + "];",
+    "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;",
+    "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
+    "vec3 lamps() {",
+    "  vec3 sum = vec3(0.0);",
+    "  for (int i = 0; i < " + MAX_LIGHTS + "; i++) {",
+    "    vec3 d = uLightPos[i].xyz - vWorld;",
+    "    float f = clamp(1.0 - length(d) / uLightPos[i].w, 0.0, 1.0);",
+    "    float facing = 0.35 + 0.65 * max(dot(normalize(d), vNormal2), 0.0);",
+    "    sum += uLightColor[i] * f * f * facing;",
+    "  }",
+    "  return sum;",
+    "}",
+    "float fogAmount() {",
+    "  float f = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
+    // Never quite total: distant hills stay a shade darker than the sky.
+    "  return (1.0 - (1.0 - f) * (1.0 - f)) * 0.9;",
+    "}",
+  ].join("\n");
+  Game.glsl = {
+    bayer: BAYER, vertexCommon: VERTEX_COMMON,
+    lightVertex: LIGHT_VERTEX, lightFragment: LIGHT_FRAGMENT,
+  };
+
+  const WORLD_VERTEX = [
+    VERTEX_COMMON, LIGHT_VERTEX,
+    "uniform float uTime;",
+    "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
+    "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
+    "void main() {",
+    "  vUv = uv; vTint = color;",
+    "  vec4 p = vec4(position, 1.0); vec3 n = normal;",
+    "  #ifdef USE_INSTANCING",
+    "    p = instanceMatrix * p;",
+    "  #endif",
+    "  #ifdef USE_INSTANCING_COLOR",
+    "    vTint *= instanceColor;",
+    "  #endif",
+    "  p = modelMatrix * p;",
+    "  n = normalize(mat3(modelMatrix) * n);",
+    "  #ifdef WIND",
+    "    p.xz += uv.y * uv.y * 0.07 * sin(uTime * 1.3 + p.x * 0.6 + vec2(0.0, 1.4) + p.z * 0.4);",
+    "  #endif",
+    "  vWorld = p.xyz; vNormal2 = n; vLight = daylight(n);",
+    "  vec4 mv = viewMatrix * p; vDist = length(mv.xyz);",
+    "  gl_Position = snapped(projectionMatrix * mv);",
+    "}",
+  ].join("\n");
+
+  const WORLD_FRAGMENT = [
+    "uniform sampler2D map; uniform float uGlow; uniform float uOpacity;",
+    BAYER, LIGHT_FRAGMENT,
+    "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
+    "void main() {",
+    "  #ifdef CUTOUT",
+    "    vec4 t = texture2D(map, vUv);",
+    "    if (t.a < 0.5) discard;",
+    "  #else",
+    "    vec4 t = texture2D(map, vUv, -0.6);",
+    "  #endif",
+    "  if (uOpacity < bayer4(gl_FragCoord.xy)) discard;", // editor's placement ghost
+    "  vec3 light = min(vLight + lamps(), vec3(1.7));",
+    "  float fog = fogAmount();",
+    "  #ifdef GLOW",
+    "    light = mix(light, vec3(1.25), uGlow); fog *= 1.0 - 0.35 * uGlow;",
+    "  #endif",
+    "  gl_FragColor = vec4(mix(t.rgb * vTint * light, uFogColor, fog), 1.0);",
+    "}",
+  ].join("\n");
+
+  // options: { cutout, glow, wind }
+  Game.makeMaterial = function (texture, options) {
+    const o = options || {};
+    const defines = {};
+    if (o.cutout) defines.CUTOUT = 1;
+    if (o.glow) defines.GLOW = 1;
+    if (o.wind) defines.WIND = 1;
+    return new THREE.ShaderMaterial({
+      uniforms: Object.assign(
+        { map: { value: texture }, uOpacity: { value: 1 } }, Game.uniforms),
+      defines: defines,
+      vertexColors: true,
+      side: o.cutout ? THREE.DoubleSide : THREE.FrontSide,
+      vertexShader: WORLD_VERTEX,
+      fragmentShader: WORLD_FRAGMENT,
+    });
+  };
+
+  // ---------------------------------------------------------------
+  // The screen. The scene is drawn into a small target, then copied
+  // up by a whole number of device pixels. Grading, vignette and
+  // dithering happen on the small grid, so there is exactly one pixel
+  // size on screen and nothing is ever smoothed.
+  // ---------------------------------------------------------------
+  Game.createScreen = function (canvas) {
+    const cfg = Game.CONFIG;
+    const renderer = new THREE.WebGLRenderer({
+      canvas: canvas, antialias: false, powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+
+    const target = new THREE.WebGLRenderTarget(320, 240, {
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+      generateMipmaps: false,
+    });
+    target.depthTexture = new THREE.DepthTexture(320, 240, THREE.UnsignedIntType);
+
+    const material = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: {
+        frame: { value: target.texture },
+        uPixel: { value: 1 },
+        uSize: { value: new THREE.Vector2() },
+        uLevels: { value: cfg.colorLevels },
+        uDither: { value: cfg.ditherAmount },
+        uSaturation: { value: cfg.saturation },
+        uContrast: { value: cfg.contrast },
+        uVignette: { value: cfg.vignette },
+      },
+      vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: [
+        "uniform sampler2D frame; uniform float uPixel; uniform vec2 uSize;",
+        "uniform float uLevels; uniform float uDither; uniform float uSaturation;",
+        "uniform float uContrast; uniform float uVignette;",
+        BAYER,
+        "void main() {",
+        "  vec2 p = floor(gl_FragCoord.xy / uPixel);",
+        "  vec3 c = texelFetch(frame, ivec2(p), 0).rgb;",
+        "  float l = dot(c, vec3(0.30, 0.59, 0.11));",
+        "  c = mix(vec3(l), c, uSaturation);",
+        // Old-print split tone: cold soot shadows, bone highlights.
+        "  c *= mix(vec3(0.96, 0.99, 1.05), vec3(1.03, 1.0, 0.94), smoothstep(0.05, 0.6, l));",
+        "  c = (c - 0.42) * uContrast + 0.42;",
+        "  vec2 v = (p + 0.5) / uSize * 2.0 - 1.0;",
+        "  c *= 1.0 - uVignette * smoothstep(0.45, 1.75, dot(v, v));",
+        "  float threshold = mix(0.5, bayer4(p), uDither);",
+        "  c = floor(clamp(c, 0.0, 1.0) * (uLevels - 1.0) + threshold) / (uLevels - 1.0);",
+        "  gl_FragColor = vec4(c, 1.0);",
+        "}",
+      ].join("\n"),
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    quad.frustumCulled = false;
+    const quadScene = new THREE.Scene();
+    quadScene.add(quad);
+    const quadCamera = new THREE.Camera();
+
+    return {
+      renderer: renderer,
+      material: material,
+      pixelSize: 1, // in CSS pixels, for the interface to match
+      resize: function (lines) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(window.innerWidth * dpr));
+        const h = Math.max(1, Math.round(window.innerHeight * dpr));
+        const pixel = Math.max(1, Math.round(h / lines));
+        const lw = Math.ceil(w / pixel), lh = Math.ceil(h / pixel);
+        renderer.setSize(w, h, false);
+        target.setSize(lw, lh);
+        material.uniforms.uPixel.value = pixel;
+        material.uniforms.uSize.value.set(lw, lh);
+        if (cfg.vertexSnap) Game.uniforms.uSnap.value.set(lw, lh);
+        this.pixelSize = pixel / dpr;
+        document.documentElement.style.setProperty("--px", pixel / dpr + "px");
+        // Interface pixels: the same size, unless the window is narrow.
+        const ui = Math.max(1, Math.min(pixel, Math.floor(w / 270)));
+        document.documentElement.style.setProperty("--ui", ui / dpr + "px");
+        return lw / lh;
+      },
+      render: function (scene, camera) {
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        renderer.render(quadScene, quadCamera);
+      },
+    };
+  };
+})();

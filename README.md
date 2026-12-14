@@ -1,10 +1,9 @@
-# The Road to the Village — PS1 Medieval Prototype
+# The Road to the Village
 
-A small, explorable first-person 3D world in the browser, built to
-validate the look and feel of a PS1-style medieval game before any
-mechanics or content. A dirt road, forest, a pond, and a small
-settlement dissolving into distant fog — now with a full daylight
-cycle, so the same places can be judged at dawn, dusk and night.
+A small first-person medieval world in the browser, in the style of a
+PS1 game: low resolution, few polygons, hard pixels, a muddy palette
+and fog. A dirt road, a forest, a pond and a half-empty settlement,
+through a full day and night. Plain HTML, CSS and JavaScript.
 
 ## Run it
 
@@ -28,13 +27,13 @@ python3 -m http.server 8000
 | Shift | Run |
 | Esc | Pause |
 | Enter | Command palette — jump time of day, teleport, tune fog/resolution |
-| 1 / 2 / 3 | Render resolution: 480p / 720p / native (default) |
+| 1 / 2 / 3 | Picture height: about 240 (default) / 360 / 480 lines |
 | + / − | Fog distance |
 | Touch | Left thumb joystick, right thumb drag to look |
 
 ## What's in the scene
 
-- ~100 × 100 m of rolling, low-poly terrain with vertex-colour variation
+- ~100 × 100 m of rolling terrain
 - A winding dirt road (4–5 m wide) with cart-wheel ruts, plus narrower
   branch tracks to the pond, barn, chapel, woodcutter camp and standing stones
 - 5 timber-framed houses, a stone chapel with bell tower and graveyard,
@@ -43,42 +42,57 @@ python3 -m http.server 8000
 - Landmarks to walk to: ruined tower, standing stones, wheat field with
   scarecrow, woodcutter camp with campfire, pond with dock and rowboat
 - A well, hay cart, barrels, crates, firewood, a signpost
-- Full daylight cycle (10 min/day by default): bleak grey dawn/dusk (no golden hour), moody
+- Full daylight cycle (10 min/day by default): bleak grey dawn/dusk, moody
   afternoon, dusk, moonlit night with stars; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
 - Command palette (Enter): `time dawn/dusk/night/21:30`, `time pause`,
   `time fast`, `teleport chapel/camp/tower/...`, fog and resolution tuning
-- PS1 rendering: native internal resolution by default (480p/720p
-  on keys 1/2), subtle vertex snapping (the wobble), flat shading,
-  32–128px procedural textures, and a pixelated dithered vignette
-
 Deliberately **not** in yet: NPCs, dialogue, inventory, quests,
 weather, saving — per the design guide. (Day/night was added early
 purely to judge the look at different hours.)
 
+## How the look works
+
+- **Pixels.** The scene is drawn at about 240 lines, then enlarged by a
+  whole number of screen pixels, so every game pixel is a hard square.
+  No smoothing anywhere. Because the factor is whole, the real line
+  count depends on the window: on a 720-pixel-high window, 360 and 480
+  come out the same.
+- **Colour.** One last pass tints, darkens the corners, dithers and
+  reduces the number of colours, on the same pixel grid.
+- **Textures** are generated in `js/textures.js` from a few short colour
+  ramps, at 32 pixels per metre. They are laid out in metres and never
+  stretched, so pixels are the same size on every surface.
+- **Models** keep the silhouette in geometry and paint the rest: barrel
+  hoops, crate battens, wheel spokes and stacked logs are textures. A
+  house is about 430 triangles, a pine 80, a barrel 33.
+- **Ground.** Roads, mud and soft shadows are painted into one map that
+  the terrain shader reads. Nothing is laid on top of the terrain, so
+  nothing flickers against it.
+
 ## Project structure
 
 ```
-index.html          the game
-editor.html         the world editor (handcraft the map)
-css/style.css       game overlay, HUD, pixelated upscale
-css/editor.css      editor UI
-js/config.js        tuning knobs (speeds, fog, resolution, counts)
-js/core.js          palette, seeded RNG, PS1 material factory (vertex snap)
-js/textures/core.js texture factory; shared.js = shared textures
-js/models/          one file per model + its textures, e.g.
-                      house.js + house.textures.js, tree.js, camp.js…
-                      registry.js = model registry (defineModel)
-js/world/core.js    terrain, sky, roads, pond, grass, map build
+index.html           the game
+editor.html          the world editor
+css/                 style.css (game), editor.css (editor)
+js/config.js         tuning knobs: speeds, fog, resolution, colour
+js/core.js           seeded random numbers, small maths helpers
+js/render.js         material shader, low-res screen, final colour pass
+js/textures.js       every texture, and the colour ramps
+js/builder.js        mesh builder the models are written with
+js/models/           one file per model or family; kit.js has shared roofs,
+                       windows and doors; registry.js has defineModel
+js/world/core.js     terrain, ground painting, sky, pond, grass, smoke
 js/maps/prototype.js the bundled map as data (see docs/map-format.md)
-js/editor.js        editor logic
-js/player.js        first-person controls, collision, touch fallback
-js/time.js          daylight cycle: sky/fog/light keyframes, stars, moon
-js/palette.js       command palette (Enter): time jumps, teleports
-js/main.js          renderer, lighting, fog, game loop, tuning keys
-dev/model-lab.html  one model in isolation (asset workflow)
-docs/map-format.md  the map JSON format
-lib/three.min.js    Three.js r158 (vendored, MIT — see header in file)
+js/ui.js             pixel font and on-screen messages
+js/player.js         first-person controls, collision, touch
+js/time.js           time of day: sky, fog and light colours
+js/palette.js        command palette (Enter)
+js/main.js           start-up and game loop
+js/editor.js         editor logic (automation: docs/editor-api.md)
+dev/model-lab.html   one model, or every texture, on its own
+lib/three.min.js     Three.js r158 (vendored, MIT)
 ```
 
 ## World editor
@@ -117,8 +131,11 @@ one module with a clear responsibility.
 
 ## Tuning the feel
 
-- `js/config.js` — walk/run speed, eye height, head-bob, fog range,
-  tree/grass counts, default resolution.
+- `js/config.js` — walk/run speed, eye height, fog range, grass and tree
+  counts, resolution, and the picture itself: `colorLevels`,
+  `ditherAmount`, `saturation`, `contrast`, `vignette`, `vertexSnap`.
+- `js/textures.js` — `RAMPS` at the top holds every colour in the world.
+- `js/time.js` — sky, fog and light for each time of day.
 - In game: `1/2/3` for resolution, `+`/`-` for fog distance, so you
   can A/B the look while standing in the world.
 - `js/world/core.js` — `heightAt()` shapes the terrain, `roadX()`
@@ -131,11 +148,16 @@ one module with a clear responsibility.
 
 ## Dev: model lab
 
-`dev/model-lab.html?model=pine` renders one registered model in
-isolation on an empty ground plane — any type from `js/models/`
-(pine, broadleaf, house, chapel, barn, stall, camp, tower, stones,
-dock, field, well, cart, signpost, barrel, crate, firewood, fence,
-rock, bush). Optional `&angle=<radians>` orbits the camera and
-`&count=3` shows seed variants in a row. Asset workflow: iterate a
-model here until it's right (always textured), then place it with
-the editor.
+`dev/model-lab.html?model=pine` shows one model on its own, drawn as in
+the game, with its triangle count. `?model=textures` shows every texture.
+
+| Option | Effect |
+|---|---|
+| `&count=3` | several random variants in a row |
+| `&angle=0.7` | fixed camera instead of orbiting |
+| `&zoom=0.5` `&up=0.6` | closer, higher |
+| `&lines=480` | finer picture, to check joints and gaps |
+
+To add a model, call `Game.defineModel` in a file under `js/models/` and
+list the file in `index.html`, `editor.html` and `dev/model-lab.html`.
+It then appears in the editor.

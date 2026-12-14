@@ -1,37 +1,24 @@
 // ------------------------------------------------------------------
-// World core: terrain, sky, roads, pond, grass scatter, and the
-// data-driven build that places every object from a map file.
-// Individual models live in js/models/<name>.js (registered in
-// js/models/registry.js); their textures in <name>.textures.js.
-// Shared construction helpers are exposed to model files as Game.W.
+// The world around the models: terrain, sky, pond, grass, the far
+// tree line, crows, smoke and fire.
 //
 // Layout (metres, player spawns at the south end of the road):
 //   road runs roughly north (-z), curving gently
 //   village around z = -30, pond to the east around (17, 4)
-//   forest thickens towards the east/west edges, hills ring the map
+//   hills ring the map; the road leaves through a gap at each end
+//
+// Roads, mud and contact shadows are not geometry. They are painted
+// into one "ground map" that the terrain shader reads, so nothing
+// ever lies on top of the ground fighting it for the same pixels.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
 
-  const P = Game.PALETTE;
-  const tex = Game.textures;
-
+  const U = Game.uniforms;
   const POND = { x: 17, z: 4, radius: 5.5 };
+  const WATER_Y = -0.16;
   const VILLAGE = { x: -1, z: -31 };
-
-  const HOUSES = [
-    { x: -10.5, z: -25, rotY: 0.55, w: 6, d: 5, wallH: 3, roofH: 2.4, roof: "thatch", lit: true },
-    { x: 7.5, z: -31, rotY: -0.45, w: 5.4, d: 4.6, wallH: 2.8, roofH: 2.2, roof: "shingles", lit: true },
-    { x: -7, z: -38.5, rotY: 0.18, w: 7, d: 5.4, wallH: 3.2, roofH: 2.7, roof: "thatch", lit: false },
-    { x: -13, z: -13, rotY: 0.95, w: 5.2, d: 4.4, wallH: 2.7, roofH: 2.1, roof: "thatch", lit: true },
-    { x: 13.5, z: -37, rotY: -0.35, w: 5.8, d: 4.8, wallH: 2.9, roofH: 2.3, roof: "shingles", lit: true },
-  ];
-
-  // Landmarks trees/props should keep clear of: [x, z, radius]
-  const AVOID = [
-    [-16, -43, 8], [14.5, -19.5, 8], [-24, 2, 7], [-31, -27, 8],
-    [-20, 24, 6.5], [23, 25, 12], [-5.2, -27.5, 4],
-  ];
+  const smoothstep = Game.smoothstep, lerp = Game.lerp, clamp = Game.clamp;
 
   // ---------------------------------------------------------------
   // Terrain shape. heightAt() is the single source of truth: the
@@ -42,692 +29,618 @@
   }
 
   function heightAt(x, z) {
-    // Rolling hills.
     let h =
       0.95 * Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.05) +
       0.55 * Math.sin(x * 0.11) * Math.sin(z * 0.09 + 2.0) +
       0.3 * Math.sin((x + z) * 0.16);
 
     // Flatten towards the road, which undulates gently on its own.
+    const roadDist = Math.abs(x - roadX(z));
     const roadH = 0.6 * Math.sin(z * 0.045 + 0.5);
-    const roadBlend = 1 - Game.smoothstep(2.5, 13, Math.abs(x - roadX(z)));
-    h = Game.lerp(h, roadH, roadBlend * 0.92);
+    h = lerp(h, roadH, (1 - smoothstep(2.5, 13, roadDist)) * 0.92);
 
     // Flatten the village ground.
     const villageDist = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
-    const villageBlend = 1 - Game.smoothstep(8, 21, villageDist);
-    h = Game.lerp(h, -0.45, villageBlend * 0.9);
+    h = lerp(h, -0.45, (1 - smoothstep(8, 21, villageDist)) * 0.9);
 
-    // Scoop out the pond.
+    // The pond: a level bank all the way round, then the basin, so
+    // the water's edge is always where the ground dips under it.
     const pondDist = Math.hypot(x - POND.x, z - POND.z);
-    const pondBlend = 1 - Game.smoothstep(POND.radius * 0.7, POND.radius + 3.5, pondDist);
-    h = Game.lerp(h, -0.55, pondBlend);
+    h = lerp(h, 0.04, 1 - smoothstep(POND.radius + 1.2, POND.radius + 6, pondDist));
+    h -= 0.95 * (1 - smoothstep(POND.radius * 0.45, POND.radius + 1, pondDist));
 
-    // Hills rise at the edges to close the world in.
-    const edge = Math.max(Math.abs(x), Math.abs(z));
-    if (edge > 43) {
-      const t = (edge - 43) / 10;
-      h += t * t * 3.4;
+    // Hills close the world in, except where the road leaves.
+    const edge = Math.pow(x * x * x * x + z * z * z * z, 0.25);
+    if (edge > 45) {
+      const rise = smoothstep(45, 92, edge) *
+        (9 + 4 * Math.sin(x * 0.06 + 1) * Math.cos(z * 0.05) + 2 * Math.sin(x * 0.13 - z * 0.09));
+      h += rise * lerp(0.1, 1, smoothstep(5, 26, roadDist));
     }
     return h;
   }
 
   // ---------------------------------------------------------------
-  // Small construction helpers
+  // Ground map. Red = dirt, green = mud, blue = shadow; 8 px per
+  // metre. The terrain shader turns red and green into hard, ragged
+  // edges by comparing them with a noise texture.
   // ---------------------------------------------------------------
-  function clonedTexture(texture, repeatX, repeatY) {
-    const t = texture.clone();
+  const MAP_SIZE = 1024, MAP_METRES = 128, PX = MAP_SIZE / MAP_METRES;
+  let groundCanvas = null, groundTexture = null, groundData = null;
+
+  function channel(kind, value) {
+    const v = Math.round(clamp(value, 0, 1) * 255);
+    return kind === "dirt" ? "rgb(" + v + ",0,0)"
+      : kind === "mud" ? "rgb(0," + v + ",0)" : "rgb(0,0," + v + ")";
+  }
+
+  function strokeSoft(ctx, kind, points, width, soft, value) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const steps = 6;
+    for (let i = 1; i <= steps; i++) {
+      ctx.lineWidth = Math.max(0.5, (width + soft * (1 - 2 * i / steps)) * PX);
+      ctx.strokeStyle = channel(kind, value * i / steps);
+      ctx.beginPath();
+      points.forEach(function (p, j) {
+        const px = (p[0] + MAP_METRES / 2) * PX, pz = (p[1] + MAP_METRES / 2) * PX;
+        if (j) ctx.lineTo(px, pz); else ctx.moveTo(px, pz);
+      });
+      ctx.stroke();
+    }
+  }
+
+  function markSoft(ctx, m) {
+    ctx.save();
+    ctx.translate((m.x + MAP_METRES / 2) * PX, (m.z + MAP_METRES / 2) * PX);
+    ctx.rotate(-m.rotY);
+    const steps = 9;
+    for (let i = 1; i <= steps; i++) {
+      const grow = m.soft * (1 - i / steps);
+      const hw = (m.hw + grow) * PX, hd = (m.hd + grow) * PX;
+      ctx.fillStyle = channel(m.kind, m.strength * i / steps);
+      ctx.beginPath();
+      if (m.round) ctx.ellipse(0, 0, hw, hd, 0, 0, Math.PI * 2);
+      else ctx.rect(-hw, -hd, hw * 2, hd * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function pathPoints(path) {
+    const curve = new THREE.CatmullRomCurve3(path.points.map(function (p) {
+      return new THREE.Vector3(p[0], 0, p[1]);
+    }));
+    return curve.getPoints(40).map(function (p) { return [p.x, p.z]; });
+  }
+
+  function offsetLine(points, offset) {
+    return points.map(function (p, i) {
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      return [p[0] - dz / l * offset, p[1] + dx / l * offset];
+    });
+  }
+
+  function paintGround(paths) {
+    if (!groundCanvas) {
+      groundCanvas = document.createElement("canvas");
+      groundCanvas.width = groundCanvas.height = MAP_SIZE;
+      groundTexture = new THREE.CanvasTexture(groundCanvas);
+      groundTexture.flipY = false;
+      groundTexture.generateMipmaps = false;
+      groundTexture.minFilter = groundTexture.magFilter = THREE.LinearFilter;
+      groundTexture.colorSpace = THREE.NoColorSpace;
+    }
+    const ctx = groundCanvas.getContext("2d", { willReadFrequently: true });
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+    // "lighten" keeps the stronger mark per channel, so overlaps
+    // never pile up and the three layers stay independent.
+    ctx.globalCompositeOperation = "lighten";
+
+    const road = [];
+    for (let z = 66; z >= -66; z -= 1) road.push([roadX(z), z]);
+    strokeSoft(ctx, "dirt", road, 4.1, 1.7, 1);
+    [-0.82, 0.82].forEach(function (off) { // cart ruts
+      strokeSoft(ctx, "mud", offsetLine(road, off), 0.34, 0.5, 0.86);
+    });
+    // Trodden village green.
+    markSoft(ctx, {
+      kind: "dirt", x: VILLAGE.x, z: VILLAGE.z, hw: 7, hd: 7.5, rotY: 0,
+      soft: 5, strength: 0.85, round: true,
+    });
+    markSoft(ctx, { // pond bank
+      kind: "mud", x: POND.x, z: POND.z, hw: POND.radius + 0.2, hd: POND.radius + 0.2, rotY: 0,
+      soft: 1.8, strength: 1, round: true,
+    });
+    (paths || []).forEach(function (path) {
+      if (!path.points || path.points.length < 2) return;
+      const points = pathPoints(path), width = path.width || 2.2;
+      strokeSoft(ctx, "dirt", points, width * 0.8, width * 0.55, 0.95);
+      strokeSoft(ctx, "mud", points, width * 0.16, width * 0.3, 0.6);
+    });
+    Game.placed.marks.forEach(function (m) { markSoft(ctx, m); });
+    groundData = ctx.getImageData(0, 0, MAP_SIZE, MAP_SIZE).data;
+    groundTexture.needsUpdate = true;
+  }
+
+  function groundAt(x, z, layer) { // layer 0 dirt, 1 mud, 2 shade
+    const px = clamp(Math.floor((x + MAP_METRES / 2) * PX), 0, MAP_SIZE - 1);
+    const pz = clamp(Math.floor((z + MAP_METRES / 2) * PX), 0, MAP_SIZE - 1);
+    return groundData ? groundData[(pz * MAP_SIZE + px) * 4 + layer] / 255 : 0;
+  }
+
+  // Random clumps, evenly spread over 0..1, for ragged edges.
+  function edgeNoise() {
+    const n = 64, raw = [];
+    Game.withSeed(77, function () {
+      const coarse = [];
+      for (let i = 0; i < 256; i++) coarse.push(Game.rng());
+      for (let i = 0; i < n * n; i++) {
+        const x = i % n, y = Math.floor(i / n);
+        raw.push([coarse[(x >> 2) + (y >> 2) * 16] * 0.55 + Game.rng() * 0.45, i]);
+      }
+    });
+    raw.sort(function (a, b) { return a[0] - b[0]; });
+    const data = new Uint8Array(n * n * 4);
+    raw.forEach(function (r, rank) {
+      data.fill(Math.floor(rank / raw.length * 254) + 1, r[1] * 4, r[1] * 4 + 4);
+    });
+    const t = new THREE.DataTexture(data, n, n);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestMipmapNearestFilter;
+    t.generateMipmaps = true;
     t.needsUpdate = true;
-    t.repeat.set(repeatX, repeatY);
     return t;
   }
 
-  function box(parent, material, w, h, d, x, y, z, rotY) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-    mesh.position.set(x, y, z);
-    if (rotY) mesh.rotation.y = rotY;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
-  }
-
-  function cylinder(parent, material, rTop, rBottom, h, sides, x, y, z) {
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(rTop, rBottom, h, sides),
-      material
-    );
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-    return mesh;
-  }
-
-  // Triangular prism (ridge along z) for roofs.
-  function prismGeometry(w, h, d, ridgeOffset) {
-    const hw = w / 2, hd = d / 2;
-    const ridge = ridgeOffset || 0;
-    const lf = [-hw, 0, hd], lb = [-hw, 0, -hd];
-    const rf = [hw, 0, hd], rb = [hw, 0, -hd];
-    const tf = [ridge, h, hd], tb = [ridge, h, -hd];
-    const positions = [];
-    const uvs = [];
-    function quad(a, b, c, e) {
-      positions.push(...a, ...b, ...c, ...a, ...c, ...e);
-      const u = d / 2.2;
-      uvs.push(0, 0, 0, 1.4, u, 1.4, 0, 0, u, 1.4, u, 0);
-    }
-    quad(lf, tf, tb, lb); // left slope
-    quad(rb, tb, tf, rf); // right slope
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  // ---------------------------------------------------------------
-  // Build
-  // ---------------------------------------------------------------
-  const colliders = []; // {type:"circle",x,z,r} | {type:"box",x,z,hw,hd,rotY}
-  const lanternLights = []; // {light, base, mesh, flicker} — driven by time.js
-  const windowMaterials = []; // lit-window materials, dimmed by day
-  const cloudMaterials = []; // tinted by time of day
-  const smokeMaterials = [];
-  let skyUniforms = null;
-  let campfireParticles = [];
-  const FIRE_HOT = new THREE.Color(0xffd27a);
-  const FIRE_MID = new THREE.Color(0xff8a30);
-  const FIRE_COOL = new THREE.Color(0xc33d12);
-  const boats = []; // {boat, baseY} — bobbed in update()
-  const smokeParticles = [];
-  const clouds = [];
-  const birds = [];
-  let waterTexture = null;
-
-  const materials = {};
-  function buildMaterials() {
-    materials.plaster = Game.makeMaterial({ map: clonedTexture(tex.plaster, 2, 1), color: 0xcac2ae });
-    materials.gable = Game.makeMaterial({
-      map: clonedTexture(tex.plaster, 0.3, 0.3),
-      side: THREE.DoubleSide,
-    });
-    materials.stone = Game.makeMaterial({ map: clonedTexture(tex.stone, 2, 1) });
-    materials.wood = Game.makeMaterial({ map: tex.woodPlanks });
-    materials.woodDark = Game.makeMaterial({ map: tex.woodPlanks, color: 0x9a7f63 });
-    materials.beam = Game.makeMaterial({ map: tex.woodPlanks, color: 0x6b543a });
-    materials.thatch = Game.makeMaterial({ map: tex.thatch, side: THREE.DoubleSide });
-    materials.shingles = Game.makeMaterial({ map: tex.shingles, side: THREE.DoubleSide });
-    materials.bark = Game.makeMaterial({ map: clonedTexture(tex.bark, 2, 2) });
-    materials.rock = Game.makeMaterial({ map: tex.rockFace });
-    materials.rockDark = Game.makeMaterial({ map: tex.rockFace, color: 0x9d968c });
-    materials.standingStone = Game.makeMaterial({
-      map: clonedTexture(tex.rockFace, 1, 2.5), color: 0xb8b0a2,
-    });
-    materials.canvas = Game.makeMaterial({ map: tex.canvas, side: THREE.DoubleSide });
-    materials.sack = Game.makeMaterial({ map: tex.canvas, color: 0xc4b294 });
-    materials.sackDark = Game.makeMaterial({ map: tex.canvas, color: 0xa8946e });
-    materials.cheese = Game.makeMaterial({ map: tex.plaster, color: 0xd9b45c });
-    materials.pumpkin = Game.makeMaterial({ map: tex.plaster, color: 0xb06a35 });
-    materials.shirt = Game.makeMaterial({ map: tex.canvas, color: 0x75828e });
-    materials.foliage = [0x354d36, 0x3f5a3c, 0x304434, 0x476040, 0x3a513a].map(
-      function (color) {
-        return Game.makeMaterial({ map: clonedTexture(tex.leaves, 3, 2), color: color });
-      }
-    );
-    materials.pine = [0x273f2e, 0x2f4734, 0x23392a].map(function (color) {
-      return Game.makeMaterial({ map: clonedTexture(tex.leaves, 4, 2), color: color });
-    });
-  }
-
-  function buildSky(scene) {
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(230, 18, 12),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: {
-          horizon: { value: new THREE.Color(Game.CONFIG.skyHorizon) },
-          zenith: { value: new THREE.Color(Game.CONFIG.skyZenith) },
-        },
-        vertexShader:
-          "varying vec3 vPos; void main(){ vPos = position;" +
-          " gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader:
-          "varying vec3 vPos; uniform vec3 horizon; uniform vec3 zenith;" +
-          " void main(){ float t = clamp(normalize(vPos).y * 1.05 + 0.28, 0.0, 1.0);" +
-          " vec3 col = mix(horizon, zenith, pow(t, 0.75));" +
-          " gl_FragColor = vec4(pow(col, vec3(0.4545)), 1.0); }",
-      })
-    );
-    scene.add(sky);
-    skyUniforms = sky.material.uniforms;
-
-    // Low, flat, overcast cloud blobs drifting slowly.
-    const cloudMat = Game.makeMaterial({ map: tex.cloud, color: 0xc3cbc6, snap: false });
-    const cloudMatDark = Game.makeMaterial({ map: tex.cloud, color: 0x9faba4, snap: false });
-    cloudMaterials.push(
-      { material: cloudMat, day: new THREE.Color(0xc3cbc6) },
-      { material: cloudMatDark, day: new THREE.Color(0xa9b4ae) }
-    );
-    for (let i = 0; i < 24; i++) {
-      const cloud = new THREE.Group();
-      const blobs = 3 + Math.floor(Game.rng() * 4);
-      for (let b = 0; b < blobs; b++) {
-        const blob = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(Game.rand(3.5, 7), 0),
-          Game.rng() < 0.5 ? cloudMat : cloudMatDark
-        );
-        blob.position.set(b * Game.rand(3, 5) - blobs * 2, Game.rand(-0.6, 0.6), Game.rand(-2, 2));
-        blob.scale.y = 0.32;
-        cloud.add(blob);
-      }
-      cloud.position.set(Game.rand(-110, 110), Game.rand(30, 50), Game.rand(-110, 80));
-      cloud.userData.speed = Game.rand(0.3, 0.85);
-      scene.add(cloud);
-      clouds.push(cloud);
-    }
-
-    // A few distant birds circling — two triangles and a flap.
-    const birdMat = new THREE.MeshBasicMaterial({ color: 0x2e3833, side: THREE.DoubleSide });
-    for (let i = 0; i < 5; i++) {
-      const bird = new THREE.Group();
-      const wingGeo = new THREE.BufferGeometry();
-      wingGeo.setAttribute(
-        "position",
-        new THREE.Float32BufferAttribute([0, 0, 0, 1.1, 0, 0.28, 1.1, 0, -0.28], 3)
-      );
-      wingGeo.computeVertexNormals();
-      const left = new THREE.Mesh(wingGeo, birdMat);
-      const right = new THREE.Mesh(wingGeo, birdMat);
-      right.scale.x = -1;
-      bird.add(left, right);
-      bird.userData = {
-        left: left,
-        right: right,
-        angle: Game.rng() * Math.PI * 2,
-        radius: Game.rand(26, 44),
-        height: Game.rand(24, 32),
-        speed: Game.rand(0.03, 0.055),
-        phase: Game.rng() * Math.PI * 2,
-      };
-      scene.add(bird);
-      birds.push(bird);
-    }
-  }
-
   function buildTerrain(scene) {
-    const size = 116;
-    const segments = 96;
-    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const colors = [];
-    const deep = new THREE.Color(0x334a36);
-    const meadow = new THREE.Color(0x4f6244);
-    const dry = new THREE.Color(0x676a4e);
-    const earth = new THREE.Color(0x7d6f55);
-    const c = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const h = heightAt(x, z);
-      pos.setY(i, h);
-
-      // Smooth large-scale variation only. Per-vertex random noise
-      // here read as glitching/checkerboard facets on the ground.
-      const n =
-        0.5 +
-        0.32 * Math.sin(x * 0.32 + z * 0.21) * Math.cos(z * 0.27 - x * 0.13) +
-        0.18 * Math.sin(x * 0.09 - z * 0.14 + 1.7);
-      c.copy(deep).lerp(meadow, Game.clamp(n, 0, 1));
-      if (h > 1.6) c.lerp(dry, Game.clamp((h - 1.6) / 3, 0, 0.7));
-      const roadDist = Math.abs(x - roadX(z));
-      if (roadDist < 4.2) c.lerp(earth, (1 - roadDist / 4.2) * 0.55);
-      const pondDist = Math.hypot(x - POND.x, z - POND.z);
-      if (pondDist < POND.radius + 2) c.lerp(earth, 0.45);
-      colors.push(c.r, c.g, c.b);
+    if (!groundTexture) paintGround([]);
+    // One-metre cells where the player walks, stretching outwards.
+    const n = 150, half = n / 2, inner = 58, reach = 180;
+    const coord = [];
+    for (let i = 0; i <= n; i++) {
+      const u = (i - half) / half, a = Math.abs(u), k = 0.77;
+      const d = a < k ? (a / k) * inner
+        : inner + (reach - inner) * Math.pow((a - k) / (1 - k), 1.7) +
+          (a - k) / k * inner * (1 - (a - k) / (1 - k));
+      coord.push(Math.sign(u) * d);
     }
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-
-    const terrain = new THREE.Mesh(
-      geo,
-      Game.makeMaterial({
-        map: clonedTexture(tex.grass, 30, 30),
-        vertexColors: true,
-        // No vertex snap on the ground: snapping big terrain
-        // triangles opens visible cracks between facets.
-        snap: false,
-      })
-    );
-    terrain.receiveShadow = true;
-    scene.add(terrain);
-
-    // Ground continuing out to the horizon under the fog.
-    const outer = new THREE.Mesh(
-      new THREE.CircleGeometry(230, 36),
-      Game.makeMaterial({ map: clonedTexture(tex.grass, 70, 70), color: 0x5d7057, snap: false })
-    );
-    outer.rotation.x = -Math.PI / 2;
-    outer.position.y = -0.4;
-    scene.add(outer);
-
-    // Distant hill silhouettes dissolving into fog.
-    const hillMat = Game.makeMaterial({ map: clonedTexture(tex.grass, 6, 3), color: 0x5f7268, snap: false });
-    const hillMatFar = Game.makeMaterial({ map: clonedTexture(tex.grass, 6, 3), color: P.fadedBlue, snap: false });
-    for (let i = 0; i < 14; i++) {
-      const angle = (i / 14) * Math.PI * 2 + Game.rand(-0.12, 0.12);
-      const dist = Game.rand(92, 128);
-      const hill = new THREE.Mesh(
-        new THREE.ConeGeometry(Game.rand(24, 42), Game.rand(16, 30), 6),
-        i % 2 ? hillMat : hillMatFar
-      );
-      hill.position.set(Math.cos(angle) * dist, Game.rand(2, 5), Math.sin(angle) * dist);
-      hill.rotation.y = Game.rng() * Math.PI;
-      scene.add(hill);
-    }
-  }
-
-  function buildRoad(scene) {
-    // A ribbon following the road curve, edges slightly irregular.
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-    const steps = 110;
-    const zStart = 52;
-    const zEnd = -46;
-    for (let i = 0; i <= steps; i++) {
-      const z = Game.lerp(zStart, zEnd, i / steps);
-      const cx = roadX(z);
-      const halfWidth = 2.3 + 0.28 * Math.sin(z * 0.55) + Game.rand(-0.08, 0.08);
-      const lx = cx - halfWidth;
-      const rx = cx + halfWidth;
-      positions.push(lx, heightAt(lx, z) + 0.06, z);
-      positions.push(rx, heightAt(rx, z) + 0.06, z);
-      const v = (zStart - z) / 4.2;
-      uvs.push(0, v, 1, v);
-      if (i < steps) {
-        const a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    const p = [], nor = [], col = [], index = [];
+    const normal = new THREE.Vector3();
+    for (let j = 0; j <= n; j++) {
+      for (let i = 0; i <= n; i++) {
+        const x = coord[i], z = coord[j], e = 0.6;
+        p.push(x, heightAt(x, z), z);
+        normal.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e,
+          heightAt(x, z - e) - heightAt(x, z + e)).normalize();
+        nor.push(normal.x, normal.y, normal.z);
+        // Broad patches, so the repeating texture never reads as tiles.
+        const v = 0.93 + 0.13 * Math.sin(x * 0.31 + z * 0.19) * Math.cos(z * 0.27 - x * 0.12) +
+          0.1 * Math.sin(x * 0.09 - z * 0.13 + 1.7);
+        col.push(v, v * (0.99 + 0.03 * Math.sin(x * 0.17 + z * 0.1)), v);
+        if (i < n && j < n) {
+          const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+          if ((i + j) % 2) index.push(a, c, b, b, c, d);
+          else index.push(a, c, d, a, d, b);
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(index);
 
-    const road = new THREE.Mesh(
-      geo,
-      Game.makeMaterial({
-        map: tex.dirtRoad,
-        color: 0xbdb2a0,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        snap: false,
-      })
-    );
-    road.receiveShadow = true;
-    scene.add(road);
+    const g = Game.glsl;
+    const terrain = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      vertexColors: true,
+      uniforms: Object.assign({
+        uGround: { value: groundTexture }, uNoise: { value: edgeNoise() },
+        uGrass: { value: Game.textures.grass }, uDirt: { value: Game.textures.dirt },
+        uMud: { value: Game.textures.mud },
+      }, U),
+      // No vertex snapping here: a shivering floor is unpleasant.
+      vertexShader: [
+        g.lightVertex,
+        "varying vec3 vTint; varying vec3 vLight;",
+        "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
+        "void main() {",
+        "  vWorld = (modelMatrix * vec4(position, 1.0)).xyz; vNormal2 = normal;",
+        "  vTint = color; vLight = daylight(normal);",
+        "  vec4 mv = viewMatrix * vec4(vWorld, 1.0); vDist = length(mv.xyz);",
+        "  gl_Position = projectionMatrix * mv;",
+        "}",
+      ].join("\n"),
+      fragmentShader: [
+        "uniform sampler2D uGround; uniform sampler2D uNoise;",
+        "uniform sampler2D uGrass; uniform sampler2D uDirt; uniform sampler2D uMud;",
+        g.lightFragment,
+        "varying vec3 vTint; varying vec3 vLight;",
+        "void main() {",
+        "  vec2 uv = vWorld.xz / 2.0;",
+        "  vec3 map = texture2D(uGround, vWorld.xz / " + MAP_METRES.toFixed(1) + " + 0.5).rgb;",
+        "  float n = texture2D(uNoise, uv, -0.6).r;",
+        "  vec3 c = texture2D(uGrass, uv, -0.6).rgb;",
+        "  c = mix(c, texture2D(uDirt, uv, -0.6).rgb, step(n, map.r));",
+        "  c = mix(c, texture2D(uMud, uv, -0.6).rgb, step(n, map.g));",
+        "  vec3 light = vLight * (1.0 - map.b * 0.85) + lamps();",
+        "  gl_FragColor = vec4(mix(c * vTint * min(light, vec3(1.7)), uFogColor, fogAmount()), 1.0);",
+        "}",
+      ].join("\n"),
+    }));
+    terrain.frustumCulled = false;
+    scene.add(terrain);
+  }
 
-    // A worn dirt patch where the road meets the village.
-    const patch = new THREE.Mesh(
-      new THREE.CircleGeometry(9.5, 9),
-      Game.makeMaterial({ map: clonedTexture(tex.dirtRoad, 4, 4), polygonOffset: true, polygonOffsetFactor: -2, snap: false })
-    );
-    patch.rotation.x = -Math.PI / 2;
-    patch.rotation.z = 0.4;
-    patch.position.set(VILLAGE.x, heightAt(VILLAGE.x, VILLAGE.z) + 0.055, VILLAGE.z);
-    patch.receiveShadow = true;
-    scene.add(patch);
+  // Invisible ribbons so the editor can click on a path.
+  function buildPathHandles(scene, paths) {
+    const material = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+    (paths || []).forEach(function (path, index) {
+      if (!path.points || path.points.length < 2) return;
+      const points = pathPoints(path), half = (path.width || 2.2) / 2;
+      const left = offsetLine(points, half), right = offsetLine(points, -half);
+      const positions = [], idx = [];
+      points.forEach(function (_, i) {
+        [left[i], right[i]].forEach(function (p) {
+          positions.push(p[0], heightAt(p[0], p[1]) + 0.05, p[1]);
+        });
+        if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.userData.pathIndex = index;
+      scene.add(mesh);
+    });
   }
 
   function buildPond(scene) {
-    waterTexture = clonedTexture(tex.water, 3, 3);
-    const water = new THREE.Mesh(
-      new THREE.CircleGeometry(POND.radius, 11),
-      Game.makeMaterial({
-        map: waterTexture,
-        color: 0xb9c8c9,
-        roughness: 0.55,
-        snap: false,
-      })
-    );
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(POND.x, -0.16, POND.z);
-    scene.add(water);
-
-    // Lily pads.
-    const padMat = Game.makeMaterial({ map: tex.leaves, color: 0x4d6b45 });
-    for (let i = 0; i < 6; i++) {
-      const pad = new THREE.Mesh(new THREE.CircleGeometry(Game.rand(0.28, 0.5), 7), padMat);
-      pad.rotation.x = -Math.PI / 2;
-      const a = Game.rng() * Math.PI * 2;
-      const r = Game.rng() * (POND.radius - 1.4);
-      pad.position.set(POND.x + Math.cos(a) * r, -0.13, POND.z + Math.sin(a) * r);
-      scene.add(pad);
-    }
+    const b = new Game.Builder();
+    b.grime = null;
+    b.lathe("water", [[POND.radius + 1, -0.01], [POND.radius + 1, 0]], 14, { cap: "water" });
+    const group = new THREE.Group();
+    group.position.set(POND.x, WATER_Y, POND.z);
+    b.finish(group);
+    scene.add(group);
   }
 
-  function addSmoke(scene, x, y, z) {
-    for (let i = 0; i < 14; i++) {
-      const material = new THREE.SpriteMaterial({
-        map: tex.smoke,
-        color: 0xc9cfc9,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      });
-      smokeMaterials.push(material);
-      const sprite = new THREE.Sprite(material);
-      sprite.userData = {
-        origin: new THREE.Vector3(x, y, z),
-        age: Game.rng(), // 0..1 through its life
-        speed: Game.rand(0.055, 0.085),
-        drift: Game.rand(0.6, 1.1),
-        wobble: Game.rng() * Math.PI * 2,
+  // ---------------------------------------------------------------
+  // Sky: a low lid of cloud, moon and stars when it thins at night.
+  // ---------------------------------------------------------------
+  const skyUniforms = {
+    uHorizon: U.uFogColor,
+    uZenith: { value: new THREE.Color(0.35, 0.34, 0.31) },
+    uCloud: { value: new THREE.Color(0.7, 0.67, 0.58) },
+    uNight: { value: 0 },
+    uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSunDir: U.uSunDir,
+    uTime: U.uTime,
+  };
+  let sky = null;
+  function buildSky(scene) {
+    sky = new THREE.Mesh(new THREE.SphereGeometry(200, 16, 12), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false,
+      uniforms: skyUniforms,
+      vertexShader: "varying vec3 vDir; void main() { vDir = position;" +
+        " gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: [
+        "varying vec3 vDir; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uCloud;",
+        "uniform float uNight; uniform vec3 uMoonDir; uniform vec3 uSunDir; uniform float uTime;",
+        "float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+        "float noise(vec2 p) {",
+        "  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
+        "  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);",
+        "}",
+        "float fbm(vec2 p) {",
+        "  float s = 0.0, a = 0.5;",
+        "  for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.1 + 7.3; a *= 0.5; }",
+        "  return s / 0.9375;",
+        "}",
+        "void main() {",
+        "  vec3 d = normalize(vDir); float h = max(d.y, 0.0);",
+        "  vec2 p = d.xz / (h + 0.2) * vec2(0.7, 1.7);",
+        "  float warp = fbm(p * 0.7 + uTime * 0.006);",
+        "  float c = fbm(p + warp * 0.7 + vec2(uTime * 0.012, 0.0));",
+        "  float lift = smoothstep(0.16, 0.5, h);",
+        "  vec3 col = mix(uHorizon, uZenith, smoothstep(0.1, 0.7, h));",
+        // Torn bands: dark bellies with pale rims.
+        "  col = mix(col, uZenith * 0.72, smoothstep(0.42, 0.75, c) * lift * 0.75);",
+        "  col = mix(col, uCloud, smoothstep(0.34, 0.46, c) * (1.0 - smoothstep(0.46, 0.6, c)) * lift * 0.4);",
+        "  float sun = max(dot(d, uSunDir), 0.0);",
+        "  col += uCloud * pow(sun, 24.0) * 0.16 * (1.0 - uNight);",
+        "  if (uNight > 0.0) {",
+        "    float clear = (1.0 - smoothstep(0.36, 0.52, c)) * uNight;",
+        "    vec2 cell = floor(d.xz / (h + 0.5) * 170.0);",
+        "    col += step(0.9978, hash(cell)) * step(0.06, h) * clear * 0.5;",
+        "    float m = dot(d, uMoonDir);",
+        "    float veil = 1.0 - 0.75 * smoothstep(0.45, 0.65, c);",
+        "    col = mix(col, vec3(0.80, 0.77, 0.66) * veil, smoothstep(0.99885, 0.9989, m) * uNight);",
+        "    col += vec3(0.16, 0.17, 0.17) * pow(max(m, 0.0), 60.0) * uNight;",
+        "  }",
+        "  gl_FragColor = vec4(col, 1.0);",
+        "}",
+      ].join("\n"),
+    }));
+    sky.renderOrder = -10;
+    sky.frustumCulled = false;
+    scene.add(sky);
+    buildCrows(scene);
+  }
+
+  const crows = [];
+  function buildCrows(scene) {
+    const b = new Game.Builder();
+    b.grime = null;
+    const V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
+    b.tri("dark", V(0, 0, 0.22), V(0.7, 0, -0.12), V(0, 0, -0.18), { double: true });
+    const wing = b.finish(new THREE.Group()).children[0];
+    for (let i = 0; i < 9; i++) {
+      const crow = new THREE.Group();
+      const left = wing.clone(), right = wing.clone();
+      right.rotation.z = Math.PI; // same wing turned over; it is two-sided
+      const flap = new THREE.Group();
+      flap.add(right);
+      crow.add(left, flap);
+      const overTower = i < 5;
+      crow.userData = {
+        left: left, right: flap,
+        x: overTower ? -31 : 20, z: overTower ? -27 : 24,
+        angle: Game.rng() * 7, radius: Game.rand(5, overTower ? 13 : 20),
+        height: overTower ? Game.rand(13, 18) : Game.rand(9, 14),
+        speed: Game.rand(0.16, 0.3), phase: Game.rng() * 7,
       };
-      scene.add(sprite);
-      smokeParticles.push(sprite);
+      scene.add(crow);
+      crows.push(crow);
     }
   }
 
-  function clearOfWorld(x, z, roadClearance) {
-    if (Math.abs(x - roadX(z)) < roadClearance) return false;
-    if (Math.hypot(x - POND.x, z - POND.z) < POND.radius + 2.2) return false;
-    for (const house of HOUSES) {
-      if (Math.hypot(x - house.x, z - house.z) < 8.5) return false;
-    }
-    if (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 7) return false;
-    for (const spot of AVOID) {
-      if (Math.hypot(x - spot[0], z - spot[1]) < spot[2]) return false;
-    }
-    return true;
+  // ---------------------------------------------------------------
+  // Scattered plants, instanced: one draw call per kind.
+  // ---------------------------------------------------------------
+  function scatter(scene, tex, cards, w, h, places) {
+    if (!places.length) return;
+    const b = new Game.Builder();
+    b.grime = { from: 0, to: h, dark: 0.75 };
+    b.cards(tex, w, h, 0, 0, 0, cards, 0);
+    const geo = b.finish(new THREE.Group()).children[0].geometry;
+    const mesh = new THREE.InstancedMesh(geo, Game.material(tex), places.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+    const up = new THREE.Vector3(0, 1, 0);
+    places.forEach(function (p, i) {
+      m.compose(new THREE.Vector3(p.x, heightAt(p.x, p.z) - 0.03, p.z),
+        q.setFromAxisAngle(up, Game.rng() * Math.PI), new THREE.Vector3(p.s, p.s * Game.rand(0.8, 1.2), p.s));
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, c.setScalar(p.tone));
+    });
+    mesh.frustumCulled = false;
+    scene.add(mesh);
   }
 
   function buildGrassTufts(scene) {
-    // Two crossed quads, instanced a few hundred times.
-    const geo = new THREE.BufferGeometry();
-    const positions = [
-      -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0,
-      0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5,
-    ];
-    const uvs = [0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1];
-    const normals = [];
-    for (let i = 0; i < 8; i++) normals.push(0, 1, 0);
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-    geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    Game.withSeed(4021, function () {
+      const tufts = [], straw = [], reeds = [];
+      for (let i = 0; i < 46; i++) {
+        const a = Game.rng() * Math.PI * 2, r = POND.radius + Game.rand(-0.7, 0.7);
+        if (a > 2 && a < 4.2) continue; // the landing stays open
+        reeds.push({ x: POND.x + Math.cos(a) * r, z: POND.z + Math.sin(a) * r, s: Game.rand(0.6, 1), tone: 0.9 });
+      }
+      const count = Game.CONFIG.grassTuftCount;
+      for (let i = 0; i < count * 4 && tufts.length + straw.length < count; i++) {
+        const x = Game.rand(-58, 58), z = Game.rand(-58, 58);
+        // Clumps, not an even sprinkle.
+        const patch = Math.sin(x * 0.33 + 2) * Math.cos(z * 0.29) + Math.sin(x * 0.12 - z * 0.17);
+        if (patch < Game.rand(-1.1, 0.9)) continue;
+        if (groundAt(x, z, 0) > 0.25 || groundAt(x, z, 1) > 0.25) continue;
+        const blocked = Game.placed.colliders.some(function (c) {
+          return Math.hypot(x - c.x, z - c.z) < (c.type === "box" ? Math.min(c.hw, c.hd) + 0.3 : c.r);
+        });
+        if (blocked) continue;
+        (Game.rng() < 0.72 ? tufts : straw).push({ x: x, z: z, s: Game.rand(0.45, 0.95), tone: Game.rand(0.8, 1.05) });
+      }
+      scatter(scene, "tuft", 2, 1, 0.75, tufts);
+      scatter(scene, "strawTuft", 2, 1, 0.75, straw);
+      scatter(scene, "reeds", 2, 1, 1.5, reeds);
+    });
+  }
 
-    const material = Game.makeMaterial({
-      map: tex.grassBlades,
-      alphaTest: 0.45,
+  function buildFarTrees(scene) {
+    Game.withSeed(911, function () {
+      const places = [];
+      for (let i = 0; i < 6000 && places.length < Game.CONFIG.farTreeCount; i++) {
+        const x = Game.rand(-105, 105), z = Game.rand(-105, 105);
+        const edge = Math.pow(x * x * x * x + z * z * z * z, 0.25);
+        if (edge < 51 || edge > 105) continue;
+        if (Math.abs(x - roadX(z)) < 9) continue;
+        const patch = Math.sin(x * 0.11 + 1) * Math.cos(z * 0.09) + 0.5 * Math.sin((x - z) * 0.07);
+        if (patch < Game.rand(-0.9, 0.5)) continue;
+        places.push({ x: x, z: z, s: Game.rand(0.75, 1.35), tone: Game.rand(0.75, 1) });
+      }
+      scatter(scene, "farPine", 2, 4, 8, places);
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Smoke and fire. Every particle's position is a pure function of
+  // time, drawn as one batch; transparency is a dither pattern.
+  // ---------------------------------------------------------------
+  const MAX_PARTICLES = 600;
+  let particles = null;
+  function buildParticles(scene) {
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(
+      [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const place = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 4), 4);
+    const look = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 4), 4);
+    geo.setAttribute("place", place); // xyz, size
+    geo.setAttribute("look", look);   // heat (-1 = smoke), opacity, seed, stretch
+    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      snap: false,
-    });
-    const count = Game.CONFIG.grassTuftCount;
-    const tufts = new THREE.InstancedMesh(geo, material, count);
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
-    const euler = new THREE.Euler();
-    const color = new THREE.Color();
-    let placed = 0;
-    let attempts = 0;
-    while (placed < count && attempts < count * 8) {
-      attempts++;
-      let x, z;
-      if (placed % 9 === 0) {
-        // Reeds around the pond.
-        const a = Game.rng() * Math.PI * 2;
-        const r = POND.radius + Game.rand(0.1, 1.1);
-        x = POND.x + Math.cos(a) * r;
-        z = POND.z + Math.sin(a) * r;
-      } else {
-        x = Game.rand(-47, 47);
-        z = Game.rand(-47, 47);
-        if (Math.abs(x - roadX(z)) < 2.7) continue;
-        if (Math.hypot(x - POND.x, z - POND.z) < POND.radius - 0.4) continue;
-      }
-      const s = Game.rand(0.38, 0.72);
-      euler.set(0, Game.rng() * Math.PI, 0);
-      quaternion.setFromEuler(euler);
-      matrix.compose(
-        new THREE.Vector3(x, heightAt(x, z) - 0.03, z),
-        quaternion,
-        new THREE.Vector3(s, s * Game.rand(0.8, 1.3), s)
-      );
-      tufts.setMatrixAt(placed, matrix);
-      color.setHSL(0.26 + Game.rand(-0.03, 0.03), 0.27, Game.rand(0.38, 0.54));
-      tufts.setColorAt(placed, color);
-      placed++;
-    }
-    tufts.count = placed;
-    scene.add(tufts);
+      uniforms: U,
+      vertexShader: [
+        "attribute vec4 place; attribute vec4 look;",
+        "varying vec2 vAt; varying vec4 vLook; varying float vDist;",
+        "void main() {",
+        "  vAt = position.xy; vLook = look;",
+        "  vec4 mv = viewMatrix * vec4(place.xyz, 1.0);",
+        "  mv.xy += position.xy * place.w * vec2(1.0, look.w); vDist = length(mv.xyz);",
+        "  gl_Position = projectionMatrix * mv;",
+        "}",
+      ].join("\n"),
+      fragmentShader: [
+        "varying vec2 vAt; varying vec4 vLook; varying float vDist;",
+        "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar;",
+        "uniform vec3 uAmbientSky;",
+        Game.glsl.bayer,
+        "void main() {",
+        "  vec2 q = vAt; float wob = sin(q.y * 5.0 + vLook.z) * 0.16 + sin(q.x * 4.0 - vLook.z * 2.0) * 0.14;",
+        "  if (vLook.x >= 0.0) q.x *= 1.0 + max(q.y, 0.0) * 1.6;", // flames taper
+        "  float r = length(q) + wob;",
+        "  float a = clamp(1.0 - r * r, 0.0, 1.0) * vLook.y;",
+        "  if (a < bayer4(gl_FragCoord.xy)) discard;",
+        "  vec3 c;",
+        "  if (vLook.x < 0.0) c = uAmbientSky * 0.62;",
+        "  else {",
+        "    float heat = vLook.x + 0.35 * (1.0 - r);",
+        "    c = heat > 0.95 ? vec3(0.98, 0.83, 0.50) : heat > 0.62 ? vec3(0.90, 0.50, 0.14)",
+        "      : heat > 0.32 ? vec3(0.66, 0.22, 0.06) : vec3(0.32, 0.08, 0.04);",
+        "  }",
+        "  float fog = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
+        "  gl_FragColor = vec4(mix(c, uFogColor, fog * (vLook.x < 0.0 ? 1.0 : 0.6)), 1.0);",
+        "}",
+      ].join("\n"),
+    }));
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    particles = { geo: geo, place: place, look: look };
   }
 
-  function buildPath(scene, points, width) {
-    if (!points || points.length < 2) return null;
-    const curve = new THREE.CatmullRomCurve3(
-      points.map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); })
-    );
-    const samples = 42;
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-    let distance = 0;
-    let prev = null;
-    for (let i = 0; i <= samples; i++) {
-      const t = i / samples;
-      const point = curve.getPoint(t);
-      const tangent = curve.getTangent(t);
-      const nx = -tangent.z;
-      const nz = tangent.x;
-      const taper = Math.min(1, Math.min(t, 1 - t) * 6 + 0.25);
-      const half = (width / 2) * taper;
-      const lx = point.x + nx * half;
-      const lz = point.z + nz * half;
-      const rx = point.x - nx * half;
-      const rz = point.z - nz * half;
-      if (prev) distance += Math.hypot(point.x - prev.x, point.z - prev.z);
-      prev = point;
-      positions.push(lx, heightAt(lx, lz) + 0.055, lz);
-      positions.push(rx, heightAt(rx, rz) + 0.055, rz);
-      uvs.push(0, distance / 3, 1, distance / 3);
-      if (i < samples) {
-        const a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  function rnd(i, cycle, salt) {
+    const s = Math.sin(i * 127.1 + cycle * 311.7 + salt * 74.7) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
+  const tmp = new THREE.Vector3();
+  function updateParticles(t) {
+    if (!particles) return;
+    const P = particles.place.array, L = particles.look.array;
+    let k = 0;
+    function put(x, y, z, size, heat, opacity, seed, stretch) {
+      if (k >= MAX_PARTICLES) return;
+      P[k * 4] = x; P[k * 4 + 1] = y; P[k * 4 + 2] = z; P[k * 4 + 3] = size;
+      L[k * 4] = heat; L[k * 4 + 1] = opacity; L[k * 4 + 2] = seed; L[k * 4 + 3] = stretch;
+      k++;
+    }
+    function smoke(o, count, speed, size, rise, opacity, id) {
+      for (let i = 0; i < count; i++) {
+        const phase = t * speed + i / count + id * 0.37, cycle = Math.floor(phase), a = phase - cycle;
+        const sway = Math.sin(t * 0.5 + i * 1.7) * 0.3 * a;
+        put(o.x + a * a * rise * 0.85 + sway, o.y + a * rise, o.z + a * a * rise * 0.35 + sway * 0.5,
+          size * (0.35 + a * 1.5), -1, opacity * Math.min(1, a * 6) * (1 - a), rnd(i, cycle, 1) * 7, 1);
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    const path = new THREE.Mesh(
-      geo,
-      Game.makeMaterial({
-        map: tex.dirtRoad,
-        color: 0xbfb29c,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        snap: false,
-      })
-    );
-    path.receiveShadow = true;
-    scene.add(path);
-    return path;
-  }
-
-  function buildPaths(scene, paths) {
-    (paths || []).forEach(function (path, index) {
-      const mesh = buildPath(scene, path.points, path.width || 2.2);
-      if (mesh) mesh.userData.pathIndex = index; // editor picking
+    Game.placed.emitters.forEach(function (e, id) {
+      e.anchor.getWorldPosition(tmp);
+      const o = { x: tmp.x, y: tmp.y, z: tmp.z };
+      if (e.kind === "smoke") {
+        smoke(o, 14, 0.07, 0.6, 6.5, 0.6, id);
+        return;
+      }
+      for (let i = 0; i < 16; i++) {
+        const phase = t * (1.1 + rnd(i, 0, 5) * 0.7) + i * 0.37, cycle = Math.floor(phase), a = phase - cycle;
+        const ang = i * 2.4 + cycle * 1.9, r = (0.06 + rnd(i, cycle, 2) * 0.16) * (1 - a);
+        put(o.x + Math.cos(ang) * r, o.y + 0.1 + a * 0.85, o.z + Math.sin(ang) * r,
+          0.23 * (1 - a * 0.75), 0.86 - a * 0.85, 1.5, ang, 1.6);
+      }
+      for (let i = 0; i < 9; i++) {
+        const phase = t * 0.45 + i * 0.29, cycle = Math.floor(phase), a = phase - cycle;
+        const ang = rnd(i, cycle, 3) * 6.28;
+        put(o.x + Math.cos(ang) * 0.35 * a + a * 0.5, o.y + 0.5 + a * 2.2, o.z + Math.sin(ang) * 0.35 * a,
+          0.022, 0.5, 2 * (1 - a), 0, 1);
+      }
+      smoke({ x: o.x, y: o.y + 0.9, z: o.z }, 10, 0.12, 0.45, 4.2, 0.42, id);
     });
+    particles.geo.instanceCount = k;
+    particles.place.needsUpdate = true;
+    particles.look.needsUpdate = true;
   }
 
-  // ---------------------------------------------------------------
-  // Extra buildings and landmarks
-  // ---------------------------------------------------------------
-  // Shared construction context for model files (js/models/*.js).
-  Game.W = {
-    box: box,
-    cylinder: cylinder,
-    prismGeometry: prismGeometry,
-    clonedTexture: clonedTexture,
-    materials: materials,
-    heightAt: heightAt,
-    roadX: roadX,
-    pond: POND,
-    slowAreas: [], // set from map data in build()
-    colliders: colliders,
-    lanternLights: lanternLights,
-    windowMaterials: windowMaterials,
-    campfireParticles: campfireParticles,
-    boats: boats,
-    addSmoke: addSmoke,
-    editorMode: false, // editor sets this: no chimney smoke sprites
-    // Rotate a local (dx, dz) offset by rotY (for colliders).
-    rotOffset: function (dx, dz, rotY) {
-      const c = Math.cos(rotY), s = Math.sin(rotY);
-      return [dx * c + dz * s, -dx * s + dz * c];
-    },
-  };
+  // The nearest few lamps go to the shaders.
+  function updateLights(t, camera) {
+    const night = Game.world.night;
+    const list = Game.placed.lights.map(function (l) {
+      const p = l.anchor.getWorldPosition(new THREE.Vector3());
+      return { l: l, p: p, d: camera ? p.distanceTo(camera.position) : 0 };
+    }).sort(function (a, b) { return a.d - b.d; });
+    for (let i = 0; i < Game.MAX_LIGHTS; i++) {
+      const pos = U.uLightPos.value[i], col = U.uLightColor.value[i], e = list[i];
+      if (!e) { col.set(0, 0, 0); continue; }
+      // Candles gutter in little steps rather than pulsing smoothly.
+      const step = Math.floor(t * 9 + i * 3.7);
+      const gutter = 1 - rnd(i, step, 9) * (e.l.fire ? 0.22 : 0.08);
+      const k = e.l.strength * gutter * lerp(e.l.fire ? 0.6 : 0.28, 1, night);
+      pos.set(e.p.x, e.p.y, e.p.z, e.l.radius);
+      col.set(e.l.color[0] * k, e.l.color[1] * k, e.l.color[2] * k);
+    }
+  }
 
   // ---------------------------------------------------------------
   Game.world = {
     heightAt: heightAt,
     roadX: roadX,
-    colliders: colliders,
-    lanternLights: lanternLights,
-    windowMaterials: windowMaterials,
-    cloudMaterials: cloudMaterials,
-    smokeMaterials: smokeMaterials,
-    get skyUniforms() { return skyUniforms; },
-
-    // Dev hooks: model lab + editor + one-off map generation.
-    dev: {
-      buildMaterials: buildMaterials,
-      materials: function () { return materials; },
-      clearOfWorld: clearOfWorld,
-      HOUSES: HOUSES,
-      AVOID: AVOID,
-      POND: POND,
-      buildSky: buildSky,
-      buildTerrain: buildTerrain,
-      buildRoad: buildRoad,
-      buildPond: buildPond,
-      buildPaths: buildPaths,
-      buildGrassTufts: buildGrassTufts,
-    },
+    pond: POND,
+    waterY: WATER_Y,
+    skyUniforms: skyUniforms,
+    night: 0, // 0 day .. 1 night, set by js/time.js
     spawn: { x: roadX(40), z: 40, yaw: 0 }, // facing north, down the road
+    slowAreas: [],
+
+    // The pieces, for the editor and the model lab.
+    paintGround: paintGround,
+    buildTerrain: buildTerrain,
+    buildPond: buildPond,
+    buildPathHandles: buildPathHandles,
+    buildGrassTufts: buildGrassTufts,
+    buildParticles: buildParticles,
 
     // Build the world from map data (see docs/map-format.md).
-    // Terrain/roads/pond/sky are engine features; every placed
-    // object comes from map.objects via the model registry.
     build: function (scene, map) {
-      map = map || Game.maps.prototype;
       if (map.spawn) Game.world.spawn = map.spawn;
       Game.world.slowAreas = map.slowAreas || [];
-      buildMaterials();
       buildSky(scene);
+      (map.objects || []).forEach(function (obj) { Game.buildModel(scene, obj); });
+      paintGround(map.paths); // after the objects: they leave marks
       buildTerrain(scene);
-      buildRoad(scene);
       buildPond(scene);
-      buildPaths(scene, map.paths);
-      (map.objects || []).forEach(function (obj) {
-        Game.buildModel(scene, obj);
-      });
       buildGrassTufts(scene);
+      buildFarTrees(scene);
+      buildParticles(scene);
     },
 
-    update: function (dt, t) {
-      if (waterTexture) {
-        waterTexture.offset.x = (t * 0.008) % 1;
-        waterTexture.offset.y = (t * 0.005) % 1;
-      }
-      clouds.forEach(function (cloud) {
-        cloud.position.x += dt * (cloud.userData.speed || 0.55);
-        if (cloud.position.x > 130) cloud.position.x = -130;
-      });
-      birds.forEach(function (bird) {
-        const u = bird.userData;
+    update: function (dt, t, camera) {
+      U.uTime.value = t;
+      if (sky && camera) sky.position.copy(camera.position);
+      crows.forEach(function (crow) {
+        const u = crow.userData;
         u.angle += dt * u.speed;
-        bird.position.set(
-          Math.cos(u.angle) * u.radius,
-          u.height + Math.sin(t * 0.7 + u.phase) * 1.2,
-          -8 + Math.sin(u.angle) * u.radius
-        );
-        bird.rotation.y = -u.angle;
-        const flap = Math.sin(t * 7 + u.phase) * 0.55;
-        u.left.rotation.z = flap;
-        u.right.rotation.z = -flap;
+        crow.position.set(u.x + Math.cos(u.angle) * u.radius,
+          u.height + Math.sin(t * 0.5 + u.phase) * 1.2, u.z + Math.sin(u.angle) * u.radius);
+        crow.rotation.y = -u.angle;
+        // A few wingbeats, then a glide.
+        const beat = Math.sin(t * 0.8 + u.phase) > 0.1 ? Math.sin(t * 11 + u.phase) * 0.6 : 0.18;
+        u.left.rotation.z = beat;
+        u.right.rotation.z = -beat;
       });
-      campfireParticles.forEach(function (sprite) {
-        const u = sprite.userData;
-        u.age += dt / u.life;
-        if (u.age > 1) {
-          u.age -= 1;
-          u.angle = Game.rng() * Math.PI * 2;
-          u.radius = u.kind === "flame" ? Game.rand(0, 0.3) : Game.rand(0, 0.18);
-        }
-        const a = u.age;
-        const sway = Math.sin(t * 6.5 + u.phase) * 0.07 * a;
-        if (u.kind === "flame") {
-          const r = u.radius * (1 - a * 0.75);
-          sprite.position.set(
-            Math.cos(u.angle + a * 2.2) * r + sway,
-            0.24 + a * 1.02,
-            Math.sin(u.angle + a * 2.2) * r
-          );
-          const s = (0.4 * (1 - a) + 0.09) * (1 + Math.sin(t * 13 + u.phase) * 0.12);
-          sprite.scale.set(s, s * 1.55, 1);
-          if (a < 0.35) {
-            sprite.material.color.copy(FIRE_HOT).lerp(FIRE_MID, a / 0.35);
-          } else {
-            sprite.material.color.copy(FIRE_MID).lerp(FIRE_COOL, (a - 0.35) / 0.65);
-          }
-          sprite.material.opacity = 0.4 * Math.sin(Math.PI * Math.min(a * 1.25, 1));
-        } else if (u.kind === "ember") {
-          sprite.position.set(
-            Math.cos(u.angle) * u.radius + sway * 2.4 + a * 0.35,
-            0.4 + a * 1.9,
-            Math.sin(u.angle) * u.radius + Math.cos(t * 5 + u.phase) * 0.06 * a
-          );
-          const s = 0.055 * (1 - a * 0.6);
-          sprite.scale.set(s, s, 1);
-          sprite.material.color.copy(FIRE_MID);
-          sprite.material.opacity = 0.9 * (1 - a) * (0.6 + 0.4 * Math.sin(t * 17 + u.phase));
-        } else {
-          sprite.position.set(sway * 2 + a * 0.8, 1.15 + a * 2.4, Math.cos(t * 2 + u.phase) * 0.1 * a);
-          const s = 0.5 + a * 1.15;
-          sprite.scale.set(s, s, 1);
-          sprite.material.color.setHex(0x8d968f);
-          sprite.material.opacity = 0.15 * Math.sin(Math.PI * a);
-        }
+      Game.placed.boats.forEach(function (e, i) {
+        e.group.position.y = e.baseY + Math.sin(t * 0.9 + i * 1.7) * 0.03;
+        e.group.rotation.z = Math.sin(t * 0.7 + i) * 0.02;
       });
-      boats.forEach(function (entry, i) {
-        entry.boat.position.y = entry.baseY + Math.sin(t * 0.9 + i * 1.7) * 0.035;
-        entry.boat.rotation.z = Math.sin(t * 0.7 + i) * 0.025;
-      });
-      smokeParticles.forEach(function (sprite) {
-        const u = sprite.userData;
-        u.age += dt * u.speed;
-        if (u.age > 1) u.age -= 1;
-        const a = u.age;
-        sprite.position.set(
-          u.origin.x + a * 3.2 * u.drift + Math.sin(t * 0.9 + u.wobble) * 0.25 * a,
-          u.origin.y + a * 4.6,
-          u.origin.z + a * 0.9
-        );
-        const scale = 0.55 + a * 1.9;
-        sprite.scale.set(scale, scale, 1);
-        sprite.material.opacity = 0.2 * Math.sin(Math.PI * Math.min(a * 1.15, 1));
-      });
+      updateParticles(t);
+      updateLights(t, camera);
     },
   };
 })();

@@ -5,7 +5,8 @@ saves this format; the bundled prototype map lives in
 `js/maps/prototype.js` as the same JSON assigned to
 `Game.maps.prototype` (a script file, so the game also runs from
 `file://` with no server — to bundle an edited map, paste the JSON
-into that assignment).
+into that assignment). For scripted/AI editing, see
+[`editor-api.md`](editor-api.md) and `window.__editor` in the editor.
 
 ```json
 {
@@ -36,13 +37,14 @@ into that assignment).
 - `name` — display name; also used for the saved file name.
 - `spawn` — player start: `x`, `z` in metres, `yaw` in radians
   (0 faces north, down the road).
-- `slowAreas` — marked circles where movement is slowed:
+- `slowAreas` — optional marked circles where movement is slowed:
   `x`, `z`, `radius` in metres, `factor` multiplies walk/run speed
   (0.55 = wading). Slow ground is always explicit data like this,
   never inferred from terrain height or slope.
-- `paths` — dirt tracks drawn as ribbons over the terrain.
+- `paths` — optional dirt tracks painted on the ground.
   `points` is a list of `[x, z]` waypoints (smoothed with a spline),
-  `width` in metres. The main road is part of the terrain itself.
+  `width` in metres (clamped 0.8–6). The main road is part of the
+  terrain itself.
 - `objects` — everything placed in the world:
   - `id` — unique string, stable across edits.
   - `type` — a model type registered in `js/models/`
@@ -51,7 +53,7 @@ into that assignment).
     `firewood`, `fence`, `pine`, `broadleaf`, `rock`, `bush`).
   - `x`, `z` — position in metres. Height comes from the terrain.
   - `rotY` — rotation around the vertical axis, radians.
-  - `scale` — uniform scale multiplier (1 = natural size).
+  - `scale` — uniform scale multiplier (1 = natural size, clamped 0.1–5).
   - `seed` — drives this object's individual variation
     (crookedness, colours, jitter). Same seed, same look, anywhere.
   - `params` — model-specific options, e.g. house size/roof/lit,

@@ -1,6 +1,5 @@
 // ------------------------------------------------------------------
-// Tuning knobs for the prototype. Start here when adjusting the
-// look and feel — most values from the design guide live in this file.
+// Tuning knobs. Start here when adjusting the look and feel.
 // ------------------------------------------------------------------
 window.Game = window.Game || {};
 
@@ -11,35 +10,38 @@ Game.CONFIG = {
   runSpeed: 6.0,          // m/s, hold Shift
   mouseSensitivity: 0.0022,
   headBobAmount: 0.045,   // metres; set to 0 to disable
+  fov: 62,                // vertical degrees
 
   // World
   worldSize: 100,         // playable area is roughly this many metres across
-  treeCount: 55,
-  rockCount: 18,
-  grassTuftCount: 650,
+  grassTuftCount: 1500,
+  farTreeCount: 420,      // silhouettes on the hills outside the play area
 
-  // Atmosphere — fog is distant, not close: nearby stays clear,
-  // the road and hills dissolve into the horizon.
-  fogColor: 0x8b9890,
-  fogNear: 24,
-  fogFar: 74,
-  skyHorizon: 0x8d9991,
-  skyZenith: 0x576b7a,
+  // Atmosphere. Fog always takes the colour of the sky's horizon.
+  fogNear: 6,
+  fogFar: 62,
 
   // Daylight cycle. A full day lasts dayLengthSeconds of real time;
   // the command palette (Enter key) can jump to any hour.
-  startHour: 16.2, // late afternoon — the moodiest default light
+  startHour: 16.2,
   dayLengthSeconds: 600,
 
-  // Rendering resolution. The PS1 look comes from the geometry,
-  // textures and vertex snap; the internal resolution itself is
-  // high by default (240p caused motion sickness in playtesting).
-  // Modes are cycled with the 1 / 2 / 3 keys.
+  // Internal resolution, in lines. The picture is then enlarged by a
+  // whole number of screen pixels, so every game pixel is the same
+  // size and perfectly square. Real height varies a little to fit.
   resolutionModes: [
-    { name: "480p", height: 480 },
-    { name: "720p", height: 720 },
-    { name: "Native", height: 0 }, // 0 = full window resolution
+    { name: "240 lines", height: 240 },
+    { name: "360 lines", height: 360 },
+    { name: "480 lines", height: 480 },
   ],
-  defaultResolutionMode: 2,
-  vertexSnap: true, // wobbly vertices, the other PS1 hallmark
+  defaultResolutionMode: 0,
+
+  // Final image grade (js/render.js).
+  colorLevels: 26,    // shades per channel; PS1 hardware had 32
+  ditherAmount: 1,    // 0 = flat banding, 1 = full ordered dither
+  saturation: 0.95,
+  contrast: 1.12,
+  vignette: 0.36,
+
+  vertexSnap: true,   // vertices land on whole pixels: the PS1 wobble
 };

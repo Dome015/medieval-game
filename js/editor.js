@@ -39,41 +39,84 @@
   // ---- Renderer / scene ------------------------------------------
   const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace; // for the helper lines and handles
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8d9991);
-  scene.fog = new THREE.Fog(0x8d9991, 90, 260); // editor sees further than the game
-  scene.add(new THREE.HemisphereLight(0xd6e0da, 0x66735a, 1.35));
-  const sun = new THREE.DirectionalLight(0xfff1da, 1.65);
-  sun.position.set(38, 52, 24);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -62; sun.shadow.camera.right = 62;
-  sun.shadow.camera.top = 62; sun.shadow.camera.bottom = -62;
-  sun.shadow.camera.near = 5; sun.shadow.camera.far = 150;
-  sun.shadow.bias = -0.0015;
-  scene.add(sun);
-  scene.add(sun.target);
+  scene.background = new THREE.Color(0x959085);
+  // Daylight and fog come from the defaults in js/render.js: no clock
+  // here, and a longer view than the game.
+  Game.world.paintGround([]);
+  Game.world.buildTerrain(scene);
+  Game.world.buildPond(scene);
+  Game.world.buildParticles(scene);
 
-  Game.W.editorMode = true;
-  Game.world.dev.buildMaterials();
-  Game.world.dev.buildTerrain(scene);
-  Game.world.dev.buildRoad(scene);
-  Game.world.dev.buildPond(scene);
+  // ---- Model resources & side effects ------------------------------
+  // Building a model registers colliders, ground marks, lights, smoke
+  // and boats in the shared lists of Game.placed. The
+  // editor rebuilds, moves and deletes objects constantly, so every
+  // build tags its additions with the owning object's id and removes
+  // exactly those entries again. Otherwise deleted objects keep
+  // invisible colliders / lights forever (and undo stacks grow them).
+  const trackedLists = Object.keys(Game.placed).map(function (key) { return Game.placed[key]; });
+
+  // Roads, mud and shadows are painted on the ground; repaint once per
+  // frame at most, however many objects changed.
+  let paintQueued = false;
+  function queuePaint() {
+    if (paintQueued) return;
+    paintQueued = true;
+    requestAnimationFrame(function () {
+      paintQueued = false;
+      Game.world.paintGround(map.paths);
+    });
+  }
+  function modelMarks() {
+    return trackedLists.map(function (list) { return list.length; });
+  }
+  function tagModelEffects(id, marks) {
+    trackedLists.forEach(function (list, i) {
+      for (let j = marks[i]; j < list.length; j++) {
+        if (list[j] && typeof list[j] === "object") {
+          list[j].__editorObjectId = id;
+        }
+      }
+    });
+  }
+  function rollbackModelEffects(marks) {
+    trackedLists.forEach(function (list, i) {
+      if (list.length > marks[i]) list.length = marks[i];
+    });
+  }
+  function removeModelEffects(id) {
+    trackedLists.forEach(function (list) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const entry = list[i];
+        if (entry && entry.__editorObjectId === id) list.splice(i, 1);
+      }
+    });
+  }
+
+  // Materials and textures are shared by every model, so only geometry
+  // belongs to one object. The placement ghost owns its materials too.
+  function disposeGroup(root) {
+    if (!root) return;
+    root.traverse(function (child) {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material && child.material.userData.ghost) child.material.dispose();
+    });
+  }
+
   let pathsGroup = new THREE.Group();
   scene.add(pathsGroup);
   function rebuildPaths() {
     scene.remove(pathsGroup);
+    disposeGroup(pathsGroup);
     pathsGroup = new THREE.Group();
     scene.add(pathsGroup);
-    Game.world.dev.buildPaths(pathsGroup, map.paths);
+    Game.world.buildPathHandles(pathsGroup, map.paths);
+    queuePaint();
   }
   rebuildPaths();
-  Game.world.dev.buildGrassTufts(scene);
 
   // ---- Grid following the terrain --------------------------------
   const grid = (function () {
@@ -102,10 +145,15 @@
   const groupsById = {}; // object id -> root group
 
   function buildObject(obj) {
+    const marks = modelMarks();
     const group = Game.buildModel(objectsGroup, obj);
     if (group) {
+      tagModelEffects(obj.id, marks);
       group.userData.baseYOffset = group.position.y - Game.world.heightAt(obj.x, obj.z);
       groupsById[obj.id] = group;
+      queuePaint();
+    } else {
+      rollbackModelEffects(marks);
     }
     return group;
   }
@@ -113,9 +161,9 @@
     const group = groupsById[obj.id];
     if (!group) return;
     objectsGroup.remove(group);
-    group.traverse(function (child) {
-      if (child.geometry) child.geometry.dispose();
-    });
+    disposeGroup(group);
+    removeModelEffects(obj.id);
+    queuePaint();
     delete groupsById[obj.id];
   }
   function rebuildObject(obj) {
@@ -130,6 +178,8 @@
     map.objects.forEach(buildObject);
   }
   rebuildAllObjects();
+  Game.world.paintGround(map.paths);
+  Game.world.buildGrassTufts(scene); // grows only where nothing else is
 
   // Spawn marker
   const spawnMarker = new THREE.Group();
@@ -464,8 +514,10 @@
     updateSelectionRing();
   }
 
-  function select(obj) {
-    selected = obj;
+  function select(target) {
+    selected = typeof target === "string"
+      ? (map.objects.find(function (o) { return o.id === target; }) || null)
+      : (target || null);
     refreshInspector();
   }
 
@@ -523,7 +575,9 @@
     restore(redoStack.pop());
   }
   let dirtyTimer = null;
+  let dirty = false;
   function markDirty() {
+    dirty = true;
     const summary = map.objects.length + " objects · " +
       (map.paths || []).length + " paths";
     statusEl.textContent = summary + " · saving…";
@@ -531,6 +585,7 @@
     dirtyTimer = setTimeout(function () {
       try {
         localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(map));
+        dirty = false;
         statusEl.textContent = summary + " · autosaved";
       } catch (e) {
         statusEl.textContent = summary + " · autosave unavailable";
@@ -553,40 +608,26 @@
       });
       renderThumbnail.renderer.setSize(w, h);
       renderThumbnail.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderThumbnail.renderer.shadowMap.enabled = true;
-      renderThumbnail.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
     const thumbRenderer = renderThumbnail.renderer;
     const thumbScene = new THREE.Scene();
-    thumbScene.add(new THREE.HemisphereLight(0xd6e0da, 0x5c6650, 1.25));
-    const thumbSun = new THREE.DirectionalLight(0xfff1da, 1.8);
-    thumbSun.position.set(14, 20, 9);
-    thumbSun.castShadow = true;
-    thumbSun.shadow.mapSize.set(512, 512);
-    thumbSun.shadow.camera.left = -16; thumbSun.shadow.camera.right = 16;
-    thumbSun.shadow.camera.top = 16; thumbSun.shadow.camera.bottom = -16;
-    thumbScene.add(thumbSun);
-    thumbScene.add(thumbSun.target);
     const groundY = Game.world.heightAt(0, 0);
     const disc = new THREE.Mesh(
       new THREE.CircleGeometry((def.labRadius || 10) * 0.52, 24),
-      new THREE.MeshStandardMaterial({ color: 0x5f6f57, roughness: 1 })
+      new THREE.MeshBasicMaterial({ color: 0x3d4430 })
     );
     disc.rotation.x = -Math.PI / 2;
-    disc.position.y = groundY - 0.03;
-    disc.receiveShadow = true;
+    // The dock stands on the water, which lies below the ground.
+    disc.position.y = def.labAt ? Game.world.waterY : groundY - 0.03;
     thumbScene.add(disc);
     // Building a model registers colliders/lights/particles; roll
     // those back so thumbnails leave no trace in the real world.
-    const marks = [
-      Game.W.colliders, Game.W.lanternLights, Game.W.windowMaterials,
-      Game.W.campfireParticles, Game.W.boats,
-    ].map(function (arr) { return [arr, arr.length]; });
+    const marks = modelMarks();
     const obj = Game.createObject(type, 0, 0);
     obj.seed = 4242;
     obj.rotY = def.type === "fence" ? 0.5 : 0;
     const group = Game.buildModel(thumbScene, obj);
-    marks.forEach(function (mark) { mark[0].length = mark[1]; });
+    rollbackModelEffects(marks);
     // Frame from the model's actual bounds so small props fill
     // their preview just like buildings do.
     const bbox = new THREE.Box3().setFromObject(group);
@@ -603,11 +644,12 @@
     thumbRenderer.setClearColor(0x000000, 0);
     thumbRenderer.render(thumbScene, camera);
     thumbnails[type] = thumbRenderer.domElement.toDataURL("image/png");
-    if (group) {
-      group.traverse(function (child) {
-        if (child.geometry) child.geometry.dispose();
-      });
-    }
+    disposeGroup(group);
+    thumbScene.remove(disc);
+    disc.geometry.dispose();
+    disc.material.dispose();
+    thumbScene.clear();
+    thumbRenderer.renderLists.dispose();
     document.querySelectorAll('img[data-thumb-for="' + type + '"]')
       .forEach(function (img) { img.src = thumbnails[type]; });
   }
@@ -656,31 +698,48 @@
       });
     });
   }
+  function clearGhost() {
+    if (!ghost) return;
+    objectsGroup.remove(ghost);
+    disposeGroup(ghost);
+    removeModelEffects("__ghost");
+    ghost = null;
+  }
   function startPlacing(type) {
-    if (type && pathMode) setPathMode(false);
-    placingType = type;
-    if (ghost) {
-      objectsGroup.remove(ghost);
-      ghost = null;
+    if (type && !Game.models[type]) {
+      throw new Error("Unknown model type: " + type);
     }
+    if (type && pathMode) setPathMode(false);
+    const wasPlacing = placingType;
+    placingType = type;
+    clearGhost();
     if (type) {
       const obj = Game.createObject(type, cam.target.x, cam.target.z);
       obj.id = "__ghost";
+      const marks = modelMarks();
       ghost = Game.buildModel(objectsGroup, obj);
-      ghost.traverse(function (child) {
-        if (child.isMesh) {
-          child.material = child.material.clone();
-          child.material.transparent = true;
-          child.material.opacity = 0.55;
-          child.castShadow = false;
-        }
-        child.userData.objectId = null;
-      });
-      ghost.userData.baseYOffset =
-        ghost.position.y - Game.world.heightAt(obj.x, obj.z);
+      if (ghost) {
+        rollbackModelEffects(marks); // a preview blocks and marks nothing
+        ghost.traverse(function (child) {
+          if (child.isMesh) {
+            // See-through by dithering, like everything else.
+            const original = child.material;
+            child.material = Game.makeMaterial(original.uniforms.map.value, {
+              cutout: "CUTOUT" in original.defines, glow: "GLOW" in original.defines,
+            });
+            child.material.uniforms.uOpacity.value = 0.55;
+            child.material.userData.ghost = true;
+          }
+          child.userData.objectId = null;
+        });
+        ghost.userData.baseYOffset =
+          ghost.position.y - Game.world.heightAt(obj.x, obj.z);
+      } else {
+        rollbackModelEffects(marks);
+      }
       select(null);
       statusEl.textContent = "Placing " + Game.models[type].label + " — click ground, Shift to repeat, Esc to stop";
-    } else {
+    } else if (wasPlacing) {
       markDirty();
     }
     buildPalette(document.getElementById("palette-search").value.toLowerCase());
@@ -833,11 +892,8 @@
     }
     if (drag && drag.mode === "move") {
       if (drag.moved) {
-        // Terrain-baked models (field, fence) need a rebuild at the
-        // new spot; simple models were already moved live.
-        if (drag.obj.type === "field" || drag.obj.type === "fence") {
-          rebuildObject(drag.obj);
-        }
+        // Colliders, lights and ground marks were left at the old spot.
+        rebuildObject(drag.obj);
         markDirty();
       } else {
         undoStack.pop(); // click without drag: no undo entry
@@ -1037,7 +1093,7 @@
     });
   });
 
-  document.getElementById("btn-save").addEventListener("click", function () {
+  function downloadMap() {
     const blob = new Blob([JSON.stringify(map, null, 1)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1045,7 +1101,9 @@
     a.click();
     URL.revokeObjectURL(a.href);
     statusEl.textContent = "Saved " + a.download;
-  });
+    return a.download;
+  }
+  document.getElementById("btn-save").addEventListener("click", downloadMap);
 
   document.getElementById("btn-undo").addEventListener("click", undo);
   document.getElementById("btn-redo").addEventListener("click", redo);
@@ -1117,10 +1175,508 @@
     statusEl.textContent = "Spawn set to " + map.spawn.x + ", " + map.spawn.z;
   });
 
-  document.getElementById("btn-playtest").addEventListener("click", function () {
+  function playtest() {
     try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(map)); } catch (e) {}
     window.open("index.html?playtest=1&view=spawn", "_blank");
-  });
+  }
+  document.getElementById("btn-playtest").addEventListener("click", playtest);
+
+  // ---- Programmatic map API ---------------------------------------
+  // Everything the editor can do by hand is available here, so an
+  // assistant / test harness can build and edit maps without driving
+  // the mouse. All returned values are deep copies (safe to log or
+  // serialize); pass ids/indices from listObjects()/listPaths() when
+  // updating or deleting.
+  function numberOr(value, fallback) {
+    if (value === undefined || value === null || value === "") return fallback;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+  function requiredNumber(value, label) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) throw new Error(label + " must be a finite number");
+    return number;
+  }
+  function normalizePoint(point, label) {
+    let x, z;
+    if (Array.isArray(point)) {
+      x = point[0]; z = point[1];
+    } else if (point && typeof point === "object") {
+      x = point.x; z = point.z;
+    }
+    return [requiredNumber(x, label + ".x"), requiredNumber(z, label + ".z")];
+  }
+  function normalizeObjectData(raw, index) {
+    const where = "objects[" + index + "]" + (raw && raw.id != null ? " (" + raw.id + ")" : "");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error(where + " must be an object");
+    }
+    const type = String(raw.type || "");
+    const def = Game.models[type];
+    if (!def) {
+      throw new Error(where + " has unknown type \"" + type + "\" (known: " + Game.modelOrder.join(", ") + ")");
+    }
+    if (raw.params != null && (typeof raw.params !== "object" || Array.isArray(raw.params))) {
+      throw new Error(where + ".params must be an object");
+    }
+    const obj = clone(raw);
+    obj.id = raw.id == null || raw.id === "" ? Game.newObjectId() : String(raw.id);
+    obj.type = type;
+    obj.x = requiredNumber(raw.x, where + ".x");
+    obj.z = requiredNumber(raw.z, where + ".z");
+    obj.rotY = numberOr(raw.rotY, 0);
+    obj.scale = Game.clamp(numberOr(raw.scale, 1), 0.1, 5);
+    obj.seed = Math.floor(numberOr(raw.seed, Math.floor(Math.random() * 1e9)));
+    const params = raw.params && typeof raw.params === "object" ? clone(raw.params) : {};
+    const defaults = def.defaults || {};
+    Object.keys(defaults).forEach(function (key) {
+      if (!(key in params)) params[key] = clone(defaults[key]);
+    });
+    obj.params = params;
+    return obj;
+  }
+  function normalizePathData(raw, index) {
+    const where = "paths[" + index + "]";
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error(where + " must be an object");
+    }
+    if (!Array.isArray(raw.points)) throw new Error(where + ".points must be an array");
+    const path = clone(raw);
+    path.width = Game.clamp(numberOr(raw.width, 2.2), 0.8, 6);
+    path.points = raw.points.map(function (point, i) {
+      return normalizePoint(point, where + ".points[" + i + "]");
+    });
+    if (path.points.length < 2) throw new Error(where + " needs at least 2 points");
+    return path;
+  }
+  function normalizeMapData(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("map must be a JSON object");
+    }
+    if (!Array.isArray(raw.objects)) throw new Error("map.objects must be an array");
+    if (raw.paths != null && !Array.isArray(raw.paths)) {
+      throw new Error("map.paths must be an array");
+    }
+    if (raw.slowAreas != null && !Array.isArray(raw.slowAreas)) {
+      throw new Error("map.slowAreas must be an array");
+    }
+    const data = clone(raw);
+    const ids = new Set();
+    data.objects = raw.objects.map(function (obj, i) {
+      const normalized = normalizeObjectData(obj, i);
+      if (ids.has(normalized.id)) {
+        throw new Error("duplicate object id \"" + normalized.id + "\"");
+      }
+      ids.add(normalized.id);
+      return normalized;
+    });
+    data.paths = (raw.paths || []).map(function (path, i) {
+      return normalizePathData(path, i);
+    });
+    data.slowAreas = (raw.slowAreas || []).map(function (area, i) {
+      const where = "slowAreas[" + i + "]";
+      if (!area || typeof area !== "object" || Array.isArray(area)) {
+        throw new Error(where + " must be an object");
+      }
+      const out = clone(area);
+      out.x = requiredNumber(area.x, where + ".x");
+      out.z = requiredNumber(area.z, where + ".z");
+      out.radius = Math.max(0.1, requiredNumber(area.radius, where + ".radius"));
+      out.factor = Game.clamp(numberOr(area.factor, 0.55), 0.05, 1);
+      if (typeof area.label === "string") out.label = area.label;
+      else delete out.label;
+      return out;
+    });
+    data.version = numberOr(raw.version, 1);
+    data.name = typeof raw.name === "string" && raw.name.trim() ? raw.name : "Untitled map";
+    const spawn = raw.spawn && typeof raw.spawn === "object" && !Array.isArray(raw.spawn)
+      ? raw.spawn : {};
+    data.spawn = {
+      x: numberOr(spawn.x, 4.45),
+      z: numberOr(spawn.z, 40),
+      yaw: numberOr(spawn.yaw, 0),
+    };
+    return data;
+  }
+  function findObject(id) {
+    if (id == null) return null;
+    const key = String(id);
+    return map.objects.find(function (obj) { return obj.id === key; }) || null;
+  }
+  function findPath(index) {
+    const paths = map.paths || [];
+    return Number.isInteger(index) && index >= 0 && index < paths.length ? paths[index] : null;
+  }
+  function requireObject(id) {
+    const obj = findObject(id);
+    if (!obj) throw new Error("No object with id \"" + id + "\"");
+    return obj;
+  }
+  function requirePath(index) {
+    const path = findPath(index);
+    if (!path) throw new Error("No path at index " + index);
+    return path;
+  }
+  function objectsByType() {
+    const counts = {};
+    map.objects.forEach(function (obj) {
+      counts[obj.type] = (counts[obj.type] || 0) + 1;
+    });
+    return counts;
+  }
+  function summaryOf(source) {
+    const byType = {};
+    (source.objects || []).forEach(function (obj) {
+      byType[obj.type] = (byType[obj.type] || 0) + 1;
+    });
+    return {
+      name: source.name,
+      objects: (source.objects || []).length,
+      paths: (source.paths || []).length,
+      byType: byType,
+      spawn: source.spawn,
+    };
+  }
+  function cameraState() {
+    return {
+      target: [Math.round(cam.target.x * 100) / 100, Math.round(cam.target.z * 100) / 100],
+      yaw: cam.yaw,
+      pitch: cam.pitch,
+      dist: cam.dist,
+      position: [
+        Math.round(camera.position.x * 100) / 100,
+        Math.round(camera.position.y * 100) / 100,
+        Math.round(camera.position.z * 100) / 100,
+      ],
+    };
+  }
+  function applyMapData(next, options) {
+    options = options || {};
+    if (options.pushUndo !== false) pushUndo();
+    if (placingType || ghost) startPlacing(null);
+    map = next;
+    selectedPath = null;
+    selectedPoint = null;
+    drawingPath = false;
+    mapNameInput.value = map.name || "";
+    rebuildAllObjects();
+    refreshPaths();
+    updateSpawnMarker();
+    select(null);
+    markDirty();
+    refreshInspector();
+    return clone(map);
+  }
+  function importMap(input, options) {
+    const raw = typeof input === "string" ? JSON.parse(input) : input;
+    return applyMapData(normalizeMapData(raw), options);
+  }
+  function newMap(name) {
+    return applyMapData({
+      version: 1,
+      name: name == null || name === "" ? "Untitled map" : String(name),
+      spawn: { x: 4.45, z: 40, yaw: 0 },
+      paths: [],
+      slowAreas: [],
+      objects: [],
+    });
+  }
+  function resetMap() {
+    return applyMapData(normalizeMapData(clone(Game.maps.prototype)));
+  }
+  function setMapName(name) {
+    if (typeof name !== "string" || !name.trim()) {
+      throw new Error("Map name must be a non-empty string");
+    }
+    pushUndo();
+    map.name = name.trim();
+    mapNameInput.value = map.name;
+    markDirty();
+    return map.name;
+  }
+  function validateMap(input) {
+    try {
+      const raw = typeof input === "string" ? JSON.parse(input) : input;
+      return { ok: true, summary: summaryOf(normalizeMapData(raw)) };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+  function addObject(type, x, z, options) {
+    if (!Game.models[type]) {
+      throw new Error("Unknown model type \"" + type + "\" (known: " + Game.modelOrder.join(", ") + ")");
+    }
+    options = options || {};
+    const obj = Game.createObject(type, requiredNumber(x, "x"), requiredNumber(z, "z"));
+    if (options.id != null && options.id !== "") obj.id = String(options.id);
+    if (findObject(obj.id)) throw new Error("Object id \"" + obj.id + "\" already exists");
+    if (options.rotY != null) obj.rotY = numberOr(options.rotY, 0);
+    if (options.scale != null) obj.scale = Game.clamp(numberOr(options.scale, 1), 0.1, 5);
+    if (options.seed != null) obj.seed = Math.floor(numberOr(options.seed, obj.seed));
+    if (options.params != null) {
+      if (typeof options.params !== "object" || Array.isArray(options.params)) {
+        throw new Error("options.params must be an object");
+      }
+      Object.assign(obj.params, clone(options.params));
+    }
+    pushUndo();
+    map.objects.push(obj);
+    const group = buildObject(obj);
+    if (!group) {
+      map.objects.pop();
+      markDirty();
+      throw new Error("Could not build model type \"" + type + "\"");
+    }
+    select(obj);
+    markDirty();
+    return clone(obj);
+  }
+  function updateObject(id, patch) {
+    const obj = requireObject(id);
+    if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+      throw new Error("patch must be an object");
+    }
+    if (patch.id != null && String(patch.id) !== obj.id) {
+      throw new Error("object id is immutable (duplicate + remove instead)");
+    }
+    const type = patch.type != null ? String(patch.type) : obj.type;
+    if (!Game.models[type]) throw new Error("Unknown model type \"" + type + "\"");
+    if (patch.params != null && (typeof patch.params !== "object" || Array.isArray(patch.params))) {
+      throw new Error("patch.params must be an object");
+    }
+    const x = patch.x != null ? requiredNumber(patch.x, "x") : obj.x;
+    const z = patch.z != null ? requiredNumber(patch.z, "z") : obj.z;
+    const typeChanged = type !== obj.type;
+    let params = obj.params;
+    if (typeChanged) params = clone(Game.models[type].defaults || {});
+    if (patch.params != null) params = Object.assign({}, params, clone(patch.params));
+    pushUndo();
+    obj.type = type;
+    obj.x = x;
+    obj.z = z;
+    if (patch.rotY != null) obj.rotY = numberOr(patch.rotY, obj.rotY);
+    if (patch.scale != null) obj.scale = Game.clamp(numberOr(patch.scale, obj.scale), 0.1, 5);
+    if (patch.seed != null) obj.seed = Math.floor(numberOr(patch.seed, obj.seed));
+    if (typeChanged || patch.params != null) obj.params = params;
+    rebuildObject(obj);
+    select(obj);
+    markDirty();
+    return clone(obj);
+  }
+  function removeObject(id) {
+    const obj = findObject(id);
+    if (!obj) return false;
+    pushUndo();
+    removeGroup(obj);
+    map.objects = map.objects.filter(function (item) { return item !== obj; });
+    if (selected === obj) select(null);
+    markDirty();
+    return true;
+  }
+  function duplicateObject(id, options) {
+    const source = requireObject(id);
+    options = options || {};
+    const copy = clone(source);
+    copy.id = options.id != null && options.id !== "" ? String(options.id) : Game.newObjectId();
+    if (findObject(copy.id)) throw new Error("Object id \"" + copy.id + "\" already exists");
+    copy.x = options.x != null ? requiredNumber(options.x, "x")
+      : source.x + numberOr(options.dx, 2);
+    copy.z = options.z != null ? requiredNumber(options.z, "z")
+      : source.z + numberOr(options.dz, 2);
+    if (options.rotY != null) copy.rotY = numberOr(options.rotY, copy.rotY);
+    if (options.scale != null) copy.scale = Game.clamp(numberOr(options.scale, copy.scale), 0.1, 5);
+    if (options.seed != null) copy.seed = Math.floor(numberOr(options.seed, copy.seed));
+    if (options.params != null) {
+      if (typeof options.params !== "object" || Array.isArray(options.params)) {
+        throw new Error("options.params must be an object");
+      }
+      Object.assign(copy.params, clone(options.params));
+    }
+    pushUndo();
+    map.objects.push(copy);
+    buildObject(copy);
+    select(copy);
+    markDirty();
+    return clone(copy);
+  }
+  function addPath(points, width) {
+    const path = normalizePathData({
+      width: width == null ? 2.2 : width,
+      points: points,
+    }, (map.paths || []).length);
+    pushUndo();
+    map.paths.push(path);
+    selectedPath = map.paths.length - 1;
+    selectedPoint = null;
+    refreshPaths();
+    markDirty();
+    refreshInspector();
+    return { index: selectedPath, path: clone(path) };
+  }
+  function updatePath(index, patch) {
+    const path = requirePath(index);
+    if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+      throw new Error("patch must be an object");
+    }
+    const next = clone(path);
+    if (patch.width != null) {
+      next.width = Game.clamp(requiredNumber(patch.width, "width"), 0.8, 6);
+    }
+    if (patch.points != null) {
+      if (!Array.isArray(patch.points)) throw new Error("patch.points must be an array");
+      next.points = patch.points.map(function (point, i) {
+        return normalizePoint(point, "points[" + i + "]");
+      });
+      if (next.points.length < 2) throw new Error("A path needs at least 2 points");
+    }
+    pushUndo();
+    map.paths[index] = next;
+    selectedPath = index;
+    selectedPoint = null;
+    refreshPaths();
+    markDirty();
+    refreshInspector();
+    return clone(next);
+  }
+  function removePath(index) {
+    requirePath(index);
+    pushUndo();
+    map.paths.splice(index, 1);
+    selectedPath = null;
+    selectedPoint = null;
+    refreshPaths();
+    markDirty();
+    refreshInspector();
+    return true;
+  }
+  function addPathPoint(index, point, at) {
+    const path = requirePath(index);
+    const normalized = normalizePoint(point, "point");
+    const insertAt = Game.clamp(
+      Math.round(numberOr(at, path.points.length)), 0, path.points.length
+    );
+    pushUndo();
+    path.points.splice(insertAt, 0, normalized);
+    selectedPath = index;
+    selectedPoint = insertAt;
+    refreshPaths();
+    markDirty();
+    refreshInspector();
+    return clone(normalized);
+  }
+  function updatePathPoint(index, pointIndex, point) {
+    const path = requirePath(index);
+    if (!Number.isInteger(pointIndex) || !path.points[pointIndex]) {
+      throw new Error("No point at index " + pointIndex + " in path " + index);
+    }
+    const normalized = normalizePoint(point, "point");
+    pushUndo();
+    path.points[pointIndex] = normalized;
+    selectedPath = index;
+    selectedPoint = pointIndex;
+    refreshPaths();
+    markDirty();
+    refreshInspector();
+    return clone(normalized);
+  }
+  function removePathPoint(index, pointIndex) {
+    const path = requirePath(index);
+    if (!Number.isInteger(pointIndex) || !path.points[pointIndex]) {
+      throw new Error("No point at index " + pointIndex + " in path " + index);
+    }
+    pushUndo();
+    path.points.splice(pointIndex, 1);
+    selectedPath = index;
+    selectedPoint = null;
+    const removedPath = path.points.length < 2;
+    if (removedPath) {
+      map.paths.splice(index, 1);
+      selectedPath = null;
+    }
+    refreshPaths();
+    markDirty();
+    refreshInspector();
+    return { removedPath: removedPath };
+  }
+  function setSpawn(x, z, yaw) {
+    let spawn;
+    if (x && typeof x === "object") spawn = x;
+    else spawn = { x: x, z: z, yaw: yaw };
+    const next = {
+      x: requiredNumber(spawn.x, "spawn.x"),
+      z: requiredNumber(spawn.z, "spawn.z"),
+      yaw: numberOr(spawn.yaw, map.spawn && map.spawn.yaw || 0),
+    };
+    pushUndo();
+    map.spawn = next;
+    updateSpawnMarker();
+    markDirty();
+    return clone(next);
+  }
+  function setCamera(options) {
+    options = options || {};
+    if (options.target != null) {
+      const target = Array.isArray(options.target)
+        ? { x: options.target[0], z: options.target[1] }
+        : options.target;
+      cam.target.set(
+        requiredNumber(target.x, "target.x"), 0,
+        requiredNumber(target.z, "target.z")
+      );
+    }
+    if (options.yaw != null) cam.yaw = numberOr(options.yaw, cam.yaw);
+    if (options.pitch != null) cam.pitch = numberOr(options.pitch, cam.pitch);
+    if (options.dist != null) cam.dist = numberOr(options.dist, cam.dist);
+    applyCamera();
+    return cameraState();
+  }
+  function focusObject(id, dist) {
+    const obj = requireObject(id);
+    cam.target.set(obj.x, 0, obj.z);
+    if (dist != null) cam.dist = Game.clamp(numberOr(dist, cam.dist), 4, 70);
+    applyCamera();
+    return cameraState();
+  }
+  function refreshAll() {
+    rebuildAllObjects();
+    refreshPaths();
+    updateSpawnMarker();
+    refreshInspector();
+    return getState();
+  }
+  function getState() {
+    return {
+      name: map.name,
+      objects: map.objects.length,
+      paths: (map.paths || []).length,
+      byType: objectsByType(),
+      spawn: clone(map.spawn),
+      selection: selected ? selected.id : null,
+      pathMode: pathMode,
+      selectedPath: selectedPath,
+      selectedPoint: selectedPoint,
+      placing: placingType,
+      dirty: dirty,
+      camera: cameraState(),
+    };
+  }
+  function helpText() {
+    return [
+      "window.__editor — AI map API (all coordinates in metres, yaw in radians)",
+      "Read:   map, getState(), listModelTypes(), listObjects([type]), getObject(id),",
+      "        listPaths(), getPath(i), getSpawn(), exportMap(space), validateMap(data)",
+      "Objects:addObject(type, x, z, {id,rotY,scale,seed,params}), updateObject(id, patch),",
+      "        duplicateObject(id, {dx,dz,...}), removeObject(id), select(id|null)",
+      "Paths:  addPath([[x,z],...], width), updatePath(i, {width,points}), removePath(i),",
+      "        addPathPoint(i,[x,z],at), updatePathPoint(i,j,[x,z]), removePathPoint(i,j)",
+      "Map:    importMap(jsonOrObject, {pushUndo}), replaceMap(...), setSpawn(x,z,yaw),",
+      "        newMap(name), resetMap(), setMapName(name), downloadMap(), playtest(),",
+      "        refresh(), setCamera({target,yaw,pitch,dist}),",
+      "        focusObject(id, dist), startPlacing(type|null), setPathMode(bool), undo(), redo()",
+      "Types:  " + Game.modelOrder.join(", "),
+      "Docs:   docs/editor-api.md",
+    ].join("\n");
+  }
 
   // ---- Loop --------------------------------------------------------------
   const clock = new THREE.Clock();
@@ -1139,7 +1695,7 @@
     cam.target.z = Game.clamp(cam.target.z, -70, 70);
     applyCamera();
     spawnCone.position.y = 1.6 + Math.sin(clock.elapsedTime * 2.4) * 0.18;
-    Game.world.update(dt, clock.elapsedTime); // fire, boats, water
+    Game.world.update(dt, clock.elapsedTime, camera); // fire, boats, water
     renderer.render(scene, camera);
     if (firstFrame) {
       firstFrame = false;
@@ -1152,15 +1708,90 @@
     (restored ? " · restored autosave (Reset for the bundled map)" : " · bundled prototype map");
   refreshInspector();
 
-  // Exposed for headless tests.
+  // Exposed for headless tests and AI-driven editing (docs/editor-api.md).
   window.__editor = {
     get map() { return map; },
     get pathMode() { return pathMode; },
     get selectedPath() { return selectedPath; },
     get selectedPoint() { return selectedPoint; },
-    select: select,
-    startPlacing: startPlacing,
-    setPathMode: setPathMode,
-    undo: undo,
+    get selected() { return selected; },
+    get placingType() { return placingType; },
+    get dirty() { return dirty; },
+    help: helpText,
+    getState: getState,
+    refresh: refreshAll,
+    listModelTypes: function () {
+      return Game.modelOrder.map(function (type) {
+        const def = Game.models[type];
+        return {
+          type: type,
+          label: def.label,
+          category: def.category,
+          defaults: clone(def.defaults || {}),
+          fields: clone(def.fields || []),
+        };
+      });
+    },
+    validateMap: validateMap,
+    importMap: importMap,
+    replaceMap: importMap,
+    newMap: newMap,
+    resetMap: resetMap,
+    setMapName: setMapName,
+    exportMap: function (space) {
+      return JSON.stringify(map, null, space == null ? 2 : space);
+    },
+    getMapData: function () { return clone(map); },
+    listObjects: function (type) {
+      const list = type == null
+        ? map.objects
+        : map.objects.filter(function (obj) { return obj.type === type; });
+      return clone(list);
+    },
+    getObject: function (id) {
+      const obj = findObject(id);
+      return obj ? clone(obj) : null;
+    },
+    addObject: addObject,
+    updateObject: updateObject,
+    removeObject: removeObject,
+    duplicateObject: duplicateObject,
+    listPaths: function () {
+      return (map.paths || []).map(function (path, index) {
+        const copy = clone(path);
+        copy.index = index;
+        return copy;
+      });
+    },
+    getPath: function (index) {
+      const path = findPath(index);
+      return path ? clone(path) : null;
+    },
+    addPath: addPath,
+    updatePath: updatePath,
+    removePath: removePath,
+    addPathPoint: addPathPoint,
+    updatePathPoint: updatePathPoint,
+    removePathPoint: removePathPoint,
+    getSpawn: function () { return clone(map.spawn); },
+    setSpawn: setSpawn,
+    setCamera: setCamera,
+    focusObject: focusObject,
+    downloadMap: downloadMap,
+    playtest: playtest,
+    select: function (target) {
+      select(target);
+      return selected ? clone(selected) : null;
+    },
+    startPlacing: function (type) {
+      startPlacing(type || null);
+      return placingType;
+    },
+    setPathMode: function (on) {
+      setPathMode(!!on);
+      return pathMode;
+    },
+    undo: function () { undo(); return getState(); },
+    redo: function () { redo(); return getState(); },
   };
 })();

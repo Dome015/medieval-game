@@ -71,15 +71,15 @@
 
   COMMANDS.push(
     {
-      cmd: "resolution 480", desc: "480p, chunkier",
+      cmd: "resolution 240", desc: "240 lines, the real thing",
       run: function () { Game.setResolution(0); },
     },
     {
-      cmd: "resolution 720", desc: "720p",
+      cmd: "resolution 360", desc: "360 lines, a little finer",
       run: function () { Game.setResolution(1); },
     },
     {
-      cmd: "resolution native", desc: "full window resolution",
+      cmd: "resolution 480", desc: "480 lines, finest",
       run: function () { Game.setResolution(2); },
     },
     {
@@ -95,12 +95,12 @@
       run: function () { Game.toast("Fog distance: " + Game.time.resetFog() + "m"); },
     },
     {
-      cmd: "vignette off", desc: "hide the pixelated vignette",
-      run: function () { document.getElementById("vignette").style.display = "none"; },
+      cmd: "vignette off", desc: "no darkened corners",
+      run: function () { Game.screen.material.uniforms.uVignette.value = 0; },
     },
     {
-      cmd: "vignette on", desc: "show the pixelated vignette",
-      run: function () { document.getElementById("vignette").style.display = ""; },
+      cmd: "vignette on", desc: "darkened corners (default)",
+      run: function () { Game.screen.material.uniforms.uVignette.value = Game.CONFIG.vignette; },
     }
   );
 

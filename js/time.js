@@ -1,58 +1,40 @@
 // ------------------------------------------------------------------
-// Daylight cycle. Keyframed sky/fog/light colours interpolated over
-// 24 hours; the sun arcs east to west, moonlight and stars take over
-// at night, and lanterns/windows warm up as it gets dark.
+// Daylight cycle. Keyframed sky and light, blended over 24 hours.
+// There is no golden hour and no blue sky: days are the colour of old
+// bone, nights of wet slate, and only fire is warm.
 //
-// Jump around with the command palette (` key): "time dawn",
-// "time dusk", "time night", "time 21:30", "time pause", ...
+// Jump around with the command palette (Enter): "time dawn",
+// "time night", "time 21:30", "time pause", ...
 // ------------------------------------------------------------------
 (function () {
   "use strict";
 
-  // hour, sky horizon, sky zenith, fog, sun colour, sun intensity, hemisphere intensity
+  // hour, horizon/fog, zenith, cloud rims, sky light, ground light, sun light, night
   const STOPS = [
-    // Deliberately no golden hour: dawn and dusk are just greyer,
-    // dimmer versions of daytime. Midday is a little brighter than
-    // afternoon, but the whole cycle stays bleak and overcast.
-    [0.0, 0x1a242c, 0x0b131a, 0x141f26, 0x8fa8c8, 0.0, 0.18],
-    [5.0, 0x232f36, 0x111b23, 0x1a262e, 0x8fa8c8, 0.0, 0.2],
-    [7.0, 0x7e8d90, 0x4c5e6c, 0x77868a, 0xd8d8cc, 0.72, 0.5],
-    [9.5, 0x96a49e, 0x617789, 0x8fa09a, 0xe6e4d4, 1.22, 0.8],
-    [13.0, 0xa2aea6, 0x6b8091, 0x9aa9a2, 0xf0ecd8, 1.48, 0.96],
-    [16.5, 0x8d9991, 0x576b7a, 0x8b9890, 0xe2ddca, 1.1, 0.76],
-    [18.5, 0x6f7f84, 0x425463, 0x66767c, 0xd5d5c6, 0.52, 0.46],
-    [20.0, 0x2c3942, 0x141f28, 0x222f38, 0x8fa8c8, 0.0, 0.24],
-    [24.0, 0x1a242c, 0x0b131a, 0x141f26, 0x8fa8c8, 0.0, 0.18],
+    [0.0, "#20242a", "#0b0d12", "#2c3138", "#4c525d", "#282b31", "#2a303b", 1],
+    [5.0, "#262a2f", "#0f1116", "#33373c", "#51565f", "#2c2e33", "#292e37", 1],
+    [6.8, "#6d6a62", "#35363a", "#85807a", "#7a7873", "#403d39", "#28241f", 0.3],
+    [9.0, "#97958c", "#54575a", "#b3afa2", "#b4b0a6", "#6b675d", "#524c40", 0],
+    [13.0, "#a8a598", "#666a6b", "#c2beb0", "#c0bcb0", "#777264", "#625b4a", 0],
+    [16.5, "#959085", "#4b4e51", "#aea899", "#b3ada0", "#6a6558", "#5c5445", 0],
+    [18.4, "#6c655a", "#302f30", "#837869", "#77716a", "#403b36", "#302820", 0.35],
+    [20.0, "#292b2f", "#111318", "#393a3d", "#545862", "#2d2e33", "#282c35", 1],
+    [24.0, "#20242a", "#0b0d12", "#2c3138", "#4c525d", "#282b31", "#2a303b", 1],
   ].map(function (s) {
+    const hex = function (v) { // display colours, no conversion
+      const n = parseInt(v.slice(1), 16);
+      return new THREE.Color().setRGB((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+    };
     return {
-      hour: s[0],
-      horizon: new THREE.Color(s[1]),
-      zenith: new THREE.Color(s[2]),
-      fog: new THREE.Color(s[3]),
-      sun: new THREE.Color(s[4]),
-      sunIntensity: s[5],
-      hemiIntensity: s[6],
+      hour: s[0], horizon: hex(s[1]), zenith: hex(s[2]), cloud: hex(s[3]),
+      sky: hex(s[4]), ground: hex(s[5]), sun: hex(s[6]), night: s[7],
     };
   });
 
-  let scene = null;
-  let sun = null;
-  let hemisphere = null;
-  let stars = null;
-  let moon = null;
   let hour = Game.CONFIG.startHour;
   let paused = false;
   let speedMultiplier = 1;
   let fogOffset = 0;
-
-  function sampleStops(h) {
-    let i = 0;
-    while (i < STOPS.length - 2 && STOPS[i + 1].hour <= h) i++;
-    const a = STOPS[i];
-    const b = STOPS[i + 1];
-    const t = (h - a.hour) / (b.hour - a.hour);
-    return { a: a, b: b, t: t };
-  }
 
   function phaseName(h) {
     if (h < 5) return "night";
@@ -65,167 +47,56 @@
   }
 
   function apply() {
-    const s = sampleStops(hour);
-    const mix = function (key, target) {
-      target.copy(s.a[key]).lerp(s.b[key], s.t);
-    };
+    const U = Game.uniforms, S = Game.world.skyUniforms;
+    let i = 0;
+    while (i < STOPS.length - 2 && STOPS[i + 1].hour <= hour) i++;
+    const a = STOPS[i], b = STOPS[i + 1], t = (hour - a.hour) / (b.hour - a.hour);
+    const mix = function (key, target) { target.copy(a[key]).lerp(b[key], t); };
+    const night = Game.lerp(a.night, b.night, t);
 
-    const uniforms = Game.world.skyUniforms;
-    if (uniforms) {
-      mix("horizon", uniforms.horizon.value);
-      mix("zenith", uniforms.zenith.value);
-    }
-    mix("fog", scene.fog.color);
+    mix("horizon", U.uFogColor.value);
+    mix("zenith", S.uZenith.value);
+    mix("cloud", S.uCloud.value);
+    mix("sky", U.uAmbientSky.value);
+    mix("ground", U.uAmbientGround.value);
+    mix("sun", U.uSunColor.value);
+    Game.world.night = night;
+    U.uGlow.value = Game.lerp(0.42, 0.95, night);
 
-    // Sun path: rises ~06:00 in the east, sets ~19:00 in the west.
-    const dayAngle = ((hour - 6) / 13) * Math.PI;
-    const elevation = Math.sin(dayAngle);
-    const daylight = Game.clamp(elevation * 3 + 0.28, 0, 1);
-    const sunIntensity = Game.lerp(s.a.sunIntensity, s.b.sunIntensity, s.t);
-    const hemiIntensity = Game.lerp(s.a.hemiIntensity, s.b.hemiIntensity, s.t);
-
-    if (elevation > -0.08) {
-      sun.position.set(
-        Math.cos(dayAngle) * 70,
-        Math.max(elevation, 0.02) * 62 + 4,
-        34
-      );
-      mix("sun", sun.color);
-      sun.intensity = sunIntensity;
+    // Sun from ~06:00 in the east to ~19:00 in the west; then the moon.
+    const day = ((hour - 6) / 13) * Math.PI;
+    const moon = (((hour < 12 ? hour + 24 : hour) - 19) / 11) * Math.PI;
+    S.uMoonDir.value.set(Math.cos(moon) * 0.9, Math.max(0.05, Math.sin(moon)) * 0.5 + 0.06, -0.75).normalize();
+    if (Math.sin(day) > 0) {
+      U.uSunDir.value.set(Math.cos(day), Math.sin(day) * 0.8 + 0.25, 0.5).normalize();
     } else {
-      // Moonlight: same directional light, cold and faint, from the east.
-      const moonAngle = ((hour < 12 ? hour + 24 : hour) - 19.5) / 10.5 * Math.PI;
-      sun.position.set(Math.cos(moonAngle) * 60, Math.sin(moonAngle) * 55 + 12, -30);
-      sun.color.setHex(0x93aacd);
-      sun.intensity = 0.32;
+      U.uSunDir.value.copy(S.uMoonDir.value);
     }
-    hemisphere.intensity = hemiIntensity;
-    hemisphere.color.setHex(0xd6e0da).lerp(new THREE.Color(0x54687e), 1 - daylight);
-    hemisphere.groundColor.setHex(0x5c6650).lerp(new THREE.Color(0x232b26), 1 - daylight);
+    S.uNight.value = Game.smoothstep(0.35, 1, night);
 
-    // Fog pulls in a little at night; +/- keys offset the far plane.
-    scene.fog.near = Game.lerp(15, Game.CONFIG.fogNear, daylight);
-    scene.fog.far = Game.clamp(
-      Game.lerp(50, Game.CONFIG.fogFar, daylight) + fogOffset,
-      30, 170
-    );
-
-    // Lanterns, campfire and lit windows take over after dark.
-    const night = 1 - daylight;
-    const flicker = 0.92 + Math.sin(performance.now() * 0.011) * 0.08;
-    Game.world.lanternLights.forEach(function (entry) {
-      const strength = entry.flicker
-        ? 0.55 + night * 0.75 // campfire burns all day, matters at night
-        : 0.12 + night * 1.25;
-      entry.light.intensity = entry.base * strength * (entry.flicker ? flicker : 1);
-      if (entry.mesh) {
-        const glow = 0.45 + night * 0.55;
-        entry.mesh.material.color.setRGB(glow, glow * 0.7, glow * 0.36);
-      }
-    });
-    Game.world.cloudMaterials.forEach(function (entry) {
-      entry.material.color.copy(entry.day)
-        .lerp(new THREE.Color(0x232e36), night * 0.92);
-    });
-    Game.world.smokeMaterials.forEach(function (material) {
-      const shade = 0.22 + daylight * 0.62;
-      material.color.setRGB(shade, shade * 1.02, shade);
-    });
-    Game.world.windowMaterials.forEach(function (material) {
-      const glow = 0.5 + night * 0.5;
-      material.color.setScalar(glow);
-    });
-
-    if (stars) stars.material.opacity = Game.clamp(night * 1.25 - 0.38, 0, 0.85);
-    if (moon) {
-      const moonAngle = ((hour < 12 ? hour + 24 : hour) - 19.5) / 10.5 * Math.PI;
-      moon.position.set(
-        Math.cos(moonAngle) * 195,
-        Math.sin(moonAngle) * 150 + 35,
-        -120
-      );
-      moon.material.opacity = Game.clamp(night * 1.5 - 0.2, 0, 1);
-      moon.lookAt(0, 10, 0);
-    }
+    U.uFogNear.value = Game.lerp(Game.CONFIG.fogNear, 2, night);
+    U.uFogFar.value = Game.clamp(
+      Game.lerp(Game.CONFIG.fogFar, Game.CONFIG.fogFar * 0.8, night) + fogOffset, 20, 200);
   }
 
+  function fogLabel() { return Math.round(Game.uniforms.uFogFar.value); }
+
   Game.time = {
-    get hour() { return hour; },
-    get paused() { return paused; },
-
-    init: function (sceneRef, sunRef, hemisphereRef) {
-      scene = sceneRef;
-      sun = sunRef;
-      hemisphere = hemisphereRef;
-
-      // Stars on the sky dome, faded in at night.
-      const starCount = 650;
-      const positions = new Float32Array(starCount * 3);
-      for (let i = 0; i < starCount; i++) {
-        const theta = Game.rng() * Math.PI * 2;
-        const y = Math.pow(Game.rng(), 0.65); // bias towards overhead
-        const r = Math.sqrt(1 - y * y) * 215;
-        positions[i * 3] = Math.cos(theta) * r;
-        positions[i * 3 + 1] = y * 215 + 4;
-        positions[i * 3 + 2] = Math.sin(theta) * r;
-      }
-      const starGeo = new THREE.BufferGeometry();
-      starGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      stars = new THREE.Points(
-        starGeo,
-        new THREE.PointsMaterial({
-          color: 0xdfe6ea,
-          size: 1.05,
-          sizeAttenuation: false,
-          transparent: true,
-          opacity: 0,
-          fog: false,
-          depthWrite: false,
-        })
-      );
-      scene.add(stars);
-
-      moon = new THREE.Mesh(
-        new THREE.CircleGeometry(9, 14),
-        new THREE.MeshBasicMaterial({
-          color: 0xd9e0dc,
-          transparent: true,
-          opacity: 0,
-          fog: false,
-          depthWrite: false,
-        })
-      );
-      scene.add(moon);
-
-      apply();
-    },
-
-    setHour: function (h) {
-      hour = ((h % 24) + 24) % 24;
-      apply();
-    },
+    init: apply,
+    setHour: function (h) { hour = ((h % 24) + 24) % 24; apply(); },
     setPaused: function (value) { paused = value; },
     setSpeed: function (multiplier) { speedMultiplier = multiplier; },
-    resetFog: function () {
-      fogOffset = 0;
-      apply();
-      return Math.round(scene.fog.far);
-    },
+    resetFog: function () { fogOffset = 0; apply(); return fogLabel(); },
     adjustFog: function (delta) {
-      fogOffset = Game.clamp(fogOffset + delta, -30, 90);
+      fogOffset = Game.clamp(fogOffset + delta, -40, 120);
       apply();
-      return Math.round(scene.fog.far);
+      return fogLabel();
     },
-
     label: function () {
-      const hh = Math.floor(hour);
-      const mm = Math.floor((hour - hh) * 60);
-      return (
-        String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") +
-        " · " + phaseName(hour) + (paused ? " · paused" : "")
-      );
+      const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
+      return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") +
+        " · " + phaseName(hour) + (paused ? " · paused" : "");
     },
-
     update: function (dt) {
       if (!paused) {
         hour = (hour + (dt * 24 * speedMultiplier) / Game.CONFIG.dayLengthSeconds) % 24;

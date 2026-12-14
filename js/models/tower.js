@@ -1,171 +1,102 @@
-// Ruined stone tower: continuous jagged rim seated on the wall,
-// framed plank door, recessed slit windows, ivy flattened against
-// the masonry, buttresses and rubble.
-// Built in isolation first (dev/model-lab.html), always textured.
-// Registered as model type(s): tower
+// Ruined watchtower: a thick drum with one side fallen in, so you
+// can see the hollow inside from the road.
 (function () {
   "use strict";
-  const W = Game.W;
-  const { box, cylinder, materials, heightAt, colliders, clonedTexture } = W;
-  const tex = Game.textures;
-
-  function buildRuinedTower(scene, obj) {
-    const group = new THREE.Group();
-    const x = obj.x, z = obj.z;
-    group.rotation.y = obj.rotY || 0;
-    group.position.set(x, heightAt(x, z) - 0.3, z);
-    const towerMat = Game.makeMaterial({ map: clonedTexture(tex.stone, 5, 3) });
-    const trimMat = Game.makeMaterial({
-      map: clonedTexture(tex.stone, 1.5, 1), color: 0xb9b2a4,
-    });
-    const darkMat = Game.makeMaterial({
-      map: clonedTexture(tex.stone, 3, 1), color: 0x55534e,
-    });
-
-    // Tapered drum on a wider plinth, with two string-course rings
-    // seated around the wall so the silhouette has structure.
-    cylinder(group, towerMat, 3.85, 4.15, 0.9, 12, 0, 0.45, 0);
-    const tower = cylinder(group, towerMat, 3.0, 3.7, 9.5, 12, 0, 4.75, 0);
-    tower.castShadow = true;
-    function wallRadiusAt(y) { return 3.7 - (y / 9.5) * 0.7; }
-    [3.1, 6.3].forEach(function (ry) {
-      cylinder(group, trimMat, wallRadiusAt(ry) + 0.1, wallRadiusAt(ry) + 0.14,
-        0.3, 12, 0, ry, 0);
-    });
-    // Cap the hollow top with a dark stone floor just below the rim.
-    cylinder(group, darkMat, 2.85, 2.85, 0.3, 12, 0, 9.32, 0);
-
-    // Continuous broken rim: every segment is seated into the wall
-    // top (base below 9.5) and overlaps its neighbours; the
-    // collapsed side is lower, never missing or floating.
-    const rimSegments = 16;
-    for (let i = 0; i < rimSegments; i++) {
-      const a = (i / rimSegments) * Math.PI * 2;
-      const collapsed = (i >= 5 && i <= 7);
-      const h = collapsed ? Game.rand(0.28, 0.55) : Game.rand(0.55, 1.45);
-      const seg = box(group, towerMat, 1.28, h, 0.78,
-        Math.cos(a) * 2.8, 9.32 + h / 2, Math.sin(a) * 2.8);
-      seg.rotation.y = -a + Math.PI / 2;
-      seg.rotation.z = Game.rand(-0.03, 0.03);
-    }
-
-    // Buttresses leaning into the wall, feet on the plinth.
-    [2.4, 3.6, 4.9, 5.9].forEach(function (a) {
-      const butt = box(group, towerMat, 0.85, 3.4, 0.75,
-        Math.cos(a) * 3.62, 1.55, Math.sin(a) * 3.62);
-      butt.rotation.y = -a + Math.PI / 2;
-      butt.rotation.x = 0.1;
-      const cap = box(group, trimMat, 0.95, 0.24, 0.85,
-        Math.cos(a) * 3.5, 3.32, Math.sin(a) * 3.5);
-      cap.rotation.y = -a + Math.PI / 2;
-    });
-
-    // Openings built in a subgroup facing outward: dark recess
-    // seated into the wall, stone jambs/lintel/sill proud of it.
-    function opening(angle, y, w, h, withDoor) {
-      const sub = new THREE.Group();
-      const r = wallRadiusAt(y);
-      sub.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
-      sub.rotation.y = -angle + Math.PI / 2; // local +z points outward
-      group.add(sub);
-      const recess = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, 0.34),
-        new THREE.MeshBasicMaterial({ color: 0x101418 })
-      );
-      recess.position.z = -0.1;
-      sub.add(recess);
-      [-1, 1].forEach(function (sx) {
-        box(sub, trimMat, 0.24, h + 0.24, 0.3, sx * (w / 2 + 0.1), 0, 0.02);
-      });
-      box(sub, trimMat, w + 0.55, 0.26, 0.34, 0, h / 2 + 0.14, 0.02); // lintel
-      box(sub, trimMat, w + 0.45, 0.2, 0.36, 0, -h / 2 - 0.1, 0.04); // sill
-      if (withDoor) {
-        // Plank door, slightly ajar on its hinge, iron bands across.
-        const hinge = new THREE.Group();
-        hinge.position.set(-w / 2, 0, 0.06);
-        hinge.rotation.y = -0.38;
-        sub.add(hinge);
-        for (let i = 0; i < 3; i++) {
-          box(hinge, materials.woodDark, w / 3 - 0.03, h - 0.06, 0.09,
-            w / 6 + i * (w / 3), 0, 0);
-        }
-        [-h * 0.32, 0, h * 0.32].forEach(function (by) {
-          box(hinge, materials.beam, w - 0.08, 0.11, 0.05, w / 2, by, 0.07);
-        });
-        const knob = new THREE.Mesh(
-          new THREE.SphereGeometry(0.07, 6, 5), materials.beam);
-        knob.position.set(w - 0.16, 0, 0.12);
-        hinge.add(knob);
-        // Worn stone step seated against the plinth.
-        box(sub, trimMat, w + 0.5, 0.24, 0.85, 0, -h / 2 - 0.28, 0.42);
-      } else {
-        // Slit window cross mullion.
-        box(sub, materials.beam, 0.07, h - 0.05, 0.08, 0, 0, 0.1);
-        box(sub, materials.beam, w - 0.04, 0.07, 0.08, 0, 0.08, 0.1);
-      }
-    }
-    opening(Math.PI / 4, 1.62, 1.15, 2.35, true);
-    opening(Math.PI / 4, 6.5, 0.36, 1.05, false);
-    opening(1.35, 7.7, 0.36, 1.05, false);
-    opening(0.15, 5.1, 0.36, 1.05, false);
-    opening(2.7, 4.2, 0.36, 1.05, false);
-
-    // Ivy: flattened leaf masses pressed to the wall curve, joined
-    // by vine stems that hug the masonry.
-    for (let patch = 0; patch < 4; patch++) {
-      const baseA = Game.rand(0.3, 2.6);
-      const baseY = Game.rand(0.7, 1.6);
-      const blobs = 4;
-      for (let i = 0; i < blobs; i++) {
-        const a = baseA + Game.rand(-0.16, 0.16);
-        const iy = baseY + i * Game.rand(0.75, 1.05);
-        if (iy > 6.4) break;
-        const r = wallRadiusAt(iy) - 0.08;
-        const ivy = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(Game.rand(0.55, 0.85), 0),
-          Game.pick(materials.foliage));
-        ivy.position.set(Math.cos(a) * r, iy, Math.sin(a) * r);
-        ivy.scale.set(1.05, 1.35, 0.38);
-        ivy.rotation.y = -a + Math.PI / 2;
-        ivy.castShadow = true;
-        group.add(ivy);
-      }
-      const vineR = wallRadiusAt(baseY + 1.6) - 0.02;
-      const vine = cylinder(group, materials.bark, 0.035, 0.05, 3.4, 5,
-        Math.cos(baseA) * vineR, baseY + 1.6, Math.sin(baseA) * vineR);
-      vine.rotation.z = Math.cos(baseA) * 0.07;
-      vine.rotation.x = -Math.sin(baseA) * 0.07;
-    }
-
-    // Rubble seated on the ground, plus a couple of fallen blocks.
-    for (let i = 0; i < 8; i++) {
-      const a = Game.rng() * Math.PI * 2;
-      const r = Game.rand(4.1, 5.6);
-      const rr = Game.rand(0.32, 0.75);
-      const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0),
-        Game.rng() < 0.5 ? materials.rock : materials.rockDark);
-      rubble.position.set(Math.cos(a) * r, rr * 0.34, Math.sin(a) * r);
-      rubble.scale.y = 0.72;
-      rubble.rotation.set(Game.rng() * 3, Game.rng() * 3, Game.rng() * 3);
-      rubble.castShadow = true;
-      rubble.receiveShadow = true;
-      group.add(rubble);
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = Game.rand(0.6, 1.6);
-      const block = box(group, towerMat, Game.rand(0.8, 1.2), 0.55, 0.7,
-        Math.cos(a) * Game.rand(4.3, 5.0), 0.2, Math.sin(a) * Game.rand(4.3, 5.0));
-      block.rotation.set(Game.rand(-0.15, 0.15), Game.rng() * 3, Game.rand(-0.15, 0.15));
-    }
-
-    scene.add(group);
-    colliders.push({ type: "circle", x: x, z: z, r: 3.95 });
-    return group;
-  }
+  const V = Game.kit.V;
 
   Game.defineModel("tower", {
     label: "Ruined tower", category: "Landmarks",
-    labRadius: 19, labTargetY: 4.2,
-    build: buildRuinedTower,
+    labRadius: 21, labTargetY: 4.6,
+    build: function (b, site) {
+      const sides = 10, r0 = 3.75, r1 = 3.15, thick = 0.75, full = 10.5;
+      b.grime = { from: 0, to: 5, dark: 0.5 };
+      // Broken height of the wall at each corner.
+      const breach = 0.62; // radians: where the wall came down
+      const heights = [];
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        let away = Math.abs(a - breach - 0.9);
+        away = Math.min(away, Math.PI * 2 - away);
+        heights.push(Game.lerp(4.9, full, Game.smoothstep(0.1, 1.5, away)) + Game.rand(-0.45, 0.45));
+      }
+      function at(i, y, inset) {
+        const a = (i / sides) * Math.PI * 2, r = Game.lerp(r0, r1, Math.max(0, y) / full) - inset;
+        return V(Math.sin(a) * r, y, Math.cos(a) * r);
+      }
+      const bay = (2 * Math.PI * r0) / sides;
+      for (let i = 0; i < sides; i++) {
+        const j = i + 1, hi = heights[i], hj = heights[j % sides];
+        const u0 = i * bay / 2, u1 = j * bay / 2;
+        const floor = 2.5;
+        // Courses between fixed heights keep the stonework level.
+        [[-1, 4.4], [4.4, 99]].forEach(function (band) {
+          const a0 = Math.min(band[0], hi), a1 = Math.min(band[0], hj);
+          const t0 = Math.min(band[1], hi), t1 = Math.min(band[1], hj);
+          if (t0 <= a0 && t1 <= a1) return;
+          b.quad("ashlar", at(i, a0, 0), at(j, a1, 0), at(j, t1, 0), at(i, t0, 0),
+            { uv: [[u0, a0 / 2], [u1, a1 / 2], [u1, t1 / 2], [u0, t0 / 2]] });
+        });
+        b.tinted(0.5, function () {
+          b.quad("stone", at(j, floor, thick), at(i, floor, thick), at(i, hi, thick), at(j, hj, thick),
+            { uv: [[u1, floor / 2], [u0, floor / 2], [u0, hi / 2], [u1, hj / 2]] });
+        });
+        b.quad("stone", at(i, hi, 0), at(j, hj, 0), at(j, hj, thick), at(i, hi, thick));
+      }
+      b.tinted(0.5, function () {
+        b.lathe("rock", [[r0 - 0.5, 2.4], [r0 - 0.5, 2.5]], sides, {});
+      });
+      // Battered foot and one string course below the breach.
+      b.lathe("stone", [[r0 + 0.5, -1], [r0 - 0.02, 0.75]], sides, { cap: false });
+
+      function opening(angle, y, w, h, door) {
+        const r = Game.lerp(r0, r1, y / full) * Math.cos(Math.PI / sides);
+        b.at(Math.sin(angle) * r, y, Math.cos(angle) * r, angle, function () {
+          b.box("ashlar", w + 0.54, h + 0.46, 0.3, 0, -0.18, 0.02);
+          b.panel("dark", w, h, 0, 0, 0.21);
+          if (door) { // what is left of the door hangs off one hinge
+            b.at(-w / 2 + 0.05, 0, 0.28, { y: -0.7, z: -0.07 }, function () {
+              b.box("planksDark", 0.75, h * 0.86, 0.08, 0.38, 0.02, 0);
+            });
+            b.box("stone", w + 0.9, 1, 1.1, 0, -1.15, 0.55);
+          }
+        });
+      }
+      const bayAngle = (Math.PI * 2) / sides;
+      opening(bayAngle * 0.5, 0.72, 1.15, 2.2, true);
+      opening(bayAngle * 1.5 + Math.PI, 5.6, 0.34, 1.2);
+      opening(-bayAngle * 1.5, 5.4, 0.34, 1.2);
+      opening(-bayAngle * 4.5, 7, 0.34, 1.2);
+      opening(bayAngle * 0.5, 4.4, 0.34, 1.1);
+
+      // Charred floor beams poking out of the breach.
+      [[1.1, 4.1], [1.75, 4.4], [1.45, 4.25]].forEach(function (f) {
+        b.beam("beam", V(Math.sin(f[0] + 2.6) * 2.6, f[1] + 0.3, Math.cos(f[0] + 2.6) * 2.6),
+          V(Math.sin(f[0]) * 3.9, f[1] + 1.1, Math.cos(f[0]) * 3.9), 0.24);
+      });
+
+      // Ivy climbing the bays away from the door.
+      [[-2.5, 0, 3.2, 4.2], [-3.5, 0, 2.6, 3], [4.5, 0, 2.6, 3.4]].forEach(function (v) {
+        const a = bayAngle * v[0], r = r0 * Math.cos(Math.PI / sides) + 0.12;
+        b.at(Math.sin(a) * r, 0, Math.cos(a) * r, { y: a, x: -(r0 - r1) / full }, function () {
+          b.panel("ivy", v[2] * 0.6, v[3], 0, v[1], 0);
+        });
+      });
+
+      // The fallen side, lying where it fell.
+      for (let i = 0; i < 8; i++) {
+        const a = 1.52 + Game.rand(-0.75, 0.75), r = Game.rand(4.2, 7.4), s = Game.rand(0.3, 0.7);
+        const x = Math.sin(a) * r, z = Math.cos(a) * r, y = site.ground(x, z);
+        b.at(x, y + s * 0.1, z, { x: Game.rand(-0.5, 0.5), y: Game.rng() * 3, z: Game.rand(-0.5, 0.5) }, function () {
+          b.box("ashlar", s * 1.7, s, s * 1.2, 0, -s * 0.4, 0);
+        });
+      }
+      b.rock("stone", 1.7, 1, 1.4, Math.sin(1.52) * 4.5, 0.15, Math.cos(1.52) * 4.5, 0.25);
+
+      site.blockCircle(0, 0, 4.15);
+      site.blockCircle(Math.sin(1.52) * 4.8, Math.cos(1.52) * 4.8, 1.3);
+      site.mark("shade", 0, 0, 4.2, 4.2, { soft: 2.2, strength: 0.8, round: true });
+      site.mark("mud", Math.sin(1.52) * 5.6, Math.cos(1.52) * 5.6, 2, 2, { soft: 1.6, strength: 0.75, round: true });
+      site.mark("dirt", Math.sin(0.25) * 5.4, Math.cos(0.25) * 5.4, 1.2, 1.4, { soft: 1.6, strength: 0.85, round: true });
+    },
   });
 })();
