@@ -31,7 +31,7 @@ python3 -m http.server 8000
 | + / − | Fog distance |
 | P | Save a screenshot (PNG, without the on-screen text) |
 | M | Sound on / off |
-| F | Fullscreen on / off (Esc also leaves it) |
+| F | Fullscreen on / off (Esc twice quickly also leaves it) |
 | Touch | Left thumb joystick, right thumb drag to look |
 
 ## What's in the scene
