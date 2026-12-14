@@ -11,6 +11,9 @@ Game.maps.prototype = {
   "z": 40,
   "yaw": 0
  },
+ "slowAreas": [
+  { "x": 17, "z": 4, "radius": 5.5, "factor": 0.55, "label": "pond (wading)" }
+ ],
  "paths": [
   {
    "width": 2.2,

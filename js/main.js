@@ -13,12 +13,17 @@
 
   const renderer = new THREE.WebGLRenderer({
     canvas: canvas,
-    antialias: false, // aliased edges are part of the look
+    antialias: true, // native res now; AA stops ground shimmer
     powerPreference: "high-performance",
   });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap; // soft-ish, low-res
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The world is static and the sun moves slowly: re-rendering the
+  // shadow map every frame was the biggest frame cost. Refresh it
+  // a few times a second instead (see the game loop).
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true; // soft-ish, low-res
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
 
@@ -163,12 +168,26 @@
 
   // ---- Game loop ----
   const clock = new THREE.Clock();
+  let lastShadowUpdate = -10;
   let firstFrame = true;
   function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const rawDt = clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime;
-    Game.player.update(dt);
+    // Movement uses real elapsed time in fixed substeps, so walking
+    // speed stays constant even if the frame rate dips (the old
+    // 0.05 clamp made the whole game slow down under 20 fps).
+    let remaining = Math.min(rawDt, 0.25);
+    while (remaining > 0) {
+      const step = Math.min(remaining, 1 / 60);
+      Game.player.update(step);
+      remaining -= step;
+    }
+    if (t - lastShadowUpdate > 0.6) {
+      lastShadowUpdate = t;
+      renderer.shadowMap.needsUpdate = true;
+    }
     Game.world.update(dt, t);
     Game.time.update(dt);
     const clockEl = document.getElementById("clock");

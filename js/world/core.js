@@ -260,7 +260,7 @@
 
   function buildTerrain(scene) {
     const size = 116;
-    const segments = 46;
+    const segments = 96;
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
@@ -277,10 +277,12 @@
       const h = heightAt(x, z);
       pos.setY(i, h);
 
+      // Smooth large-scale variation only. Per-vertex random noise
+      // here read as glitching/checkerboard facets on the ground.
       const n =
         0.5 +
-        0.5 * Math.sin(x * 0.32 + z * 0.21) * Math.cos(z * 0.27 - x * 0.13) +
-        Game.rand(-0.09, 0.09);
+        0.32 * Math.sin(x * 0.32 + z * 0.21) * Math.cos(z * 0.27 - x * 0.13) +
+        0.18 * Math.sin(x * 0.09 - z * 0.14 + 1.7);
       c.copy(deep).lerp(meadow, Game.clamp(n, 0, 1));
       if (h > 1.6) c.lerp(dry, Game.clamp((h - 1.6) / 3, 0, 0.7));
       const roadDist = Math.abs(x - roadX(z));
@@ -297,6 +299,9 @@
       Game.makeMaterial({
         map: clonedTexture(tex.grass, 30, 30),
         vertexColors: true,
+        // No vertex snap on the ground: snapping big terrain
+        // triangles opens visible cracks between facets.
+        snap: false,
       })
     );
     terrain.receiveShadow = true;
@@ -332,7 +337,7 @@
     const positions = [];
     const uvs = [];
     const indices = [];
-    const steps = 64;
+    const steps = 110;
     const zStart = 52;
     const zEnd = -46;
     for (let i = 0; i <= steps; i++) {
@@ -341,8 +346,8 @@
       const halfWidth = 2.3 + 0.28 * Math.sin(z * 0.55) + Game.rand(-0.08, 0.08);
       const lx = cx - halfWidth;
       const rx = cx + halfWidth;
-      positions.push(lx, heightAt(lx, z) + 0.045, z);
-      positions.push(rx, heightAt(rx, z) + 0.045, z);
+      positions.push(lx, heightAt(lx, z) + 0.06, z);
+      positions.push(rx, heightAt(rx, z) + 0.06, z);
       const v = (zStart - z) / 4.2;
       uvs.push(0, v, 1, v);
       if (i < steps) {
@@ -362,7 +367,8 @@
         map: tex.dirtRoad,
         color: 0xbdb2a0,
         polygonOffset: true,
-        polygonOffsetFactor: -1,
+        polygonOffsetFactor: -2,
+        snap: false,
       })
     );
     road.receiveShadow = true;
@@ -371,11 +377,11 @@
     // A worn dirt patch where the road meets the village.
     const patch = new THREE.Mesh(
       new THREE.CircleGeometry(9.5, 9),
-      Game.makeMaterial({ map: clonedTexture(tex.dirtRoad, 4, 4), polygonOffset: true, polygonOffsetFactor: -1 })
+      Game.makeMaterial({ map: clonedTexture(tex.dirtRoad, 4, 4), polygonOffset: true, polygonOffsetFactor: -2, snap: false })
     );
     patch.rotation.x = -Math.PI / 2;
     patch.rotation.z = 0.4;
-    patch.position.set(VILLAGE.x, heightAt(VILLAGE.x, VILLAGE.z) + 0.04, VILLAGE.z);
+    patch.position.set(VILLAGE.x, heightAt(VILLAGE.x, VILLAGE.z) + 0.055, VILLAGE.z);
     patch.receiveShadow = true;
     scene.add(patch);
   }
@@ -462,6 +468,7 @@
       map: tex.grassBlades,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
+      snap: false,
     });
     const count = Game.CONFIG.grassTuftCount;
     const tufts = new THREE.InstancedMesh(geo, material, count);
@@ -528,8 +535,8 @@
       const rz = point.z - nz * half;
       if (prev) distance += Math.hypot(point.x - prev.x, point.z - prev.z);
       prev = point;
-      positions.push(lx, heightAt(lx, lz) + 0.04, lz);
-      positions.push(rx, heightAt(rx, rz) + 0.04, rz);
+      positions.push(lx, heightAt(lx, lz) + 0.055, lz);
+      positions.push(rx, heightAt(rx, rz) + 0.055, rz);
       uvs.push(0, distance / 3, 1, distance / 3);
       if (i < samples) {
         const a = i * 2;
@@ -547,7 +554,8 @@
         map: tex.dirtRoad,
         color: 0xbfb29c,
         polygonOffset: true,
-        polygonOffsetFactor: -1,
+        polygonOffsetFactor: -2,
+        snap: false,
       })
     );
     path.receiveShadow = true;
@@ -574,6 +582,8 @@
     materials: materials,
     heightAt: heightAt,
     roadX: roadX,
+    pond: POND,
+    slowAreas: [], // set from map data in build()
     colliders: colliders,
     lanternLights: lanternLights,
     windowMaterials: windowMaterials,
@@ -622,6 +632,7 @@
     build: function (scene, map) {
       map = map || Game.maps.prototype;
       if (map.spawn) Game.world.spawn = map.spawn;
+      Game.world.slowAreas = map.slowAreas || [];
       buildMaterials();
       buildSky(scene);
       buildTerrain(scene);

@@ -277,8 +277,16 @@
 
       const running = keys.ShiftLeft || keys.ShiftRight;
       let speed = running ? cfg.runSpeed : cfg.walkSpeed;
-      // Wading through the pond slows you down.
-      if (Game.world.heightAt(position.x, position.z) < -0.25) speed *= 0.55;
+      // Slow areas are explicit map data (map.slowAreas): marked
+      // circles with a speed factor, e.g. wading in the pond.
+      // Never infer this from terrain height — low ground is not
+      // automatically slow ground.
+      const slowAreas = Game.world.slowAreas || [];
+      for (const area of slowAreas) {
+        if (Math.hypot(position.x - area.x, position.z - area.z) < area.radius) {
+          speed *= area.factor != null ? area.factor : 0.55;
+        }
+      }
 
       const sinYaw = Math.sin(yaw);
       const cosYaw = Math.cos(yaw);
