@@ -1,4 +1,4 @@
-// Stone chapel with bell tower, buttresses and graveyard.
+// Stone chapel with bell tower and buttresses.
 // Built in isolation first (dev/model-lab.html), always textured.
 // Registered as model type(s): chapel
 (function () {
@@ -192,34 +192,6 @@
     scene.add(group);
     colliders.push({ type: "box", x: x, z: z, hw: w / 2 + 0.3, hd: d / 2 + 0.15, rotY: obj.rotY || 0 });
 
-    // Small graveyard beside the chapel
-    const yard = new THREE.Group();
-    const yardOff = W.rotOffset(5.8, -1.2, obj.rotY || 0);
-    const yardX = x + yardOff[0], yardZ = z + yardOff[1];
-    yard.position.set(5.8, heightAt(yardX, yardZ) - heightAt(x, z), -1.2);
-    yard.rotation.y = -0.15;
-    for (let i = 0; i < 7; i++) {
-      const gx = Game.rand(-1.8, 1.8);
-      const gz = Game.rand(-2.4, 2.4);
-      const gy = heightAt(yardX + gx, yardZ + gz) - heightAt(yardX, yardZ);
-      // Gravestone on a sunk plinth with a dirt mound, so it sits
-      // in the slope instead of floating or clipping through it.
-      const stoneH = Game.rand(0.7, 1.05);
-      const rot = Game.rand(-0.25, 0.25);
-      box(yard, materials.rockDark, 0.72, 0.3, 0.4, gx, gy + 0.02, gz, rot);
-      const mound = new THREE.Mesh(new THREE.SphereGeometry(0.55, 7, 5), materials.rockDark);
-      mound.position.set(gx, gy - 0.32, gz + 0.55);
-      mound.scale.set(0.85, 0.55, 1.5);
-      mound.rotation.y = rot;
-      yard.add(mound);
-      const stone = box(yard, i % 2 ? materials.rock : materials.rockDark,
-        0.55, stoneH, 0.15, gx, gy + stoneH / 2 + 0.08, gz, rot);
-      stone.rotation.z = Game.rand(-0.1, 0.1);
-      stone.rotation.x = Game.rand(-0.07, 0.07);
-      box(yard, i % 2 ? materials.rockDark : materials.rock,
-        0.62, 0.12, 0.2, gx, gy + stoneH + 0.12, gz, rot);
-    }
-    group.add(yard);
     return group;
   }
 

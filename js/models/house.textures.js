@@ -31,24 +31,25 @@
       speckle(ctx, s, ["#4e3b2c", "#87704f"], 120, 1, 2);
     });
 
+  // Clean panes only — frame and mullions are geometry, so no
+  // painted cross or speckle here. Slight per-pane tone shift.
   Game.defineTexture("windowLit", 32, function (ctx, s) {
-      fill(ctx, s, "#3a2c1c");
-      ctx.fillStyle = "#f2a94e";
-      ctx.fillRect(3, 3, s - 6, s - 6);
-      speckle(ctx, s, ["#ffc46b", "#e08f36"], 60, 1, 3);
-      ctx.fillStyle = "#3a2c1c";
-      ctx.fillRect(s / 2 - 1, 0, 3, s);
-      ctx.fillRect(0, s / 2 - 1, s, 3);
+      fill(ctx, s, "#e8a04c");
+      ctx.fillStyle = "#f0ac55";
+      ctx.fillRect(0, 0, s / 2, s / 2);
+      ctx.fillStyle = "#e29a45";
+      ctx.fillRect(s / 2, s / 2, s / 2, s / 2);
+      ctx.fillStyle = "rgba(255, 214, 150, 0.5)";
+      ctx.fillRect(3, 3, 7, 4); // soft candle glow, top-left pane
     });
 
   Game.defineTexture("windowDark", 32, function (ctx, s) {
-      fill(ctx, s, "#2c2419");
-      ctx.fillStyle = "#33414a";
-      ctx.fillRect(3, 3, s - 6, s - 6);
-      ctx.fillStyle = "rgba(190, 205, 205, 0.35)";
-      ctx.fillRect(5, 5, 8, 5); // sky reflection
-      ctx.fillStyle = "#2c2419";
-      ctx.fillRect(s / 2 - 1, 0, 3, s);
-      ctx.fillRect(0, s / 2 - 1, s, 3);
+      fill(ctx, s, "#37454e");
+      ctx.fillStyle = "#3e4e58";
+      ctx.fillRect(0, 0, s / 2, s / 2);
+      ctx.fillStyle = "#313e46";
+      ctx.fillRect(s / 2, s / 2, s / 2, s / 2);
+      ctx.fillStyle = "rgba(190, 205, 205, 0.28)";
+      ctx.fillRect(4, 4, 9, 5); // sky reflection, top-left pane
     });
 })();

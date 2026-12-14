@@ -426,9 +426,13 @@
           });
         }
       });
-      // Bark cover slab resting on the top row.
-      const cover = box(stack, materials.woodDark, 1.55, 0.06, 1.3, 0, 1.06, 0);
-      cover.rotation.z = 0.025;
+      // Bark cover spanning end post to end post, on battens that
+      // rest directly on the top row of logs — attached, not floating.
+      [-0.4, 0.4].forEach(function (z) {
+        box(stack, materials.beam, 1.72, 0.07, 0.09, 0, 1.0, z);
+      });
+      const cover = box(stack, materials.woodDark, 1.8, 0.06, 1.32, 0, 1.065, 0);
+      cover.rotation.z = 0.012;
 
       colliders.push({ type: "circle", x: obj.x, z: obj.z, r: 0.9 });
       return stack;

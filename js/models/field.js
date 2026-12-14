@@ -180,7 +180,7 @@
     hatBand.rotation.z = 0.1;
     group.add(crow);
 
-    // Haystacks: banded cones on a skirted base with a top pole.
+    // Haystacks: plain cones on a skirted base with a top pole.
     [[-9.5, -3], [6, 7.2]].forEach(function (pos) {
       const wx = cx + pos[0] * Math.cos(rotY) - pos[1] * Math.sin(rotY);
       const wz = cz + pos[0] * Math.sin(rotY) + pos[1] * Math.cos(rotY);
@@ -201,14 +201,6 @@
       cone.castShadow = true;
       cone.receiveShadow = true;
       stackGroup.add(cone);
-      // Rope bands hugging the cone at three heights.
-      [[0.85, 1.28], [1.5, 0.94], [2.1, 0.58]].forEach(function (band) {
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(band[1], 0.045, 5, 14), materials.sackDark);
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = band[0];
-        stackGroup.add(ring);
-      });
       cylinder(stackGroup, materials.beam, 0.05, 0.06, 0.8, 5, 0, 2.85, 0);
       const tuft = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), hayMat);
       tuft.position.y = 3.22;

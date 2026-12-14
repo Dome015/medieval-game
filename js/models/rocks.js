@@ -118,18 +118,6 @@
           Game.rand(0.95, 1.2), Game.rand(0.72, 0.88), Game.rand(0.95, 1.15));
       });
 
-      // A few dull berries caught in the outer foliage.
-      for (let i = 0; i < 7; i++) {
-        const a = Game.rng() * Math.PI * 2;
-        const berry = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.045, 0), materials.pumpkin);
-        berry.position.set(
-          Math.cos(a) * r * 0.72,
-          r * Game.rand(0.45, 0.95),
-          Math.sin(a) * r * 0.72);
-        group.add(berry);
-      }
-
       scene.add(group);
       return group;
     },
