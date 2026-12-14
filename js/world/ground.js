@@ -235,6 +235,14 @@
   }
 
   // ---- Meshes -----------------------------------------------------
+  // Where a fine tile meets a coarse one the edges match, but drawing
+  // can still leave slits a pixel wide. So every tile has a skirt: its
+  // edge again, hanging a little lower, both sides drawn.
+  const EDGE = [];
+  for (let i = 0; i < ROW; i++) EDGE.push(i, CELLS * ROW + i);
+  for (let j = 0; j < ROW; j++) EDGE.push(j * ROW, j * ROW + CELLS);
+  const VERTICES = ROW * ROW + EDGE.length;
+
   let index = null;
   function sharedIndex() {
     if (index) return index;
@@ -244,6 +252,15 @@
         const a = j * ROW + i, b = a + 1, c = a + ROW, d = c + 1;
         if ((i + j) % 2) list.push(a, c, b, b, c, d);
         else list.push(a, c, d, a, d, b);
+      }
+    }
+    for (let side = 0; side < 2; side++) { // rows, then columns
+      for (let n = 0; n < CELLS; n++) {
+        const e = side * ROW * 2 + n * 2; // EDGE runs in pairs: two sides at once
+        for (let h = 0; h < 2; h++) {
+          const a = EDGE[e + h], b = EDGE[e + h + 2], c = ROW * ROW + e + h, d = c + 2;
+          list.push(a, b, c, c, b, d, a, c, b, c, d, b);
+        }
       }
     }
     return (index = new THREE.BufferAttribute(new Uint16Array(list), 1));
@@ -301,6 +318,12 @@
         slope[k * 4 + 2] = sx / l * 127; slope[k * 4 + 3] = sz / l * 127;
       }
     }
+    for (let e = 0; e < EDGE.length; e++) { // the skirt: a copy of the edge
+      const from = EDGE[e], to = ROW * ROW + e;
+      position[to * 3] = position[from * 3]; position[to * 3 + 1] = position[from * 3 + 1]; position[to * 3 + 2] = position[from * 3 + 2];
+      slide[to] = slide[from];
+      for (let q = 0; q < 4; q++) slope[to * 4 + q] = slope[from * 4 + q];
+    }
     ["position", "slide", "slope"].forEach(function (name) { tile.geometry.attributes[name].needsUpdate = true; });
     const s = tile.geometry.boundingSphere, half = tile.size / 2;
     s.center.set(half, (low + high) / 2, half);
@@ -322,13 +345,13 @@
       // No vertex snapping here: a shivering floor is unpleasant.
       vertexShader: [
         g.lightVertex,
-        "attribute float slide; attribute vec4 slope; uniform vec4 uTile; uniform vec2 uBend; uniform vec2 uFocus;",
+        "attribute float slide; attribute float hang; attribute vec4 slope; uniform vec4 uTile; uniform vec2 uBend; uniform vec2 uFocus;",
         "varying vec3 vLight; varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
         "void main() {",
         "  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;",
         "  vec2 away = abs(vWorld.xz - uFocus);",
         "  float k = clamp((max(away.x, away.y) - uBend.x) / (uBend.y - uBend.x), 0.0, 1.0);",
-        "  vWorld.y = mix(position.y, slide, k);",
+        "  vWorld.y = mix(position.y, slide, k) - hang * (0.4 + uTile.z * 0.01);",
         "  vec2 s = mix(slope.xy, slope.zw, k);",
         "  vNormal2 = vec3(s.x, sqrt(max(0.0, 1.0 - dot(s, s))), s.y); vLight = daylight(vNormal2);",
         "  vec4 mv = viewMatrix * vec4(vWorld, 1.0); vDist = length(mv.xyz);",
@@ -378,9 +401,12 @@
     const ready = spare[pixels] && spare[pixels].pop();
     if (ready) return ready;
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(ROW * ROW * 3), 3));
-    geometry.setAttribute("slide", new THREE.BufferAttribute(new Float32Array(ROW * ROW), 1));
-    geometry.setAttribute("slope", new THREE.BufferAttribute(new Int8Array(ROW * ROW * 4), 4, true));
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(VERTICES * 3), 3));
+    geometry.setAttribute("slide", new THREE.BufferAttribute(new Float32Array(VERTICES), 1));
+    geometry.setAttribute("slope", new THREE.BufferAttribute(new Int8Array(VERTICES * 4), 4, true));
+    const hang = new Float32Array(VERTICES);
+    hang.fill(1, ROW * ROW);
+    geometry.setAttribute("hang", new THREE.BufferAttribute(hang, 1));
     geometry.setIndex(sharedIndex());
     geometry.boundingSphere = new THREE.Sphere();
     const picture = new Uint8Array((pixels + 2) * (pixels + 2) * 4);
