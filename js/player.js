@@ -116,6 +116,15 @@
       return paused;
     },
     position: position,
+    // The walking wobble, -1..1: once side to side for every two steps,
+    // down on each footfall, zero when standing. The view and the arm
+    // both move to it.
+    get bob() {
+      return {
+        x: Math.sin(bobPhase) * bobStrength,
+        y: Math.sin(bobPhase * 2) * bobStrength,
+      };
+    },
     // Footfalls so far: one each time the head-bob bottoms out.
     get steps() {
       return Math.floor(bobPhase / Math.PI + 0.25);
@@ -316,9 +325,7 @@
       const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
       if (horizontalSpeed > 0.4) bobPhase += dt * horizontalSpeed * 1.85;
       bobStrength = Math.min(horizontalSpeed / cfg.walkSpeed, 1);
-      const bobAmount =
-        cfg.headBobAmount * bobStrength;
-      const bobY = Math.sin(bobPhase * 2) * bobAmount;
+      const bobY = Game.player.bob.y * cfg.headBobAmount;
       const groundEyeY =
         Game.world.heightAt(position.x, position.z) + cfg.eyeHeight + bobY;
       eyeY = Game.lerp(eyeY, groundEyeY, 1 - Math.exp(-dt * 11));

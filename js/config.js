@@ -10,6 +10,7 @@ Game.CONFIG = {
   runSpeed: 6.0,          // m/s, hold Shift
   mouseSensitivity: 0.0022,
   headBobAmount: 0.045,   // metres; set to 0 to disable
+  armBobAmount: 0.014,    // the same wobble for the arm and what it holds
   fov: 62,                // vertical degrees
 
   // World

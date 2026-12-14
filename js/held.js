@@ -129,15 +129,16 @@
     scene.visible = visible;
     if (!visible) return;
 
-    // Same place on screen whatever the shape of the window, and still:
-    // it moves neither with your steps nor with the view.
-    const depth = 0.82;
+    // Same place on screen whatever the shape of the window. The arm
+    // wobbles with your steps, like the view; the item is fixed in the
+    // hand, so this works for anything held.
+    const bob = Game.player.bob, sway = Game.CONFIG.armBobAmount, depth = 0.82;
     const half = Math.tan(camera.fov * Math.PI / 360) * depth;
     const x = Math.min(half * camera.aspect * 0.56, 0.5);
     const hidden = (1 - raised) * (1 - raised);
     const offset = V(
-      x + hidden * 0.08,
-      -half * 0.24 - hidden * 0.62,
+      x + bob.x * sway + hidden * 0.08,
+      -half * 0.24 + bob.y * sway - hidden * 0.62,
       -depth);
     group.position.copy(offset).applyQuaternion(camera.quaternion).add(camera.position);
     group.quaternion.copy(camera.quaternion);
