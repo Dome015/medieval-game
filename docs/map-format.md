@@ -94,7 +94,7 @@ game draws smooth curves through them.
   `x`, `z`, half sizes `hw`, `hd`, `rotY`, `soft` (rim in metres),
   `strength` (0–1) and `round`.
 - `plants` — flat plants one by one: `{ kind, at: [[x, z, size], …] }`.
-  Kinds: `reeds`, `farPine`, `tuft`, `strawTuft`. Ordinary grass needs no
+  Kinds: `reeds`, `pine`, `broadleaf`, `tuft`, `strawTuft`. Ordinary grass needs no
   data; it grows wherever the ground is free.
 - `birds` — circling crows: `x`, `z`, `count`, `radius`, `height`.
 - `slowAreas` — circles where walking is slower: `x`, `z`, `radius`, and
