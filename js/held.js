@@ -24,12 +24,25 @@
   Game.items = {};
   Game.defineItem = function (name, def) { Game.items[name] = def; };
 
-  // Three plain blocks in one straight line. Keep it that way.
+  // A block with its own picture on each kind of face.
+  function block(b, w, h, d, y, z, faces) {
+    const all = ["front", "back", "left", "right", "top", "bottom"];
+    Object.keys(faces).forEach(function (names) {
+      const open = all.filter(function (f) { return names.split(" ").indexOf(f) < 0; });
+      b.box(faces[names], w, h, d, 0, y, z, { open: open.join(" ") });
+    });
+  }
+
+  // Three plain blocks in one straight line. Keep it that way: fingers
+  // and folds are painted on, see "fistFingers" and friends in textures.js.
   function drawArm(b) {
     b.at(0, 0, 0, ARM, function () {
-      b.box("skin", 0.09, 0.085, 0.1, 0, -0.042, 0);
-      b.box("skin", 0.07, 0.068, 0.12, 0, -0.034, 0.1);
-      b.box("sleeve", 0.105, 0.105, 0.95, 0, -0.052, 0.605);
+      block(b, 0.09, 0.085, 0.1, -0.042, 0,
+        { left: "fistFingers", top: "fistTop", "front back": "fistFront", "right bottom": "fistBack" });
+      block(b, 0.07, 0.068, 0.12, -0.034, 0.1,
+        { "left right front back": "wristSide", "top bottom": "wristTop" });
+      block(b, 0.105, 0.105, 0.95, -0.052, 0.605,
+        { "left right front back": "sleeveSide", "top bottom": "sleeveTop" });
     });
   }
 

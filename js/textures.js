@@ -604,13 +604,68 @@
     };
   });
   // For things held close to the eye (js/held.js): finer grained.
-  Game.defineTexture("skin", 16, 16, { metres: [0.16, 0.16] }, function (w, h) {
-    const n = noise(w, h, 3, 3);
-    return function (x, y) { return ["skin", 0.74 + (n(x, y) - 0.5) * 0.22]; };
+  // The arm is three plain blocks, so fingers, knuckles and shadows are
+  // painted on. One picture per face: "Top" has the far end at row 0,
+  // "Side" has the far end at x = 0.
+  const shade = function (v) { return ["skin", v]; };
+  // A right hand gripping: four fingers stacked on the side that faces
+  // you, the thumb on top. Each finger is lit above, dark in the gap.
+  const FINGER = [0.8, 0.98, 0.84, 0.62, 0.2];
+  function finger(y) { return FINGER[y % 5] - y * 0.012; }
+  Game.defineTexture("fistFingers", 16, 20, { metres: [0.1, 0.085], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 5), tips = [9, 12, 11, 8], joints = [3, 5, 4, 3];
+    return function (x, y) {
+      const i = y / 5 | 0, row = y % 5, grime = (n(x, y) - 0.5) * 0.2;
+      const tip = tips[i] - (row === 0 || row === 3 ? 1 : 0); // rounded ends
+      if (row === 4 && x <= tips[i]) return shade(0.2);
+      if (x > tip + 1) return shade(0.6 - y * 0.014 + grime); // heel of the hand
+      if (x === tip + 1) return shade(0.22);
+      return shade(finger(y) - (x === joints[i] ? 0.26 : 0) + grime);
+    };
   });
-  Game.defineTexture("sleeve", 32, 32, { metres: [0.32, 0.32] }, function (w, h) {
-    const fold = noise(w, h, 3, 3);
-    return function (x, y) { return ["cloth", 0.25 + (fold(x, y) - 0.5) * 0.3]; };
+  Game.defineTexture("fistFront", 16, 20, { metres: [0.09, 0.085], fit: true }, function () {
+    return function (x, y) { return shade(finger(y) - 0.1); };
+  });
+  Game.defineTexture("fistTop", 16, 16, { metres: [0.09, 0.1], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 5);
+    return function (x, y) {
+      const grime = (n(x, y) - 0.5) * 0.16;
+      const d = Math.abs(x - 4.5) + (y < 4 ? (4 - y) * 0.9 : 0);
+      if (d < 3) return y < 6 && d < 2.2 ? ["pale", 0.45] : shade(0.86 - d * 0.06 - (y === 9 ? 0.2 : 0) + grime);
+      if (d < 4.2 && y < 13) return shade(0.12);
+      return shade(0.66 - (x - 8) * 0.02 + grime);
+    };
+  });
+  Game.defineTexture("fistBack", 16, 16, { metres: [0.1, 0.085], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 5);
+    return function (x, y) { return shade(0.66 - y * 0.025 + (n(x, y) - 0.5) * 0.25); };
+  });
+  Game.defineTexture("wristTop", 12, 16, { metres: [0.07, 0.12], fit: true }, function (w, h) {
+    const n = noise(w, h, 4, 5);
+    return function (x, y) { // darkest under the cuff
+      return shade(0.7 - (x === 4 || x === 8 ? 0.1 : 0) - Math.max(0, y - 10) * 0.1 + (n(x, y) - 0.5) * 0.2);
+    };
+  });
+  Game.defineTexture("wristSide", 16, 12, { metres: [0.12, 0.07], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 4);
+    return function (x, y) {
+      return shade(0.76 - y * 0.05 - Math.max(0, x - 10) * 0.08 + (n(x, y) - 0.5) * 0.2);
+    };
+  });
+  // Rough cloth: along = pixels from the cuff, across = towards the underside.
+  function sleeve(along, across, fold, weave) {
+    if (along === 5) return ["cloth", 0.02];                                   // hem
+    if (along < 5) return ["cloth", 0.56 - across * 0.028 - (along === 3 && across % 3 === 0 ? 0.3 : 0)];
+    const crease = fold > 0.64 ? -0.24 : fold > 0.54 ? 0.14 : 0;
+    return ["cloth", 0.46 - across * 0.026 + crease + (weave - 0.5) * 0.16];
+  }
+  Game.defineTexture("sleeveSide", 128, 16, { metres: [0.95, 0.105], fit: true }, function (w, h) {
+    const fold = noise(w, h, 14, 2), weave = noise(w, h, 64, 8);
+    return function (x, y) { return sleeve(x, y, fold((x + y) % w, y), weave(x, y)); };
+  });
+  Game.defineTexture("sleeveTop", 16, 128, { metres: [0.105, 0.95], fit: true }, function (w, h) {
+    const fold = noise(w, h, 2, 14), weave = noise(w, h, 8, 64);
+    return function (x, y) { return sleeve(y, 0, fold(x, (y + x) % h), weave(x, y)); };
   });
   Game.defineTexture("lampIron", 16, 16, { metres: [0.16, 0.16] }, function (w, h) {
     const n = noise(w, h, 6, 6);
