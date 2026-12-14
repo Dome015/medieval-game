@@ -45,7 +45,7 @@ python3 -m http.server 8000
   scarecrow, woodcutter camp with campfire, pond with dock and rowboat
 - A well, hay cart, barrels, crates, firewood, a signpost
 - Full daylight cycle (10 min/day by default): bleak grey dawn/dusk, moody
-  afternoon, dusk, moonlit night with stars; lanterns, lit windows and
+  afternoon, dusk, a near-black night; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
 - Command palette (Enter): `time dawn/dusk/night/21:30`, `time pause`,
   `time fast`, `teleport chapel/camp/tower/...`, fog and resolution tuning
@@ -72,6 +72,10 @@ purely to judge the look at different hours.)
   the terrain shader reads. Nothing is laid on top of the terrain, so
   nothing flickers against it.
 
+- **Held items.** After dark the player raises a lantern. Anything held
+  is drawn by `js/held.js` in the same way: a plain block forearm and
+  fist at the bottom right, plus the item. Add one with
+  `Game.defineItem`; see it alone at `dev/model-lab.html?model=held-lantern`.
 - **Sound.** Also generated, at 11 kHz and 8 bits, so there are no audio
   files. Footsteps change with the ground; wind, the campfire and the
   pond loop; crows call by day and an owl by night; the chapel bell
@@ -94,6 +98,7 @@ js/world/core.js     terrain, ground painting, sky, pond, grass, smoke
 js/maps/prototype.js the bundled map as data (see docs/map-format.md)
 js/ui.js             pixel font and on-screen messages
 js/sound.js          every sound, generated at 11 kHz / 8 bits; ambience
+js/held.js           what the player holds: arm, hand and item
 js/player.js         first-person controls, collision, touch
 js/time.js           time of day: sky, fog and light colours
 js/palette.js        command palette (Enter)

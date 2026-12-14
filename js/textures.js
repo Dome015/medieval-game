@@ -37,6 +37,7 @@
     bark: ["#1a1613", "#2e2821", "#433a30", "#594f42", "#6f6555"],
     pale: ["#4c4739", "#6b6451", "#898069", "#a69b81"],
     amber: ["#3a1a08", "#7a3a0e", "#b9661c", "#e09a3c", "#f3cf7c"],
+    skin: ["#2a1d16", "#4a3427", "#6e503c", "#8f6c52", "#a98568"],
     ember: ["#1a0805", "#4a1207", "#932c0c", "#d8641a", "#f6b04a"],
   };
   Object.keys(RAMPS).forEach(function (name) {
@@ -600,6 +601,28 @@
     return function (x, y) {
       if (x === 0 || x === 7 || y === 0 || y === 7) return ["iron", 0.3];
       return ["amber", 1 - Math.hypot(x - 3.5, y - 4.5) * 0.12];
+    };
+  });
+  // For things held close to the eye (js/held.js): finer grained.
+  Game.defineTexture("skin", 16, 16, { metres: [0.16, 0.16] }, function (w, h) {
+    const n = noise(w, h, 3, 3);
+    return function (x, y) { return ["skin", 0.74 + (n(x, y) - 0.5) * 0.22]; };
+  });
+  Game.defineTexture("sleeve", 32, 32, { metres: [0.32, 0.32] }, function (w, h) {
+    const fold = noise(w, h, 3, 3);
+    return function (x, y) { return ["cloth", 0.25 + (fold(x, y) - 0.5) * 0.3]; };
+  });
+  Game.defineTexture("lampIron", 16, 16, { metres: [0.16, 0.16] }, function (w, h) {
+    const n = noise(w, h, 6, 6);
+    return function (x, y) { return [n(x, y) > 0.86 ? "rust" : "iron", 0.75 + (n(x, y) - 0.3) * 0.6]; };
+  });
+  Game.defineTexture("lampGlass", 12, 14, { metres: [0.112, 0.125], glow: true, fit: true }, function (w, h) {
+    return function (x, y) { // a candle flame behind sooty glass
+      const dx = Math.abs(x - 5.5), up = h - 1 - y;
+      if (up < 3 && dx < 2) return ["pale", 0.8]; // the candle itself
+      const flame = up >= 3 && dx < 2.3 - Math.abs(up - 5) * 0.42 - (up > 5 ? 0.2 : 0);
+      if (flame) return ["amber", 1];
+      return ["amber", 0.74 - Math.hypot(dx, (up - 5) * 0.8) * 0.075];
     };
   });
   Game.defineTexture("coals", 16, 16, { metres: [0.5, 0.5], glow: true }, function (w, h) {

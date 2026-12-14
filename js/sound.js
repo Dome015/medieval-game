@@ -66,23 +66,29 @@
       const f = band(0.9), hz = Game.rand(1150, 1600), second = Game.rand(0.06, 0.09);
       return sample(0.2, function (t) {
         const swish = Math.exp(-t * 30) + 0.7 * (t > second ? Math.exp(-(t - second) * 32) : 0);
-        return f(rnd(), hz) * swish + thump(t, 80, 34) * 0.35;
+        return f(rnd(), hz) * swish;
       });
     });
-    bank.dirt = times(4, function () {
-      const f = band(1.1), hz = Game.rand(520, 760);
-      return sample(0.18, function (t) {
-        const grit = Game.rng() < 0.3 ? 1.6 : 0.5;
-        return f(rnd() * grit, hz) * Math.exp(-t * 34) + thump(t, 95, 30) * 0.7;
-      });
-    });
-    bank.mud = times(4, function () {
-      const f = band(3.5), from = Game.rand(260, 340);
-      return sample(0.26, function (t) {
-        const pull = t > 0.09 ? Math.exp(-(t - 0.09) * 20) : 0;
-        return f(rnd(), from + t * 2600) * (Math.exp(-t * 26) + pull * 0.8) + thump(t, 75, 26) * 0.5;
-      });
-    });
+    // Damp soil: a soft press, then the ground letting go. No pitch and
+    // no sharp start, or it turns into a knock on wood.
+    const soil = function (wet) {
+      return function () {
+        const press = band(0.6), squish = band(1.8), hz = Game.rand(230, 300), from = Game.rand(480, 620);
+        const lift = Game.rand(0.07, 0.1);
+        let bubble = 0;
+        return sample(0.34, function (t) {
+          const down = Math.min(1, t / 0.014) * Math.exp(-t * 19);
+          const up = t < lift ? 0 : Math.min(1, (t - lift) / 0.03) * Math.exp(-(t - lift) * 17);
+          // Wet clods part in little bursts, not as an even hiss.
+          if (Game.rng() < 170 / RATE) bubble = Game.rand(0.3, 1.5);
+          bubble *= 0.986;
+          return press(rnd(), hz - t * 350) * down * 1.2 +
+            squish(rnd(), from + t * 2400) * (down * 0.3 + up) * bubble * wet;
+        });
+      };
+    };
+    bank.dirt = times(5, soil(0.75));
+    bank.mud = times(5, soil(1.6));
     bank.water = times(4, function () {
       const f = band(1.6), g = band(6), hz = Game.rand(500, 800);
       return sample(0.42, function (t) {
@@ -229,7 +235,7 @@
     if (Math.hypot(p.x - pond.x, p.z - pond.z) < pond.radius - 0.4) name = "water";
     else if (Game.world.groundAt(p.x, p.z, 1) > 0.55) name = "mud";
     else if (Game.world.groundAt(p.x, p.z, 0) > 0.5) name = "dirt";
-    play(name, { grass: 0.2, dirt: 0.32, mud: 0.3, water: 0.4 }[name]);
+    play(name, { grass: 0.2, dirt: 0.34, mud: 0.36, water: 0.4 }[name]);
   }
 
   function nearestFire() {

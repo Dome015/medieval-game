@@ -38,16 +38,18 @@
 <script src="../js/models/fence.js"></script>
 <script src="../js/models/tree.js"></script>
 <script src="../js/models/rocks.js"></script>
+<script src="../js/held.js"></script>
 <script src="../js/maps/prototype.js"></script>
 <script>
 // One model (or every texture) in isolation, drawn exactly as in the game.
 //   ?model=pine   any type from js/models/, or "textures"
+//   ?model=held-lantern  a held item with its arm
 //   &count=3      that many seeds in a row      &angle=0.7  fixed camera
 //   &lines=480    finer picture, for checking joints and gaps
 (function () {
   const q = new URLSearchParams(location.search);
   const name = q.get("model") || "house";
-  document.getElementById("nav").innerHTML = Game.modelOrder.concat("textures").map(function (t) {
+  document.getElementById("nav").innerHTML = Game.modelOrder.concat(Object.keys(Game.items).map(function (n) { return "held-" + n; }), "textures").map(function (t) {
     return '<a class="' + (t === name ? "on" : "") + '" href="?model=' + t + '">' + t + "</a>";
   }).join("");
 
@@ -65,13 +67,18 @@
     return;
   }
 
-  const def = Game.models[name], count = Number(q.get("count") || 1);
+  const heldItem = name.indexOf("held-") === 0 ? name.slice(5) : null;
+  const def = heldItem ? { labRadius: 1.1, labTargetY: 0.8 } : Game.models[name], count = Number(q.get("count") || 1);
   const screen = Game.createScreen(document.getElementById("lab"));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color().setRGB(0.55, 0.54, 0.5);
   const spacing = (def.labRadius || 10) * 0.75;
   const at = def.labAt || [0, 0]; // the dock needs its pond
-  for (let i = 0; i < count; i++) {
+  if (heldItem) {
+    const item = Game.buildItem(heldItem);
+    item.position.y = Game.world.heightAt(0, 0) + 0.95;
+    scene.add(item);
+  } else for (let i = 0; i < count; i++) {
     const obj = Game.createObject(name, at[0] + (i - (count - 1) / 2) * spacing, at[1]);
     obj.seed = Number(q.get("seed") || 1000) + i * 777;
     Game.buildModel(scene, obj);

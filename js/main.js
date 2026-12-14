@@ -116,13 +116,14 @@
       Game.player.update(Math.min(left, 1 / 60));
     }
     Game.time.update(Math.min(dt, 0.05));
+    Game.held.update(Math.min(dt, 0.05), camera);
     Game.world.update(Math.min(dt, 0.05), t, camera);
     if (Game.player.started) {
       clockLabel.classList.remove("hidden");
       Game.pixelText(clockLabel, Game.time.label());
     }
     Game.sound.update(Math.min(dt, 0.05), camera);
-    screen.render(scene, camera);
+    screen.render(scene, camera, Game.held);
     if (screenshotWanted) saveScreenshot();
     window.__gameReady = true;
   }

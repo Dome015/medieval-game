@@ -80,6 +80,9 @@
     "  }",
     "  return sum;",
     "}",
+    // Very close to a lamp: hold back all channels together, so warm
+    // light stays warm instead of clipping to yellow.
+    "vec3 capped(vec3 l) { return l * min(1.0, 1.35 / max(l.r, max(l.g, l.b))); }",
     "float fogAmount() {",
     "  float f = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
     // Never quite total: distant hills stay a shade darker than the sky.
@@ -128,10 +131,12 @@
     "    vec4 t = texture2D(map, vUv, -0.6);",
     "  #endif",
     "  if (uOpacity < bayer4(gl_FragCoord.xy)) discard;", // editor's placement ghost
-    "  vec3 light = min(vLight + lamps(), vec3(1.7));",
+    "  vec3 light = capped(vLight + lamps());",
     "  float fog = fogAmount();",
     "  #ifdef GLOW",
-    "    light = mix(light, vec3(1.25), uGlow); fog *= 1.0 - 0.35 * uGlow;",
+    // Only the warm pixels shine; stone and iron around them do not.
+    "    float shine = uGlow * smoothstep(0.02, 0.14, t.r - t.b);",
+    "    light = mix(light, vec3(1.25), shine); fog *= 1.0 - 0.35 * shine;",
     "  #endif",
     "  gl_FragColor = vec4(mix(t.rgb * vTint * light, uFogColor, fog), 1.0);",
     "}",
@@ -237,9 +242,18 @@
         document.documentElement.style.setProperty("--ui", ui / dpr + "px");
         return lw / lh;
       },
-      render: function (scene, camera) {
+      // `held` (js/held.js) is drawn over the finished world, so the
+      // player's arm never sinks into a wall.
+      render: function (scene, camera, held) {
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
+        if (held && held.scene.visible) {
+          held.beforeRender();
+          renderer.autoClear = false;
+          renderer.clearDepth();
+          renderer.render(held.scene, camera);
+          renderer.autoClear = true;
+        }
         renderer.setRenderTarget(null);
         renderer.render(quadScene, quadCamera);
       },

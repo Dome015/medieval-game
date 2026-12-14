@@ -267,7 +267,7 @@
         "  c = mix(c, texture2D(uDirt, uv, -0.6).rgb, step(n, map.r));",
         "  c = mix(c, texture2D(uMud, uv, -0.6).rgb, step(n, map.g));",
         "  vec3 light = vLight * (1.0 - map.b * 0.85) + lamps();",
-        "  gl_FragColor = vec4(mix(c * vTint * min(light, vec3(1.7)), uFogColor, fogAmount()), 1.0);",
+        "  gl_FragColor = vec4(mix(c * vTint * capped(light), uFogColor, fogAmount()), 1.0);",
         "}",
       ].join("\n"),
     }));
@@ -357,7 +357,7 @@
         "    vec2 cell = floor(d.xz / (h + 0.5) * 170.0);",
         "    col += step(0.9978, hash(cell)) * step(0.06, h) * clear * 0.5;",
         "    float m = dot(d, uMoonDir);",
-        "    float veil = 1.0 - 0.75 * smoothstep(0.45, 0.65, c);",
+        "    float veil = 1.0 - 0.6 * smoothstep(0.35, 0.8, c);",
         "    col = mix(col, vec3(0.80, 0.77, 0.66) * veil, smoothstep(0.99885, 0.9989, m) * uNight);",
         "    col += vec3(0.16, 0.17, 0.17) * pow(max(m, 0.0), 60.0) * uNight;",
         "  }",
@@ -576,6 +576,8 @@
       const p = l.anchor.getWorldPosition(new THREE.Vector3());
       return { l: l, p: p, d: camera ? p.distanceTo(camera.position) : 0 };
     }).sort(function (a, b) { return a.d - b.d; });
+    const own = Game.world.carried; // the player's lantern, always first
+    if (own) list.unshift({ l: own, p: own.pos });
     for (let i = 0; i < Game.MAX_LIGHTS; i++) {
       const pos = U.uLightPos.value[i], col = U.uLightColor.value[i], e = list[i];
       if (!e) { col.set(0, 0, 0); continue; }
@@ -597,6 +599,7 @@
     waterY: WATER_Y,
     skyUniforms: skyUniforms,
     night: 0, // 0 day .. 1 night, set by js/time.js
+    carried: null, // light in the player's hand, set by js/held.js
     spawn: { x: roadX(40), z: 40, yaw: 0 }, // facing north, down the road
     slowAreas: [],
 

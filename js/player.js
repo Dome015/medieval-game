@@ -15,6 +15,7 @@
   let pitch = 0;
   let eyeY = 0;
   let bobPhase = 0;
+  let bobStrength = 0; // 0 standing .. 1 walking
   let started = false;
   let camera = null;
   let canvas = null;
@@ -108,6 +109,9 @@
       return started;
     },
     position: position,
+    get bob() {
+      return { phase: bobPhase, amount: bobStrength };
+    },
     // Footfalls so far: one each time the head-bob bottoms out.
     get steps() {
       return Math.floor(bobPhase / Math.PI + 0.25);
@@ -307,8 +311,9 @@
       // Head-bob and smooth eye height over the terrain.
       const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
       if (horizontalSpeed > 0.4) bobPhase += dt * horizontalSpeed * 1.85;
+      bobStrength = Math.min(horizontalSpeed / cfg.walkSpeed, 1);
       const bobAmount =
-        cfg.headBobAmount * Math.min(horizontalSpeed / cfg.walkSpeed, 1);
+        cfg.headBobAmount * bobStrength;
       const bobY = Math.sin(bobPhase * 2) * bobAmount;
       const groundEyeY =
         Game.world.heightAt(position.x, position.z) + cfg.eyeHeight + bobY;

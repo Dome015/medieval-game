@@ -1,7 +1,7 @@
 // ------------------------------------------------------------------
 // Daylight cycle. Keyframed sky and light, blended over 24 hours.
 // There is no golden hour and no blue sky: days are the colour of old
-// bone, nights of wet slate, and only fire is warm.
+// bone, nights close to black, and only fire is warm.
 //
 // Jump around with the command palette (Enter): "time dawn",
 // "time night", "time 21:30", "time pause", ...
@@ -11,15 +11,15 @@
 
   // hour, horizon/fog, zenith, cloud rims, sky light, ground light, sun light, night
   const STOPS = [
-    [0.0, "#20242a", "#0b0d12", "#2c3138", "#4c525d", "#282b31", "#2a303b", 1],
-    [5.0, "#262a2f", "#0f1116", "#33373c", "#51565f", "#2c2e33", "#292e37", 1],
+    [0.0, "#101318", "#060709", "#171a1f", "#22262d", "#101215", "#12161c", 1],
+    [5.0, "#15181c", "#08090c", "#1d2024", "#282c32", "#131518", "#14171c", 1],
     [6.8, "#6d6a62", "#35363a", "#85807a", "#7a7873", "#403d39", "#28241f", 0.3],
     [9.0, "#97958c", "#54575a", "#b3afa2", "#b4b0a6", "#6b675d", "#524c40", 0],
     [13.0, "#a8a598", "#666a6b", "#c2beb0", "#c0bcb0", "#777264", "#625b4a", 0],
     [16.5, "#959085", "#4b4e51", "#aea899", "#b3ada0", "#6a6558", "#5c5445", 0],
     [18.4, "#6c655a", "#302f30", "#837869", "#77716a", "#403b36", "#302820", 0.35],
-    [20.0, "#292b2f", "#111318", "#393a3d", "#545862", "#2d2e33", "#282c35", 1],
-    [24.0, "#20242a", "#0b0d12", "#2c3138", "#4c525d", "#282b31", "#2a303b", 1],
+    [20.0, "#16181c", "#090a0d", "#202226", "#2b2e34", "#15171a", "#14171d", 1],
+    [24.0, "#101318", "#060709", "#171a1f", "#22262d", "#101215", "#12161c", 1],
   ].map(function (s) {
     const hex = function (v) { // display colours, no conversion
       const n = parseInt(v.slice(1), 16);
