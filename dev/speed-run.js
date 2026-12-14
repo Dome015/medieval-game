@@ -7,13 +7,18 @@
 // always crosses into new squares. One frame is one step of the game,
 // the drawing, and waiting until the graphics card has finished.
 //
-// A map passes when no frame takes longer than LIMIT, and going round
-// the stops again leaves nothing more in memory.
+// All of it is done TIMES times over, and the middle time of every
+// frame counts: a frame that is slow because of the game is slow each
+// time, one that is slow because another program is busy is not.
+//
+// A map passes when no frame takes longer than LIMIT, the land is
+// always finished before one gets there, and going round the stops
+// again leaves nothing more in memory.
 // Arriving out of nowhere is timed but does not count.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
-  const LIMIT = 8, DT = 1 / 60, LOOK = 120, RUN = 750;
+  const LIMIT = 8, DT = 1 / 60, LOOK = 120, RUN = 750, TIMES = 3;
 
   const panel = document.createElement("pre");
   panel.style.cssText = "position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:10px;background:#000c;color:#d8c9a3;font:12px/1.5 monospace";
@@ -36,18 +41,32 @@
   function inMemory() { return renderer.info.memory.geometries + renderer.info.memory.textures; }
 
   function measure(row, name, frames, at) {
-    const list = [];
-    let calls = 0, triangles = 0;
+    let list = [], calls = 0, triangles = 0;
+    const all = [];
     return function () {
       const p = at(list.length);
       list.push(frame(p[0], p[1], p[2]));
+      if (Game.ground.late) row.late = (row.late || 0) + 1;
       calls = Math.max(calls, renderer.info.render.calls);
       triangles = Math.max(triangles, renderer.info.render.triangles);
       if (list.length < frames) return true;
+      all.push(list);
+      if (all.length < TIMES) {
+        list = [];
+        // Arrive from far away again, so that everything is new again.
+        frame(at(0)[0] + 3000, at(0)[1] + 3000, 0);
+        frame(at(0)[0], at(0)[1], at(0)[2]);
+        frame(at(0)[0], at(0)[1], at(0)[2]);
+        return true;
+      }
+      const raw = all.map(function (l) { return Math.max.apply(null, l); });
+      list = list.map(function (_, i) {
+        return all.map(function (l) { return l[i]; }).sort(function (a, b) { return a - b; })[TIMES >> 1];
+      });
       const sorted = list.slice().sort(function (a, b) { return a - b; });
       row[name] = {
         average: list.reduce(function (a, b) { return a + b; }) / list.length,
-        worst: sorted[sorted.length - 1],
+        worst: sorted[sorted.length - 1], raw: raw,
         slow: list.filter(function (ms) { return ms > LIMIT; }).length, frames: list.length,
         calls: calls, triangles: triangles,
       };
@@ -77,13 +96,13 @@
           return [s.x - Math.sin(s.yaw) * d, s.z - Math.cos(s.yaw) * d, s.yaw];
         }));
     });
-    // Memory: go round all the stops twice more, the same way, and
-    // compare. Nothing is new any more, so nothing may be added.
+    // Memory: go round all the stops three times more, the same way,
+    // and compare the last two. Nothing is new any more, so nothing may be added.
     function visit(s) {
       for (let i = 0; i <= 12; i++) frame(s.x, s.z, s.yaw + i / 12 * Math.PI * 2);
     }
     const tour = stops.slice(1).concat(stops[0]);
-    ["before", "after"].forEach(function (when) {
+    ["settle", "before", "after"].forEach(function (when) {
       tour.forEach(function (s) { tasks.push(function () { visit(s); return false; }); });
       tasks.push(function () { stops[when] = inMemory(); return false; });
     });
@@ -92,20 +111,21 @@
   function ms(v) { return v.toFixed(1).padStart(7); }
   function show(done) {
     const lines = [Game.map.name + (done ? "" : "  (running...)"), "",
-      "stop".padEnd(26) + " arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles"];
-    let slow = 0;
+      "stop".padEnd(26) + " arrive   look:avg  worst    run:avg  worst  slow frames  late   draws  triangles"];
+    let slow = 0, late = 0;
     results.forEach(function (r) {
       if (!r.run) return;
       slow += r.look.slow + r.run.slow;
+      late += r.late || 0;
       lines.push(r.stop.padEnd(26) + ms(r.arrive) + "  " + ms(r.look.average) + ms(r.look.worst) + "    " +
-        ms(r.run.average) + ms(r.run.worst) + String(r.look.slow + r.run.slow).padStart(9) + "/" + (r.look.frames + r.run.frames) +
+        ms(r.run.average) + ms(r.run.worst) + String(r.look.slow + r.run.slow).padStart(9) + "/" + (r.look.frames + r.run.frames) + String(r.late || 0).padStart(6) +
         String(Math.max(r.look.calls, r.run.calls)).padStart(8) + String(Math.max(r.look.triangles, r.run.triangles)).padStart(11));
     });
     if (done) {
       const leak = stops.length > 1 ? stops.after - stops.before : 0;
-      const pass = !slow && leak <= 0;
+      const pass = !slow && !late && leak <= 0;
       lines.push("", "left in memory after another round: " + (leak > 0 ? "+" : "") + leak + " items",
-        pass ? "PASS: no frame over " + LIMIT + " ms" : "FAIL: " + slow + " frames over " + LIMIT + " ms" + (leak > 0 ? ", memory grows" : ""));
+        pass ? "PASS: no frame over " + LIMIT + " ms" : "FAIL: " + slow + " frames over " + LIMIT + " ms" + (late ? ", land too late" : "") + (leak > 0 ? ", memory grows" : ""));
       window.__speedRun = { map: Game.map.name, limit: LIMIT, pass: pass, slow: slow, leak: leak, stops: results, text: lines.join("\n") };
     }
     panel.textContent = lines.join("\n");

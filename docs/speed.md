@@ -9,10 +9,36 @@ counted, and at a map's first stop the land is already there.
 
 1. ~~Test maps and speed run~~
 2. ~~Map format with locations; the village moved over~~
-3. Detail by distance, and building new land in slices of 2 ms
-4. One mesh per texture and square; weather
+3. ~~Detail by distance, merged scenery, building land in small slices~~
+4. Weather
 5. Moving creatures
 6. Editor: terrain, roads, world map, then the rest
+
+## Now (after step 3)
+
+Worst frame per map, in ms. Every stretch is played three times and the
+middle time of each frame counts, as other programs disturb the test.
+These are the latest results for each map, not all from one run; small
+changes to the ground shader came after the runs marked *.
+
+| Map | Before | Now | |
+|---|---|---|---|
+| prototype | 12.6 | 4.2 | pass |
+| test-wide | 151 | 5.2 | pass |
+| test-forest * | 1,918 | 6.6 | pass |
+| test-town * | 19.3 | 7.9 | pass |
+| test-crowd * | 10.2 | 7.7 | pass |
+| test-everything * | 1,676 | 11.9 | **fail**: 37 of 3,480 frames over 8 ms |
+
+test-everything has a town, packed forest and 2,000 walkers in one
+place. Its average is 4-6.5 ms and no single part stands out. The
+stand-in walkers take about 1.5 ms of it: look again after step 5.
+
+On a busy computer single runs of the other maps can fail as well.
+Land was never finished too late ("late" is 0 everywhere), and memory
+stays level. Jumping to a new place takes 0.1-1 s.
+
+How it works is described at the top of `js/world/core.js`.
 
 ## Starting point (after step 2)
 
@@ -91,7 +117,7 @@ What it says:
   number of triangles.
 - **Memory** stays level when places are visited again.
 
-A trial of step 4 on this map, looking round in the forest:
+A trial of merging on this map, looking round in the forest:
 
 | | Thick (10 per 100 m²) | Packed (20 per 100 m²) |
 |---|---|---|

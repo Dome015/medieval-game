@@ -104,7 +104,7 @@
   // ---- The open map -----------------------------------------------
   let land = null;
   let squares = null; // key -> what lies in that square
-  const NOTHING = { grounds: [], objects: [], plants: [], roads: [], paint: [], woods: [], waters: [] };
+  const NOTHING = { grounds: [], objects: [], plants: [], trees: [], roads: [], paint: [], woods: [], waters: [] };
 
   function squareAt(ix, iz) { return squares.get(keyOf(ix, iz)) || NOTHING; }
   function file(kind, item, x0, z0, x1, z1) {
@@ -165,6 +165,11 @@
     (from.plants || []).forEach(function (group) {
       group.at.forEach(function (p) {
         const x = p[0] + dx, z = p[1] + dz;
+        if (group.kind === "pine" || group.kind === "broadleaf") { // single trees
+          const seed = hash(Math.round(x * 100), Math.round(z * 100), 1) >>> 1;
+          file("trees", { kind: group.kind, seed: seed, x: x, z: z, rotY: seed % 628 / 100, scale: p[2], reach: FARTHEST, full: 80 }, x, z, x, z);
+          return;
+        }
         file("plants", { kind: group.kind, x: x, z: z, s: p[2] }, x, z, x, z);
       });
     });
@@ -175,8 +180,13 @@
       wood.gaps = (w.gaps || []).map(moved);
       const xs = wood.points ? wood.points.map(function (p) { return p[0]; }) : [wood.x - w.radius, wood.x + w.radius];
       const zs = wood.points ? wood.points.map(function (p) { return p[1]; }) : [wood.z - w.radius, wood.z + w.radius];
-      file("woods", wood, Math.min.apply(null, xs), Math.min.apply(null, zs),
-        Math.max.apply(null, xs), Math.max.apply(null, zs));
+      wood.box = [Math.min.apply(null, xs), Math.min.apply(null, zs),
+        Math.max.apply(null, xs), Math.max.apply(null, zs)];
+      // In a dense wood one can't see far, and there are many trees:
+      // they turn into flat pictures sooner.
+      wood.full = wood.density > 12 ? 40 : wood.density > 6 ? 55 : 80;
+      land.woods.push(wood);
+      file("woods", wood, wood.box[0], wood.box[1], wood.box[2], wood.box[3]);
     });
     (from.slowAreas || []).forEach(function (a) { land.slowAreas.push(moved(a)); });
     (from.birds || []).forEach(function (b) { land.birds.push(moved(b)); });
@@ -189,7 +199,7 @@
 
   function open(map) {
     squares = new Map();
-    land = { map: map, waters: [], slowAreas: [], birds: [], base: openGrid(map.ground) };
+    land = { map: map, woods: [], waters: [], slowAreas: [], birds: [], base: openGrid(map.ground) };
     addContent(map, 0, 0, "");
     land.spawn = Object.assign({ x: 0, z: 0, yaw: 0 }, map.spawn);
     (map.locations || []).forEach(function (place) {
@@ -224,7 +234,7 @@
 
   // ---- Woods ------------------------------------------------------
   // A wood is an area and a density; its trees are worked out square
-  // by square, always the same ones. They stand on a shaken grid:
+  // of land by piece, always the same ones. They stand on a shaken grid:
   // irregular, but never two in one spot however dense it gets.
   function insideWood(wood, x, z) { // metres in from the edge, or < 0
     for (let i = 0; i < wood.gaps.length; i++) {
@@ -254,32 +264,93 @@
     return false;
   }
 
-  function treesIn(ix, iz) {
-    const here = squareAt(ix, iz), trees = [];
-    if (!here.woods.length) return trees;
-    const x0 = ix * SQUARE, z0 = iz * SQUARE;
-    const built = []; // trees keep clear of what people made
-    for (let a = -1; a <= 1; a++) {
-      for (let b = -1; b <= 1; b++) {
-        squareAt(ix + a, iz + b).objects.forEach(function (o) {
+  // How far away a tree can be seen. Of a crowd of trees fewer and
+  // fewer are drawn with distance, so there are never more than
+  // `crowd(d)` per 100 m2 at d metres. Each tree fades out for good at
+  // its own distance; nothing ever changes all at once.
+  const FARTHEST = 6000;
+  function reachOf(share) { // share: trees per 100 m2 that are at least as visible
+    const d = 90 * Math.pow(14 / share, 1 / 1.4);
+    return Math.min(FARTHEST, d < 640 ? d : 640 * Math.sqrt(0.9 / share));
+  }
+  function shareAt(reach) { // the inverse
+    return reach < 640 ? 14 * Math.pow(90 / reach, 1.4) : 0.9 * 640 * 640 / (reach * reach);
+  }
+
+  function hash(a, b, c) {
+    let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+    h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return (h ^ (h >>> 15)) >>> 0;
+  }
+
+  // Which trees stay longest has to be known without looking at all of
+  // them. Grid cells are grouped in blocks of 2 x 2, those in blocks of
+  // 4 x 4 and so on, and every block picks one of its four parts.
+  function chosen(level, bx, bz, seed) {
+    for (let l = level; l > 0; l--) {
+      const q = hash(bx, bz, seed * 16 + l);
+      bx = bx * 2 + (q & 1);
+      bz = bz * 2 + ((q >> 1) & 1);
+    }
+    return [bx, bz];
+  }
+  function rankOf(level, gx, gz, seed) { // blocks this cell is the pick of
+    let l = level, bx = gx >> l, bz = gz >> l;
+    while (l < 12) {
+      const q = hash(bx >> 1, bz >> 1, seed * 16 + l + 1);
+      if ((bx & 1) !== (q & 1) || (bz & 1) !== ((q >> 1) & 1)) break;
+      bx >>= 1; bz >>= 1; l++;
+    }
+    return l;
+  }
+
+  function buildingsNear(x0, z0, size) { // trees keep clear of what people made
+    const built = [];
+    for (let ix = squareOf(x0 - 6); ix <= squareOf(x0 + size + 6); ix++) {
+      for (let iz = squareOf(z0 - 6); iz <= squareOf(z0 + size + 6); iz++) {
+        squareAt(ix, iz).objects.forEach(function (o) {
           const def = Game.models[o.type];
           if (def && def.category !== "Nature") built.push(o);
         });
       }
     }
-    here.woods.forEach(function (wood) {
+    return built;
+  }
+
+  // The trees of all woods in an area, those that can be seen from at
+  // least `minReach` metres. A generator: it yields now and then, and
+  // returns the list of { kind, seed, x, z, rotY, scale, reach,
+  // full }; from `full` metres on it is a flat picture.
+  function* treesIn(x0, z0, size, minReach) {
+    const trees = [], x1 = x0 + size, z1 = z0 + size;
+    const woods = land.woods.filter(function (w) {
+      return w.box[0] < x1 && w.box[2] > x0 && w.box[1] < z1 && w.box[3] > z0;
+    });
+    if (!woods.length) return trees;
+    const built = buildingsNear(x0, z0, size);
+    let tried = 0;
+    for (const wood of woods) {
       const kinds = Object.keys(wood.mix), cell = 10 / Math.sqrt(wood.density);
       const total = kinds.reduce(function (sum, k) { return sum + wood.mix[k]; }, 0);
-      for (let gx = Math.floor(x0 / cell); gx * cell < x0 + SQUARE; gx++) {
-        for (let gz = Math.floor(z0 / cell); gz * cell < z0 + SQUARE; gz++) {
+      const level = Math.max(0, Math.min(12, Math.floor(-Math.log2(shareAt(minReach) / wood.density) / 2)));
+      const block = cell * (1 << level);
+      const bx0 = Math.floor(Math.max(x0, wood.box[0]) / block), bx1 = Math.min(x1, wood.box[2]);
+      const bz0 = Math.floor(Math.max(z0, wood.box[1]) / block), bz1 = Math.min(z1, wood.box[3]);
+      for (let bx = bx0; bx * block < bx1; bx++) {
+        for (let bz = bz0; bz * block < bz1; bz++) {
+          if (++tried % 64 === 0) yield;
+          const g = chosen(level, bx, bz, wood.seed), gx = g[0], gz = g[1];
           const seed = Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663) ^ Math.imul(wood.seed, 83492791);
           const rng = Game.makeRng(seed);
           const x = (gx + 0.1 + rng() * 0.8) * cell, z = (gz + 0.1 + rng() * 0.8) * cell;
-          // Cells on the border are tried from both sides; the tree
-          // belongs to the square it stands in.
-          if (squareOf(x) !== ix || squareOf(z) !== iz) continue;
+          if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
+          const rank = rankOf(level, gx, gz, wood.seed) + (hash(gx, gz, 7) & 1023) / 1024;
+          const reach = reachOf(wood.density * Math.pow(4, -rank));
+          if (reach < minReach) continue;
           const depth = insideWood(wood, x, z);
           if (depth < 0 || rng() * wood.edge > depth + wood.edge * 0.15) continue;
+          const here = squareAt(squareOf(x), squareOf(z));
           if (onRoad(here.roads, x, z)) continue;
           if (here.waters.some(function (w) { return Math.hypot(x - w.x, z - w.z) < w.radius + 1.5; })) continue;
           if (built.some(function (o) { return Math.hypot(x - o.x, z - o.z) < 6; })) continue;
@@ -290,13 +361,25 @@
             if (pick < 0) break;
           }
           trees.push({
-            id: "tree/" + gx + "," + gz + "," + wood.seed, type: kind, x: x, z: z,
-            rotY: rng() * 6.283, scale: 0.8 + rng() * 0.4, seed: seed >>> 1, params: {},
+            kind: kind, seed: seed >>> 1, x: x, z: z,
+            rotY: rng() * 6.283, scale: 0.8 + rng() * 0.4, reach: reach, full: wood.full,
           });
         }
       }
-    });
+    }
     return trees;
+  }
+
+  // How closed the treetops are at a spot, 0..1. From afar the ground
+  // itself takes on the colour of the wood.
+  function canopyAt(x, z) {
+    const woods = squareAt(squareOf(x), squareOf(z)).woods;
+    let best = 0;
+    for (let i = 0; i < woods.length; i++) {
+      const depth = insideWood(woods[i], x, z);
+      if (depth > 0) best = Math.max(best, Math.min(1, depth / (woods[i].edge + 1)) * Math.min(1, woods[i].density / 6));
+    }
+    return best;
   }
 
   Game.land = {
@@ -306,6 +389,8 @@
     squareOf: squareOf,
     squareAt: squareAt,
     treesIn: treesIn,
+    canopyAt: canopyAt,
+    FARTHEST: FARTHEST,
     heightAt: heightAt,
     baseHeightAt: function (x, z) { return smooth(land.base, x, z); },
     smoothLine: smoothLine,

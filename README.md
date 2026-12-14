@@ -112,8 +112,11 @@ js/builder.js        mesh builder the models are written with
 js/models/           one file per model or family; kit.js has shared roofs,
                        windows and doors; registry.js has defineModel
 js/world/land.js     the open map as data: heights, roads, woods, by 64 m squares
-js/world/core.js     builds the squares around the player, drops the others
-js/world/ground.js   terrain meshes and the painted roads, mud and shadows
+js/world/core.js     keeps the world around the player: what exists at which distance
+js/world/jobs.js     building in small slices, a little every frame
+js/world/ground.js   terrain, coarser with distance; painted roads, mud and shadows
+js/world/scenery.js  placed objects merged into few meshes; simple versions for afar
+js/world/trees.js    trees of woods: models up close, flat pictures from afar
 js/world/plants.js   grass, reeds and other flat plants
 js/world/sky.js      clouds, moon, stars, crows
 js/world/effects.js  smoke, fire, lamplight, boats

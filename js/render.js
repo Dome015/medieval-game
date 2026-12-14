@@ -8,7 +8,8 @@
 //
 //   Game.uniforms        lighting and fog shared by every material;
 //                        js/time.js writes them, nobody else should
-//   Game.makeMaterial    the one world material (opaque/cutout/glow)
+//   Game.makeMaterial    the one world material (opaque/cutout/glow),
+//                        which can also fade things out with distance
 //   Game.createScreen    low-res target + whole-number upscale + dither
 // ------------------------------------------------------------------
 (function () {
@@ -94,13 +95,37 @@
     lightVertex: LIGHT_VERTEX, lightFragment: LIGHT_FRAGMENT,
   };
 
+  // Things come and go in the distance through the dither pattern,
+  // each as a whole: `near` is 1 up close and 0 from `to` metres on.
+  // A simple far version uses the same pattern the other way round, so
+  // together they always cover exactly every pixel.
+  const FADE_VERTEX = [
+    "varying vec2 vFade;", // x: show below this, y: hide below this
+    "float nearness(float d, float to) { return clamp((to - d) / (to * 0.15), 0.0, 1.0); }",
+    "bool faded(vec2 home, float from, float to) {",
+    "  float d = distance(home, cameraPosition.xz);",
+    "  vFade = vec2(nearness(d, to), from > 0.0 ? nearness(d, from) : 0.0);",
+    "  return vFade.x <= 0.0 || vFade.y >= 1.0;",
+    "}",
+  ].join("\n");
+  const FADE_FRAGMENT = [
+    "varying vec2 vFade;",
+    "bool unseen() { float b = bayer4(gl_FragCoord.xy); return b >= vFade.x || b < vFade.y; }",
+  ].join("\n");
+  const NOWHERE = "vec4(0.0, 0.0, 2.0, 1.0)"; // outside the picture
+  Game.glsl.fadeVertex = FADE_VERTEX;
+  Game.glsl.fadeFragment = FADE_FRAGMENT;
+  Game.glsl.nowhere = NOWHERE;
+
   const WORLD_VERTEX = [
     VERTEX_COMMON, LIGHT_VERTEX,
+    "#ifdef FADE", FADE_VERTEX, "#endif",
+    "#ifdef HOMES", "attribute vec4 home;", "#endif", // centre x, z; from, to
     "uniform float uTime;",
     "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
     "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
     "void main() {",
-    "  vUv = uv; vTint = color;",
+    "  vUv = uv; vTint = color.rgb;",
     "  vec4 p = vec4(position, 1.0); vec3 n = normal;",
     "  #ifdef USE_INSTANCING",
     "    p = instanceMatrix * p;",
@@ -116,14 +141,25 @@
     "  vWorld = p.xyz; vNormal2 = n; vLight = daylight(n);",
     "  vec4 mv = viewMatrix * p; vDist = length(mv.xyz);",
     "  gl_Position = snapped(projectionMatrix * mv);",
+    "  #ifdef HOMES",
+    "    vTint *= 1.25;", // stored in bytes, with room above 1
+    "    if (faded(home.xy, home.z, home.w)) gl_Position = " + NOWHERE + ";",
+    "  #endif",
+    "  #ifdef REACH",
+    "    if (faded((modelMatrix * instanceMatrix[3]).xz, 0.0, REACH)) gl_Position = " + NOWHERE + ";",
+    "  #endif",
     "}",
   ].join("\n");
 
   const WORLD_FRAGMENT = [
     "uniform sampler2D map; uniform float uGlow; uniform float uOpacity;",
     BAYER, LIGHT_FRAGMENT,
+    "#ifdef FADE", FADE_FRAGMENT, "#endif",
     "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
     "void main() {",
+    "  #ifdef FADE",
+    "    if (unseen()) discard;",
+    "  #endif",
     "  #ifdef CUTOUT",
     "    vec4 t = texture2D(map, vUv);",
     "    if (t.a < 0.5) discard;",
@@ -143,17 +179,25 @@
   ].join("\n");
 
   // options: { cutout, glow, wind }
+  //   homes: every vertex knows its object's centre and range (merged
+  //          scenery, js/world/scenery.js)
+  //   reach: instances fade out at this many metres
   Game.makeMaterial = function (texture, options) {
     const o = options || {};
     const defines = {};
     if (o.cutout) defines.CUTOUT = 1;
     if (o.glow) defines.GLOW = 1;
     if (o.wind) defines.WIND = 1;
+    if (o.homes) defines.FADE = defines.HOMES = 1;
+    if (o.reach) { defines.FADE = 1; defines.REACH = o.reach.toFixed(1); }
     return new THREE.ShaderMaterial({
       uniforms: Object.assign(
         { map: { value: texture }, uOpacity: { value: 1 } }, Game.uniforms),
       defines: defines,
       vertexColors: true,
+      // From afar, a window and its wall are all but the same distance
+      // away: let the window win.
+      polygonOffset: !!(o.far && o.fit), polygonOffsetFactor: -2, polygonOffsetUnits: -16,
       side: o.cutout ? THREE.DoubleSide : THREE.FrontSide,
       vertexShader: WORLD_VERTEX,
       fragmentShader: WORLD_FRAGMENT,

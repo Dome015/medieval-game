@@ -251,16 +251,20 @@
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(set.n, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(set.uv, 2));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(set.c, 3));
-      group.add(new THREE.Mesh(geo, Game.material(tex)));
+      const mesh = new THREE.Mesh(geo, Game.material(tex));
+      mesh.userData.texture = tex;
+      group.add(mesh);
     }, this);
     this.sets = {};
     return group;
   };
 
-  // One shared material per texture.
+  // One shared material per texture, and one more for each way of
+  // fading (see Game.makeMaterial).
   Game.materials = {};
-  Game.material = function (tex) {
-    return Game.materials[tex] || (Game.materials[tex] =
-      Game.makeMaterial(Game.textures[tex], size(tex)));
+  Game.material = function (tex, fade) {
+    const key = fade ? tex + JSON.stringify(fade) : tex;
+    return Game.materials[key] || (Game.materials[key] =
+      Game.makeMaterial(Game.textures[tex], fade ? Object.assign({}, size(tex), fade) : size(tex)));
   };
 })();

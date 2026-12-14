@@ -1,116 +1,267 @@
 // ------------------------------------------------------------------
-// The world around the player. The map can be any size, so only the
-// squares nearby exist: they are built as the player comes near and
-// removed again behind him.
+// The world around the player. The map can be any size, so only what
+// is near exists in full; the rest is there in ever simpler forms.
+// Distances in metres:
 //
-//   fine ground, grass   GROUND_RING squares each way
-//   objects              one square further, because their stains
-//                        reach over onto the neighbour's ground
+//   0 - 62    grass
+//   0 - 80    trees of woods as models, then flat pictures (trees.js)
+//   0 - 150   objects as they were built, then their large faces
+//             only (scenery.js)
+//   0 - edge  the ground, coarser and coarser (ground.js)
 //
-// Beyond that there is the coarse far land (js/world/ground.js).
-//
-// For now a new row of squares is built in one go, which takes longer
-// than a frame. The speed run (dev/) measures exactly that.
+// Everything is built a little each frame (jobs.js), somewhat before
+// it is needed, and fades in by itself. Here the pieces are put
+// together: the ground asks for what stands on each tile, and squares
+// of 64 m hold what is near the player.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
 
   const land = Game.land, SQUARE = land.SQUARE;
-  const GROUND_RING = 2, OBJECT_RING = 3;
+  const LOAD = 190;      // squares nearer than this exist: the ground needs
+                         // the stains of objects a little past its finest level
+  const DETAIL = 105;    // squares with tree models and grass
+  const SPARE = 45;      // kept this much longer, so pacing about builds nothing
+  const STAINS = 8;      // how far objects can stain the ground beyond their square
 
-  let scene = null, streaming = false, centre = null;
-  const loaded = new Map(); // key -> { ix, iz, objects, group, placed, ground, plants }
+  let scene = null, objectsElsewhere = false, player = { x: NaN, z: NaN };
+  const loaded = new Map(); // key -> square
 
   function newSet() {
     const set = {};
     Object.keys(Game.placed).forEach(function (kind) { set[kind] = []; });
     return set;
   }
+  function away(s) {
+    return Math.max(0, s.x - player.x, player.x - s.x - SQUARE, s.z - player.z, player.z - s.z - SQUARE);
+  }
 
-  function neighbours(s, kind) {
-    let list = [];
-    for (let a = -1; a <= 1; a++) {
-      for (let b = -1; b <= 1; b++) {
-        const n = loaded.get(land.keyOf(s.ix + a, s.iz + b));
-        if (n) list = list.concat(n.placed[kind]);
+  // ---- Squares -----------------------------------------------------
+  function* buildSquare(s) {
+    const here = land.squareAt(s.ix, s.iz);
+    const pot = new Game.scenery.Pot(s.x, s.z);
+    for (const o of objectsElsewhere ? [] : here.objects) {
+      const shared = Game.placed; // models write to Game.placed
+      Game.placed = s.placed;
+      let baked;
+      try { baked = Game.scenery.bake(o); } finally { Game.placed = shared; }
+      if (!baked) continue;
+      pot.add(baked.sets, o.x, o.z, 0, Game.scenery.isTree(o) ? Game.scenery.TREE_FULL : Math.min(Game.scenery.FULL, baked.reach));
+      if (baked.loose.length) { // lamps, smoke, boats: not melted
+        baked.root.children.slice().forEach(function (m) { if (m.isMesh) m.removeFromParent(); });
+        baked.loose.forEach(function (part) { Game.scenery.fade(part, o.x, o.z, Game.scenery.FULL); });
+        s.group.add(baked.root);
       }
+      yield;
     }
-    return list;
-  }
-
-  function addWater(group, w) {
-    const b = new Game.Builder();
-    b.grime = null;
-    b.lathe("water", [[w.radius + 1, -0.01], [w.radius + 1, 0]],
-      Math.max(14, Math.round(w.radius * 1.2)), { cap: "water" });
-    const disc = new THREE.Group();
-    disc.position.set(w.x, w.y, w.z);
-    b.finish(disc);
-    group.add(disc);
-  }
-
-  function loadObjects(ix, iz) {
-    const here = land.squareAt(ix, iz);
-    const s = { ix: ix, iz: iz, group: new THREE.Group(), placed: newSet(), ground: null, plants: null };
-    s.objects = here.objects.concat(land.treesIn(ix, iz));
-    const shared = Game.placed; // models write to Game.placed
-    Game.placed = s.placed;
-    try {
-      s.objects.forEach(function (o) { Game.buildModel(s.group, o); });
-    } finally { Game.placed = shared; }
-    here.waters.forEach(function (w) { // once, by the square it is centred in
-      if (land.squareOf(w.x) === ix && land.squareOf(w.z) === iz) addWater(s.group, w);
+    ["lights", "emitters"].forEach(function (kind) { // they stand still
+      s.placed[kind].forEach(function (e) { e.pos = e.anchor.getWorldPosition(new THREE.Vector3()); });
     });
+    yield* pot.pour(s.group);
+    s.trees = (yield* land.treesIn(s.x, s.z, SQUARE, 0)).concat(here.trees);
+    for (let i = 0; i < s.trees.length; i++) {
+      const t = s.trees[i], from = Game.trees.shapeOf(t).placed;
+      t.y = land.heightAt(t.x, t.z);
+      from.colliders.forEach(function (c) {
+        s.placed.colliders.push({ type: "circle", x: t.x, z: t.z, r: c.r * t.scale });
+      });
+      from.marks.forEach(function (m) {
+        s.placed.marks.push({
+          kind: m.kind, x: t.x, z: t.z, hw: m.hw * t.scale, hd: m.hd * t.scale, soft: m.soft * t.scale,
+          strength: m.strength, round: true, small: true,
+        });
+      });
+      if (i % 40 === 39) yield;
+    }
     scene.add(s.group);
-    loaded.set(land.keyOf(ix, iz), s);
-    return s;
-  }
-
-  function loadGround(s) {
-    s.ground = Game.ground.build(scene, s.ix, s.iz);
-    Game.ground.paint(s.ground, neighbours(s, "marks"));
-    s.plants = Game.plants.build(scene, s.ground, neighbours(s, "colliders"));
-  }
-
-  function unload(s) {
-    s.group.removeFromParent();
-    s.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
-    if (s.ground) { Game.ground.dispose(s.ground); Game.plants.dispose(s.plants); }
-    loaded.delete(land.keyOf(s.ix, s.iz));
-  }
-
-  // Build what is missing around a spot and drop what is far behind.
-  // Squares are kept one ring longer than needed, so pacing up and
-  // down a border builds nothing.
-  function loadAround(x, z) {
-    const cx = land.squareOf(x), cz = land.squareOf(z);
-    if (centre && centre[0] === cx && centre[1] === cz) return;
-    centre = [cx, cz];
-    const ring = function (s) { return Math.max(Math.abs(s.ix - cx), Math.abs(s.iz - cz)); };
-    for (let ix = cx - OBJECT_RING; ix <= cx + OBJECT_RING; ix++) {
-      for (let iz = cz - OBJECT_RING; iz <= cz + OBJECT_RING; iz++) {
-        if (!loaded.has(land.keyOf(ix, iz))) loadObjects(ix, iz);
-      }
-    }
-    Array.from(loaded.values()).forEach(function (s) {
-      const r = ring(s);
-      if (r > OBJECT_RING + 1) { unload(s); return; }
-      if (r <= GROUND_RING && !s.ground) loadGround(s);
-      const near = r <= GROUND_RING;
-      s.group.visible = near;
-      if (s.ground) s.ground.mesh.visible = s.plants.visible = near;
-    });
-    Game.ground.setHole(cx - GROUND_RING, cz - GROUND_RING, cx + GROUND_RING, cz + GROUND_RING);
+    s.ready = true;
+    s.job = null;
     near.at = null;
   }
 
+  // Tree models and grass, once the ground there is finished.
+  function* buildDetail(s) {
+    const group = new THREE.Group();
+    s.detail = group;
+    yield* Game.trees.models(s.trees, group);
+    yield* Game.plants.build(group, s.ix, s.iz, around(s.x, s.z, SQUARE, "colliders"));
+    scene.add(group);
+    s.detailJob = null;
+  }
+
+  function disposeGroup(group) {
+    group.removeFromParent();
+    group.traverse(function (o) {
+      if (o.isInstancedMesh) o.dispose(); // its shape is shared
+      else if (o.geometry) o.geometry.dispose();
+    });
+  }
+  function dropDetail(s) {
+    if (s.detailJob) { s.detailJob.cancel(); s.detailJob = null; }
+    if (s.detail) { disposeGroup(s.detail); s.detail = null; }
+  }
+
+  function updateSquares() {
+    const reach = LOAD + SQUARE;
+    for (let ix = land.squareOf(player.x - reach); ix <= land.squareOf(player.x + reach); ix++) {
+      for (let iz = land.squareOf(player.z - reach); iz <= land.squareOf(player.z + reach); iz++) {
+        const key = land.keyOf(ix, iz);
+        if (loaded.has(key)) continue;
+        const s = {
+          key: key, ix: ix, iz: iz, x: ix * SQUARE, z: iz * SQUARE, ready: false, group: new THREE.Group(),
+          placed: newSet(), trees: [], detail: null, detailJob: null,
+        };
+        if (away(s) > LOAD) continue;
+        loaded.set(key, s);
+        s.job = Game.jobs.add({
+          near: function () { return away(s) - LOAD + 22; }, // before the ground that needs it
+          work: function () { return buildSquare(s); },
+        });
+      }
+    }
+    loaded.forEach(function (s) {
+      const d = away(s);
+      if (d > LOAD + SPARE) {
+        if (s.job) s.job.cancel();
+        dropDetail(s);
+        disposeGroup(s.group);
+        loaded.delete(s.key);
+        near.at = null;
+        return;
+      }
+      s.group.visible = d < Game.scenery.FULL;
+      if (s.detail) s.detail.children.forEach(function (mesh) { // nothing to draw where all has faded out
+        const r = mesh.userData.range;
+        const dx = Math.max(0, r.x - player.x, player.x - r.x - r.size), dz = Math.max(0, r.z - player.z, player.z - r.z - r.size);
+        mesh.visible = dx * dx + dz * dz < r.to * r.to;
+      });
+      if (d > DETAIL + SPARE) dropDetail(s);
+      else if (d < DETAIL && s.ready && !s.detail && !s.detailJob) {
+        s.detailJob = Game.jobs.add({
+          near: function () { return away(s) - Game.scenery.TREE_FULL; },
+          ready: function () { return squaresReady(s.x, s.z, SQUARE) && Game.ground.hasDetail(s.x, s.z, SQUARE); },
+          work: function () { return buildDetail(s); },
+        });
+      }
+    });
+  }
+
+  // Do fn for all squares touched by an area with STAINS around it.
+  function squaresOf(x, z, size, fn) {
+    for (let ix = land.squareOf(x - STAINS); ix <= land.squareOf(x + size + STAINS); ix++) {
+      for (let iz = land.squareOf(z - STAINS); iz <= land.squareOf(z + size + STAINS); iz++) fn(loaded.get(land.keyOf(ix, iz)));
+    }
+  }
+  function squaresReady(x, z, size) {
+    let all = true;
+    squaresOf(x, z, size, function (s) { all = all && !!s && s.ready; });
+    return all;
+  }
+  function around(x, z, size, kind) {
+    const lists = [Game.placed[kind]];
+    squaresOf(x, z, size, function (s) { if (s) lists.push(s.placed[kind]); });
+    return [].concat.apply([], lists);
+  }
+
+  // ---- What stands on a tile of ground, seen from afar ---------------
+  function* dress(tile) {
+    const least = tile.level ? Game.ground.RANGE / 2 * tile.cell : 0; // it is never nearer than this
+    const trees = [], pot = new Game.scenery.Pot(tile.x, tile.z);
+    const inside = function (t) {
+      return t.x >= tile.x && t.z >= tile.z && t.x < tile.x + tile.size && t.z < tile.z + tile.size;
+    };
+    if (tile.level === 0) {
+      loaded.get(land.keyOf(land.squareOf(tile.x), land.squareOf(tile.z))).trees.forEach(function (t) {
+        if (inside(t)) trees.push(t);
+      });
+    } else {
+      for (const t of yield* land.treesIn(tile.x, tile.z, tile.size, least)) trees.push(t);
+    }
+    for (let ix = land.squareOf(tile.x); ix * SQUARE < tile.x + tile.size; ix++) {
+      for (let iz = land.squareOf(tile.z); iz * SQUARE < tile.z + tile.size; iz++) {
+        const here = land.squareAt(ix, iz);
+        if (tile.level) here.trees.forEach(function (t) { trees.push(t); });
+        if (objectsElsewhere) continue;
+        for (const o of here.objects) {
+          if (!inside(o)) continue;
+          const v = Game.scenery.farVersion(o);
+          yield;
+          if (Game.scenery.isTree(o)) {
+            const t = { kind: o.type, seed: o.seed, x: o.x, z: o.z, rotY: o.rotY, scale: 1, reach: 3000, full: Game.scenery.TREE_FULL };
+            t.scale = v.height / Game.trees.shapeOf(t).height;
+            trees.push(t);
+          } else if (v.reach > Math.max(least, Game.scenery.FULL)) {
+            pot.add(v.sets, o.x, o.z, Game.scenery.FULL, v.reach);
+          }
+        }
+      }
+    }
+    for (let i = 0; i < trees.length; i++) {
+      if (trees[i].y === undefined) trees[i].y = land.heightAt(trees[i].x, trees[i].z);
+      if (i % 100 === 99) yield;
+    }
+    if (trees.length) tile.extras.add(Game.trees.pictures(trees, tile.x, tile.z, tile.size));
+    yield* pot.pour(tile.extras, true);
+  }
+
+  Game.ground.dress = dress;
+  Game.ground.undress = function (tile) { disposeGroup(tile.extras); tile.extras = null; };
+  Game.ground.marksNear = function (x, z, size) { return around(x, z, size, "marks"); };
+  Game.ground.canPaint = function (tile) { return squaresReady(tile.x, tile.z, tile.size); };
+
+  function addWaters() {
+    land.waters.forEach(function (w) {
+      const b = new Game.Builder();
+      b.grime = null;
+      b.lathe("water", [[w.radius + 1, -0.01], [w.radius + 1, 0]],
+        Math.max(14, Math.round(w.radius * 1.2)), { cap: "water" });
+      const disc = new THREE.Group();
+      disc.position.set(w.x, w.y, w.z);
+      scene.add(b.finish(disc));
+    });
+  }
+
+  // Everything is drawn once, out of sight, before the game starts:
+  // the first time, the graphics card needs a moment for each texture
+  // and shader.
+  function warmUp(renderer) {
+    const hidden = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), geo = new THREE.BufferGeometry();
+    const zeros = function (n) { return new THREE.Float32BufferAttribute(new Float32Array(n * 3), n); };
+    geo.setAttribute("position", zeros(3)); geo.setAttribute("normal", zeros(3)); geo.setAttribute("uv", zeros(2));
+    geo.setAttribute("color", zeros(4)); geo.setAttribute("home", zeros(4));
+    const add = function (mesh) { mesh.frustumCulled = false; hidden.add(mesh); };
+    Object.keys(Game.textures).forEach(function (tex) {
+      if (/^lampGlass\d/.test(tex)) return;
+      add(new THREE.Mesh(geo, Game.material(tex, Game.scenery.NEAR)));
+      add(new THREE.Mesh(geo, Game.material(tex, Game.scenery.FAR)));
+    });
+    Object.keys(Game.trees.shapes).forEach(function (kind) {
+      Game.trees.shapes[kind].forEach(function (s) {
+        s.meshes.forEach(function (m) {
+          add(new THREE.InstancedMesh(m.geometry, Game.material(m.texture, { reach: Game.scenery.TREE_FULL }), 1));
+        });
+      });
+    });
+    add(Game.trees.pictures([{ kind: "pine", seed: 0, x: 0, y: 0, z: 0, scale: 1, reach: 1, full: 80 }], 0, 0, 1));
+    const target = new THREE.WebGLRenderTarget(4, 4), before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(hidden, camera);
+    renderer.setRenderTarget(before);
+    target.dispose();
+    geo.dispose();
+  }
+
+  // ---- Near the player ----------------------------------------------
   // Colliders that could touch something at x, z.
   const near = { at: null, list: [] };
   function collidersNear(x, z) {
-    const ix = land.squareOf(x), iz = land.squareOf(z), key = land.keyOf(ix, iz);
+    const ix = Math.floor(x / 16), iz = Math.floor(z / 16), key = land.keyOf(ix, iz);
     if (near.at !== key) {
       near.at = key;
-      near.list = neighbours({ ix: ix, iz: iz }, "colliders");
+      near.list = around(ix * 16, iz * 16, 16, "colliders").filter(function (c) {
+        const r = (c.type === "box" ? Math.hypot(c.hw, c.hd) : c.r) + 1;
+        return c.x + r > ix * 16 && c.x - r < ix * 16 + 16 && c.z + r > iz * 16 && c.z - r < iz * 16 + 16;
+      });
     }
     return near.list;
   }
@@ -127,16 +278,14 @@
   // Run fn on every light, emitter, boat... there is right now.
   function each(kind, fn) {
     let i = 0;
-    Game.placed[kind].forEach(function (e) { fn(e, i++); });
-    loaded.forEach(function (s) { s.placed[kind].forEach(function (e) { fn(e, i++); }); });
+    const visit = function (e) { fn(e, i++); };
+    Game.placed[kind].forEach(visit);
+    loaded.forEach(function (s) { if (s.ready) s.placed[kind].forEach(visit); });
   }
 
   Game.world = {
     heightAt: land.heightAt,
-    groundAt: function (x, z, layer) {
-      const s = loaded.get(land.keyOf(land.squareOf(x), land.squareOf(z)));
-      return s && s.ground ? Game.ground.read(s.ground, x, z, layer) : 0;
-    },
+    groundAt: Game.ground.read,
     collidersNear: collidersNear,
     nearestWater: nearestWater,
     each: each,
@@ -148,7 +297,7 @@
     nearest: function (type, x, z) {
       let best = null, distance = Infinity;
       loaded.forEach(function (s) {
-        s.objects.forEach(function (o) {
+        land.squareAt(s.ix, s.iz).objects.forEach(function (o) {
           const d = Math.hypot(o.x - x, o.z - z);
           if (o.type === type && d < distance) { distance = d; best = o; }
         });
@@ -156,57 +305,47 @@
       return best;
     },
 
-    // For the game: open a map; the world follows the player.
-    build: function (target, map) {
+    // Start drawing the open map (Game.land.open). With ownObjects the
+    // caller builds the placed objects, as the editor does.
+    show: function (target, renderer, ownObjects) {
       scene = target;
-      streaming = true;
-      land.open(map);
-      Game.sky.build(scene);
-      Game.ground.buildFar(scene);
+      objectsElsewhere = !!ownObjects;
+      Game.trees.init(renderer);
+      warmUp(renderer);
+      Game.ground.open(scene);
+      addWaters();
       Game.effects.build(scene);
     },
-    loadAround: loadAround,
 
-    // For the editor and the model lab, which place objects
-    // themselves: just the land within `reach` metres of the origin.
-    // Returns repaint(marks).
-    buildLand: function (target, reach) {
-      scene = target;
-      Game.ground.buildFar(scene);
-      Game.effects.build(scene);
-      const last = Math.ceil(reach / SQUARE) - 1, squares = [];
-      for (let ix = -last - 1; ix <= last; ix++) {
-        for (let iz = -last - 1; iz <= last; iz++) {
-          const s = { ix: ix, iz: iz, group: new THREE.Group(), objects: [], placed: newSet() };
-          land.squareAt(ix, iz).waters.forEach(function (w) {
-            if (land.squareOf(w.x) === ix && land.squareOf(w.z) === iz) addWater(s.group, w);
-          });
-          scene.add(s.group);
-          s.ground = Game.ground.build(scene, ix, iz);
-          loaded.set(land.keyOf(ix, iz), s);
-          squares.push(s);
-        }
+    // For the game: open a map and show it.
+    build: function (target, map, renderer) {
+      land.open(map);
+      Game.world.show(target, renderer);
+      Game.sky.build(target);
+      Game.world.follow(land.spawn.x, land.spawn.z);
+    },
+
+    // Keep the world around x, z. After a jump the surroundings are
+    // finished on the spot; otherwise only the list of work is updated.
+    follow: function (x, z) {
+      const jumped = !(Math.hypot(x - player.x, z - player.z) < 40);
+      player.x = x;
+      player.z = z;
+      updateSquares();
+      Game.ground.update(x, z);
+      for (let i = 0; jumped && i < 20; i++) {
+        const before = Game.jobs.done;
+        Game.jobs.finish();
+        updateSquares();
+        Game.ground.update(x, z);
+        if (Game.jobs.done === before) break;
       }
-      Game.ground.setHole(-last - 1, -last - 1, last, last);
-      return {
-        paint: function () {
-          squares.forEach(function (s) { Game.ground.paint(s.ground, Game.placed.marks); });
-        },
-        grow: function () {
-          squares.forEach(function (s) {
-            if (s.plants) Game.plants.dispose(s.plants);
-            s.plants = Game.plants.build(scene, s.ground, Game.placed.colliders);
-          });
-        },
-        clear: function () {
-          squares.forEach(unload);
-        },
-      };
     },
 
     update: function (dt, t, camera) {
       Game.uniforms.uTime.value = t;
-      if (streaming && camera) loadAround(camera.position.x, camera.position.z);
+      Game.world.follow(camera.position.x, camera.position.z);
+      Game.jobs.run();
       Game.sky.update(dt, t, camera);
       Game.effects.update(t, camera);
     },

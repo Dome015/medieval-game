@@ -5,7 +5,7 @@
   const V = Game.kit.V;
 
   Game.defineModel("pine", {
-    label: "Pine tree", category: "Nature",
+    label: "Pine tree", category: "Nature", tree: true, // a flat picture from afar
     labRadius: 13, labTargetY: 3.2,
     build: function (b, site) {
       const size = Game.rand(0.85, 1.35), h = 7.6 * size;
@@ -50,7 +50,7 @@
   }
 
   Game.defineModel("broadleaf", {
-    label: "Broadleaf tree", category: "Nature",
+    label: "Broadleaf tree", category: "Nature", tree: true, // a flat picture from afar
     labRadius: 13, labTargetY: 3,
     build: function (b, site) {
       const size = Game.rand(0.85, 1.25);

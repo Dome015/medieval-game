@@ -7,11 +7,10 @@
   "use strict";
   const SQUARE = Game.land.SQUARE;
 
-  const KINDS = { // texture, width, height
-    tuft: ["tuft", 1, 0.75],
-    strawTuft: ["strawTuft", 1, 0.75],
-    reeds: ["reeds", 1, 1.5],
-    farPine: ["farPine", 4, 8],
+  const KINDS = { // texture, width, height, metres they can be seen from
+    tuft: ["tuft", 1, 0.75, 62],
+    strawTuft: ["strawTuft", 1, 0.75, 62],
+    reeds: ["reeds", 1, 1.5, 90],
   };
   const shapes = {};
   function shape(kind) {
@@ -22,50 +21,69 @@
     return (shapes[kind] = b.finish(new THREE.Group()).children[0].geometry);
   }
 
-  function scatter(group, kind, places) {
+  function* scatter(group, kind, places, rng, area) {
     if (!places.length) return;
-    const mesh = new THREE.InstancedMesh(shape(kind), Game.material(KINDS[kind][0]), places.length);
+    const mesh = new THREE.InstancedMesh(shape(kind), Game.material(KINDS[kind][0], { reach: KINDS[kind][3] }), places.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
     const up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3();
-    places.forEach(function (p, i) {
+    for (let i = 0; i < places.length; i++) {
+      const p = places[i];
       m.compose(at.set(p.x, Game.land.heightAt(p.x, p.z) - 0.03, p.z),
-        q.setFromAxisAngle(up, Game.rng() * Math.PI), size.set(p.s, p.s * Game.rand(0.8, 1.2), p.s));
+        q.setFromAxisAngle(up, rng() * Math.PI), size.set(p.s, p.s * (0.8 + rng() * 0.4), p.s));
       mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, c.setScalar(p.tone || Game.rand(0.75, 1)));
-    });
+      mesh.setColorAt(i, c.setScalar(p.tone));
+      if (i % 60 === 59) yield;
+    }
     mesh.computeBoundingSphere();
+    mesh.userData.range = { x: area.x, z: area.z, size: SQUARE, to: KINDS[kind][3] };
     group.add(mesh);
+    yield;
   }
 
-  // Everything for one square, in a group. `ground` is the painted
-  // square and `colliders` what stands there: no grass on either.
-  function build(scene, ground, colliders) {
-    const ix = ground.ix, iz = ground.iz, x0 = ix * SQUARE, z0 = iz * SQUARE;
-    const group = new THREE.Group();
-    Game.withSeed(Math.imul(ix, 7919) ^ Math.imul(iz, 104729) ^ 4021, function () {
-      const tufts = [], straw = [], count = Math.round(Game.CONFIG.grassPer100m2 * SQUARE * SQUARE / 100);
-      for (let i = 0; i < count * 4 && tufts.length + straw.length < count; i++) {
-        const x = x0 + Game.rng() * SQUARE, z = z0 + Game.rng() * SQUARE;
-        // Clumps, not an even sprinkle.
-        const patch = Math.sin(x * 0.33 + 2) * Math.cos(z * 0.29) + Math.sin(x * 0.12 - z * 0.17);
-        if (patch < Game.rand(-1.1, 0.9)) continue;
-        if (Game.ground.read(ground, x, z, 0) > 0.25 || Game.ground.read(ground, x, z, 1) > 0.25) continue;
-        const blocked = colliders.some(function (c) {
-          return Math.hypot(x - c.x, z - c.z) < (c.type === "box" ? Math.min(c.hw, c.hd) + 0.3 : c.r);
-        });
-        if (blocked) continue;
-        (Game.rng() < 0.72 ? tufts : straw).push({ x: x, z: z, s: Game.rand(0.45, 0.95), tone: Game.rand(0.8, 1.05) });
+  // Colliders sorted into cells of 4 m, to find what stands at a spot.
+  function raster(colliders, x0, z0) {
+    const cells = {};
+    colliders.forEach(function (c) {
+      const r = c.type === "box" ? Math.min(c.hw, c.hd) + 0.3 : c.r;
+      for (let i = Math.floor((c.x - r - x0) / 4); i <= (c.x + r - x0) / 4; i++) {
+        for (let j = Math.floor((c.z - r - z0) / 4); j <= (c.z + r - z0) / 4; j++) {
+          if (i < 0 || j < 0 || i > 15 || j > 15) continue;
+          (cells[i * 16 + j] = cells[i * 16 + j] || []).push(c);
+        }
       }
-      scatter(group, "tuft", tufts);
-      scatter(group, "strawTuft", straw);
-      const listed = {};
-      Game.land.squareAt(ix, iz).plants.forEach(function (p) {
-        (listed[p.kind] = listed[p.kind] || []).push(p);
-      });
-      Object.keys(listed).forEach(function (kind) { scatter(group, kind, listed[kind]); });
     });
-    scene.add(group);
-    return group;
+    return function (x, z) {
+      const list = cells[Math.floor((x - x0) / 4) * 16 + Math.floor((z - z0) / 4)];
+      return !!list && list.some(function (c) {
+        return Math.hypot(x - c.x, z - c.z) < (c.type === "box" ? Math.min(c.hw, c.hd) + 0.3 : c.r);
+      });
+    };
+  }
+
+  // Everything for the square ix, iz, into `group`. No grass on roads
+  // or where `colliders` stand. A generator.
+  function* build(group, ix, iz, colliders) {
+    const x0 = ix * SQUARE, z0 = iz * SQUARE;
+    const rng = Game.makeRng(Math.imul(ix, 7919) ^ Math.imul(iz, 104729) ^ 4021);
+    const rand = function (a, b) { return a + rng() * (b - a); };
+    const blocked = raster(colliders, x0, z0);
+    yield;
+    const tufts = [], straw = [], count = Math.round(Game.CONFIG.grassPer100m2 * SQUARE * SQUARE / 100);
+    for (let i = 0; i < count * 4 && tufts.length + straw.length < count; i++) {
+      if (i % 60 === 59) yield;
+      const x = x0 + rng() * SQUARE, z = z0 + rng() * SQUARE;
+      // Clumps, not an even sprinkle.
+      const patch = Math.sin(x * 0.33 + 2) * Math.cos(z * 0.29) + Math.sin(x * 0.12 - z * 0.17);
+      if (patch < rand(-1.1, 0.9)) continue;
+      if (Game.ground.read(x, z, 0) > 0.25 || Game.ground.read(x, z, 1) > 0.25) continue;
+      if (blocked(x, z)) continue;
+      (rng() < 0.72 ? tufts : straw).push({ x: x, z: z, s: rand(0.45, 0.95), tone: rand(0.8, 1.05) });
+    }
+    const listed = { tuft: tufts, strawTuft: straw };
+    Game.land.squareAt(ix, iz).plants.forEach(function (p) {
+      (listed[p.kind] = listed[p.kind] || []).push({ x: p.x, z: p.z, s: p.s, tone: rand(0.75, 1) });
+    });
+    for (const kind of Object.keys(listed)) yield* scatter(group, kind, listed[kind], rng, { x: x0, z: z0 });
   }
 
   Game.plants = {

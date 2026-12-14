@@ -225,6 +225,8 @@
   if (!MAPS[wanted]) return;
   Game.withSeed(20260, function () { Game.defineMap(wanted, MAPS[wanted](wanted)); });
   const test = Game.maps[wanted].test;
+  const asked = new URLSearchParams(location.search).get("walkers"); // &walkers=0 for none
+  if (asked !== null) test.walkers = Number(asked);
 
   // ---- Stand-in creatures -----------------------------------------
   // Eight swinging boxes each, walking in circles, all in one draw
@@ -259,8 +261,8 @@
   }
 
   const build = Game.world.build, update = Game.world.update;
-  Game.world.build = function (scene, map) {
-    build(scene, map);
+  Game.world.build = function (scene, map, renderer) {
+    build(scene, map, renderer);
     if (test.walkers) addWalkers(scene, test.walkers);
     Game.time.setClear(CLEAR);
   };

@@ -32,7 +32,7 @@
   Game.camera = camera;
   Game.map = map;
 
-  Game.world.build(scene, map);
+  Game.world.build(scene, map, screen.renderer);
   Game.player.init(camera, canvas);
   Game.time.init();
   Game.palette.init();

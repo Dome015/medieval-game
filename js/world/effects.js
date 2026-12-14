@@ -3,7 +3,7 @@
 // ------------------------------------------------------------------
 (function () {
   "use strict";
-  const U = Game.uniforms, lerp = Game.lerp;
+  const U = Game.uniforms, lerp = Game.lerp, clamp = Game.clamp;
 
   // Every particle's position is a pure function of time, drawn as one
   // batch; transparency is a dither pattern.
@@ -68,11 +68,11 @@
   function updateParticles(t, camera) {
     if (!particles) return;
     const P = particles.place.array, L = particles.look.array;
-    let k = 0;
+    let k = 0, dim = 1;
     function put(x, y, z, size, heat, opacity, seed, stretch) {
       if (k >= MAX_PARTICLES) return;
       P[k * 4] = x; P[k * 4 + 1] = y; P[k * 4 + 2] = z; P[k * 4 + 3] = size;
-      L[k * 4] = heat; L[k * 4 + 1] = opacity; L[k * 4 + 2] = seed; L[k * 4 + 3] = stretch;
+      L[k * 4] = heat; L[k * 4 + 1] = opacity * dim; L[k * 4 + 2] = seed; L[k * 4 + 3] = stretch;
       k++;
     }
     function smoke(o, count, speed, size, rise, opacity, id) {
@@ -84,8 +84,10 @@
       }
     }
     Game.world.each("emitters", function (e, id) {
-      e.anchor.getWorldPosition(tmp);
-      if (camera && tmp.distanceTo(camera.position) > SMOKE_REACH) return;
+      if (e.pos) tmp.copy(e.pos); else e.anchor.getWorldPosition(tmp);
+      // Thinner with distance, so it never appears all of a sudden.
+      dim = camera ? 1 - Game.smoothstep(SMOKE_REACH * 0.6, SMOKE_REACH, tmp.distanceTo(camera.position)) : 1;
+      if (dim <= 0) return;
       const o = { x: tmp.x, y: tmp.y, z: tmp.z };
       if (e.kind === "smoke") {
         smoke(o, 14, 0.07, 0.6, 6.5, 0.6, id);
@@ -110,26 +112,36 @@
     particles.look.needsUpdate = true;
   }
 
-  // The nearest few lamps go to the shaders.
+  // The nearest few lamps go to the shaders. Those about to lose
+  // their place to a nearer one are faded out first.
+  const nearest = [];
+  for (let i = 0; i <= Game.MAX_LIGHTS; i++) nearest.push({ l: null, id: 0, d: Infinity, p: new THREE.Vector3() });
   function updateLights(t, camera) {
-    const night = Game.world.night;
-    const list = [];
+    const night = Game.world.night, own = Game.world.carried; // the player's lantern, always first
+    const places = Game.MAX_LIGHTS - (own ? 1 : 0);
+    nearest.forEach(function (n) { n.l = null; n.d = Infinity; });
     Game.world.each("lights", function (l, id) {
-      const p = l.anchor.getWorldPosition(new THREE.Vector3());
-      list.push({ l: l, p: p, id: id, d: camera ? p.distanceTo(camera.position) : 0 });
+      if (l.pos) tmp.copy(l.pos); else l.anchor.getWorldPosition(tmp);
+      const d = camera ? tmp.distanceTo(camera.position) : id;
+      if (d >= nearest[places].d) return;
+      const n = nearest.splice(places, 1)[0];
+      n.l = l; n.id = id; n.d = d; n.p.copy(tmp);
+      let i = 0;
+      while (i < places && nearest[i].d <= d) i++;
+      nearest.splice(i, 0, n);
     });
-    list.sort(function (a, b) { return a.d - b.d; });
-    const own = Game.world.carried; // the player's lantern, always first
-    if (own) list.unshift({ l: own, p: own.pos, id: 99 });
+    const limit = nearest[places].d; // the first one left out
     for (let i = 0; i < Game.MAX_LIGHTS; i++) {
-      const pos = U.uLightPos.value[i], col = U.uLightColor.value[i], e = list[i];
-      if (!e) { col.set(0, 0, 0); continue; }
+      const pos = U.uLightPos.value[i], col = U.uLightColor.value[i];
+      const e = own ? (i ? nearest[i - 1] : null) : nearest[i], l = e ? e.l : own, id = e ? e.id : 99;
+      if (!l) { col.set(0, 0, 0); continue; }
       // Candles gutter in little steps rather than pulsing smoothly.
-      const step = Math.floor(t * 9 + e.id * 3.7);
-      const gutter = 1 - rnd(e.id, step, 9) * (e.l.fire ? 0.22 : 0.08);
-      const k = e.l.strength * gutter * lerp(e.l.fire ? 0.6 : 0.28, 1, night);
-      pos.set(e.p.x, e.p.y, e.p.z, e.l.radius);
-      col.set(e.l.color[0] * k, e.l.color[1] * k, e.l.color[2] * k);
+      const step = Math.floor(t * 9 + id * 3.7);
+      const gutter = 1 - rnd(id, step, 9) * (l.fire ? 0.22 : 0.08);
+      const room = e && limit < Infinity ? clamp((limit - e.d) / (limit * 0.2), 0, 1) : 1;
+      const k = l.strength * gutter * room * lerp(l.fire ? 0.6 : 0.28, 1, night), p = e ? e.p : l.pos;
+      pos.set(p.x, p.y, p.z, l.radius);
+      col.set(l.color[0] * k, l.color[1] * k, l.color[2] * k);
     }
   }
 

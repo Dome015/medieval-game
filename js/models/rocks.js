@@ -23,7 +23,7 @@
   });
 
   Game.defineModel("bush", {
-    label: "Bush", category: "Nature",
+    label: "Bush", category: "Nature", tree: true, // a flat picture from afar
     labRadius: 6, labTargetY: 0.6,
     defaults: { r: 0.8 },
     fields: [{ key: "r", label: "Radius", type: "number", min: 0.3, max: 1.8, step: 0.05 }],

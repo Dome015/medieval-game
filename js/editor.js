@@ -53,7 +53,7 @@
     }));
   }
   openLand();
-  const landView = Game.world.buildLand(scene, 128);
+  Game.world.show(scene, renderer, true);
 
   // ---- Model resources & side effects ------------------------------
   // Building a model registers colliders, ground marks, lights, smoke
@@ -73,7 +73,7 @@
     requestAnimationFrame(function () {
       paintQueued = false;
       openLand(); // its roads may have changed
-      landView.paint();
+      Game.ground.repaint();
     });
   }
   function modelMarks() {
@@ -212,8 +212,6 @@
     map.objects.forEach(buildObject);
   }
   rebuildAllObjects();
-  landView.paint();
-  landView.grow(); // grass, only where nothing else is
 
   // Spawn marker
   const spawnMarker = new THREE.Group();
