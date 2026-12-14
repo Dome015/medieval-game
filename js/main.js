@@ -2,6 +2,7 @@
 // Entry point: builds the world and runs the game loop.
 //   1 / 2 / 3  internal resolution      + / -  fog distance
 //   P  save a screenshot                M  sound on / off
+//   F  fullscreen
 // ?view=village (see VIEWS) starts at a fixed spot, &time=21.5 stops
 // the clock at that hour. Handy for quick visual checks.
 // ------------------------------------------------------------------
@@ -69,6 +70,26 @@
     }, "image/png");
   }
 
+  // The whole screen: no tabs, address bar or window frame. Browsers
+  // only allow it right after a key press or click, and Esc always
+  // leaves it.
+  const page = document.documentElement;
+  const fullscreenButton = document.getElementById("fullscreen-btn");
+  Game.toggleFullscreen = function () {
+    if (!page.requestFullscreen) { Game.toast("Fullscreen isn't available here"); return; }
+    const change = document.fullscreenElement
+      ? document.exitFullscreen() : page.requestFullscreen({ navigationUI: "hide" });
+    if (change) change.catch(function () { Game.toast("The browser refused fullscreen"); });
+  };
+  fullscreenButton.classList.toggle("hidden", !page.requestFullscreen);
+  fullscreenButton.addEventListener("click", function () {
+    fullscreenButton.blur(); // or the next Space would press it again
+    Game.toggleFullscreen();
+  });
+  document.addEventListener("fullscreenchange", function () {
+    Game.pixelText(fullscreenButton, document.fullscreenElement ? "Leave fullscreen" : "Fullscreen");
+  });
+
   window.addEventListener("keydown", function (e) {
     if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
     if (/^Digit[123]$/.test(e.code)) Game.setResolution(Number(e.code.slice(-1)) - 1);
@@ -76,6 +97,8 @@
       Game.takeScreenshot();
     } else if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       Game.sound.toggle();
+    } else if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      Game.toggleFullscreen();
     } else if (e.code === "Equal" || e.code === "NumpadAdd") {
       Game.toast("Fog distance: " + Game.time.adjustFog(8) + "m");
     } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
@@ -96,7 +119,7 @@
   const time = parseFloat(query.get("time"));
   if (!isNaN(time)) {
     Game.time.setHour(time);
-    Game.time.setPaused(true);
+    Game.time.setStopped(true);
   }
   const view = query.get("view");
   if (view in VIEWS) {
@@ -107,22 +130,27 @@
 
   const clock = new THREE.Clock();
   const clockLabel = document.getElementById("clock");
-  function animate() {
-    requestAnimationFrame(animate);
-    const dt = clock.getDelta(), t = clock.elapsedTime;
+  // One step of time drives everything. Paused, there are no steps:
+  // the same still picture is drawn until play goes on.
+  function step(dt) {
     // Fixed substeps: walking speed and collision don't depend on the
     // frame rate.
-    for (let left = Math.min(dt, 0.25); left > 0; left -= 1 / 60) {
+    for (let left = dt; left > 0; left -= 1 / 60) {
       Game.player.update(Math.min(left, 1 / 60));
     }
-    Game.time.update(Math.min(dt, 0.05));
-    Game.held.update(Math.min(dt, 0.05), camera);
-    Game.world.update(Math.min(dt, 0.05), t, camera);
+    Game.time.update(dt, Game.player.started);
+    Game.held.update(dt, camera);
+    Game.world.update(dt, Game.time.seconds, camera);
+  }
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.25);
+    if (!Game.player.paused) step(dt);
     if (Game.player.started) {
       clockLabel.classList.remove("hidden");
       Game.pixelText(clockLabel, Game.time.label());
     }
-    Game.sound.update(Math.min(dt, 0.05), camera);
+    Game.sound.update(dt, camera);
     screen.render(scene, camera, Game.held);
     if (screenshotWanted) saveScreenshot();
     window.__gameReady = true;

@@ -19,7 +19,7 @@
 
   const V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
   const GRIP = V(0, -0.02, 0);      // where things hang from or pass through the fist
-  const ARM = { y: 0.58, x: 0.42 }; // the arm comes up from the bottom right
+  const ARM = { y: 0.5, x: 0.4, z: 0.3 }; // up from the bottom right, palm down
 
   Game.items = {};
   Game.defineItem = function (name, def) { Game.items[name] = def; };
@@ -34,14 +34,14 @@
   }
 
   // Three plain blocks in one straight line. Keep it that way: fingers
-  // and folds are painted on, see "fistFingers" and friends in textures.js.
+  // and folds are painted on, see "fistTop" and friends in textures.js.
   function drawArm(b) {
     b.at(0, 0, 0, ARM, function () {
-      block(b, 0.09, 0.085, 0.1, -0.042, 0,
-        { left: "fistFingers", top: "fistTop", "front back": "fistFront", "right bottom": "fistBack" });
-      block(b, 0.07, 0.068, 0.12, -0.034, 0.1,
+      block(b, 0.104, 0.062, 0.11, -0.034, 0,
+        { top: "fistTop", left: "fistThumb", "front back": "fistFront", right: "fistOuter", bottom: "fistUnder" });
+      block(b, 0.078, 0.054, 0.12, -0.03, 0.11,
         { "left right front back": "wristSide", "top bottom": "wristTop" });
-      block(b, 0.105, 0.105, 0.95, -0.052, 0.605,
+      block(b, 0.112, 0.094, 0.95, -0.05, 0.62,
         { "left right front back": "sleeveSide", "top bottom": "sleeveTop" });
     });
   }
@@ -167,8 +167,8 @@
       group.updateMatrixWorld(true);
       flame.set(def.light.x, def.light.y, def.light.z);
       item.localToWorld(flame);
-      // A little towards the eye, so the sides you see are lit.
-      flame.add(V(-0.04, 0.03, 0.17).applyQuaternion(camera.quaternion));
+      // Towards the eye and above the fist, so the sides you see are lit.
+      flame.add(V(-0.08, 0.26, 0.2).applyQuaternion(camera.quaternion));
       // For the world, the light sits close to the body: held at arm's
       // length it would end up inside the wall you are facing.
       lamp.pos.set(0.2, -0.25, -0.15).applyQuaternion(camera.quaternion).add(camera.position);

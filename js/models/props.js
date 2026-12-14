@@ -30,10 +30,25 @@
     },
   });
 
-  function wheel(b, r) { // painted disc, front and back, in the x/y plane
-    [-0.045, 0.045].forEach(function (z) {
-      b.quad("wheel", V(-r, -r, z), V(r, -r, z), V(r, r, z), V(-r, r, z), { double: true });
-    });
+  // A twelve-sided wheel in the x/y plane. The two faces are painted
+  // cutouts; the rim and the spokes are solid in between.
+  function wheel(b, r) {
+    const N = 12, z = 0.045, out = r * 0.985, inn = r * 0.75;
+    b.quad("wheel", V(-r, -r, z), V(r, -r, z), V(r, r, z), V(-r, r, z));
+    b.quad("wheel", V(r, -r, -z), V(-r, -r, -z), V(-r, r, -z), V(r, r, -z));
+    const p = function (i, d, s) {
+      const a = i / N * Math.PI * 2;
+      return V(Math.cos(a) * d, Math.sin(a) * d, s);
+    };
+    for (let i = 0; i < N; i++) {
+      b.quad("iron", p(i, out, z), p(i, out, -z), p(i + 1, out, -z), p(i + 1, out, z));
+      b.quad("beam", p(i, inn, -z), p(i, inn, z), p(i + 1, inn, z), p(i + 1, inn, -z));
+    }
+    for (let i = 0; i < 4; i++) {
+      b.at(0, 0, 0, { z: i / 4 * Math.PI }, function () {
+        b.box("beam", inn * 2, 0.07, z * 2, 0, -0.035, 0, { open: "front back left right" });
+      });
+    }
     b.box("iron", 0.2, 0.2, 0.26, 0, -0.1, 0);
   }
 

@@ -572,18 +572,18 @@
   // The nearest few lamps go to the shaders.
   function updateLights(t, camera) {
     const night = Game.world.night;
-    const list = Game.placed.lights.map(function (l) {
+    const list = Game.placed.lights.map(function (l, id) {
       const p = l.anchor.getWorldPosition(new THREE.Vector3());
-      return { l: l, p: p, d: camera ? p.distanceTo(camera.position) : 0 };
+      return { l: l, p: p, id: id, d: camera ? p.distanceTo(camera.position) : 0 };
     }).sort(function (a, b) { return a.d - b.d; });
     const own = Game.world.carried; // the player's lantern, always first
-    if (own) list.unshift({ l: own, p: own.pos });
+    if (own) list.unshift({ l: own, p: own.pos, id: 99 });
     for (let i = 0; i < Game.MAX_LIGHTS; i++) {
       const pos = U.uLightPos.value[i], col = U.uLightColor.value[i], e = list[i];
       if (!e) { col.set(0, 0, 0); continue; }
       // Candles gutter in little steps rather than pulsing smoothly.
-      const step = Math.floor(t * 9 + i * 3.7);
-      const gutter = 1 - rnd(i, step, 9) * (e.l.fire ? 0.22 : 0.08);
+      const step = Math.floor(t * 9 + e.id * 3.7);
+      const gutter = 1 - rnd(e.id, step, 9) * (e.l.fire ? 0.22 : 0.08);
       const k = e.l.strength * gutter * lerp(e.l.fire ? 0.6 : 0.28, 1, night);
       pos.set(e.p.x, e.p.y, e.p.z, e.l.radius);
       col.set(e.l.color[0] * k, e.l.color[1] * k, e.l.color[2] * k);

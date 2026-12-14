@@ -132,7 +132,7 @@
     const w1 = band(1.4), w2 = band(5);
     bank.wind = [loop(9, function (t) {
       const a = Math.sin(TAU * t / 9), b = Math.sin(TAU * t / 4.5 + 1);
-      return w1(rnd(), 230 + 70 * a) + w2(rnd(), 480 + 130 * b) * 0.22 * (1 + a);
+      return w1(rnd(), 230 + 70 * a) + w2(rnd(), 480 + 130 * b) * 0.13 * (1 + a);
     })];
     const f1 = band(0.8), f2 = band(1.2);
     let pop = 0;
@@ -175,6 +175,10 @@
       ["wind", "fire", "lapping"].forEach(function (name) {
         loops[name] = voice(bank[name][0], 0, true);
       });
+      // The chapel rings at six, noon and six.
+      [[6, 3], [12, 5], [18, 3]].forEach(function (b) {
+        Game.time.at(b[0], function () { for (let i = 0; i < b[1]; i++) tolls.push(time + i * 2.3); });
+      });
     }
     if (ctx.state === "suspended" && !document.hidden) ctx.resume();
   }
@@ -182,8 +186,7 @@
     window.addEventListener(type, unlock, true);
   });
   document.addEventListener("visibilitychange", function () {
-    if (!ctx) return;
-    if (document.hidden) ctx.suspend(); else ctx.resume();
+    if (ctx && document.hidden) ctx.suspend(); // update() wakes it again
   });
 
   function voice(buffer, volume, looping) {
@@ -227,7 +230,7 @@
 
   // ---- What the world sounds like ---------------------------------
 
-  let steps = 0, nextCall = 6, lastHour = null, time = 0, tolls = [];
+  let steps = 0, nextCall = 6, time = 0, tolls = [], quietSince = 0;
 
   function footstep() {
     const p = Game.player.position, pond = Game.world.pond;
@@ -251,24 +254,30 @@
 
   function update(dt, camera) {
     if (!ctx) return;
-    time += dt;
     ear.x = camera.position.x;
     ear.z = camera.position.z;
     ear.rx = Math.cos(camera.rotation.y);
     ear.rz = -Math.sin(camera.rotation.y);
 
-    // Silent on the title and pause screens.
+    // On the title and pause screens: fade out, then stop everything
+    // where it is, so a bell carries on after the pause.
     const playing = document.body.classList.contains("playing");
-    master.gain.setTargetAtTime(playing && !muted ? Game.CONFIG.soundVolume : 0, ctx.currentTime, 0.15);
-    const hour = Game.time.hour, before = lastHour;
-    lastHour = hour;
-    if (!playing) { steps = Game.player.steps; return; }
+    master.gain.setTargetAtTime(playing && !muted ? Game.CONFIG.soundVolume : 0, ctx.currentTime, playing ? 0.15 : 0.04);
+    if (!playing) {
+      quietSince = quietSince || performance.now();
+      if (performance.now() - quietSince > 300 && ctx.state === "running") ctx.suspend();
+      steps = Game.player.steps;
+      return;
+    }
+    quietSince = 0;
+    if (ctx.state === "suspended" && !document.hidden) ctx.resume();
+    time += dt;
 
     if (Game.player.steps !== steps) footstep();
     steps = Game.player.steps;
 
     const gust = 0.5 + 0.3 * Math.sin(time * 0.23) + 0.2 * Math.sin(time * 0.61 + 2);
-    setLoop("wind", 0.06 + 0.11 * gust, Math.sin(time * 0.11) * 0.4);
+    setLoop("wind", 0.025 + 0.05 * gust, Math.sin(time * 0.11) * 0.4);
     const fire = nearestFire(), pond = heard(Game.world.pond, 17);
     setLoop("fire", fire.level * 2.2, fire.side);
     setLoop("lapping", pond.level * 0.3, pond.side);
@@ -282,12 +291,6 @@
       nextCall = dark ? 14 + Math.random() * 22 : 8 + Math.random() * 18;
     }
 
-    // The chapel rings at six, noon and six. Jumping in time is silent.
-    if (before !== null && hour > before && hour - before < 0.2) {
-      [[6, 3], [12, 5], [18, 3]].forEach(function (b) {
-        if (before < b[0] && hour >= b[0]) for (let i = 0; i < b[1]; i++) tolls.push(time + i * 2.3);
-      });
-    }
     if (tolls.length && time >= tolls[0]) {
       tolls.shift();
       const chapel = Game.map.objects.find(function (o) { return o.type === "chapel"; });

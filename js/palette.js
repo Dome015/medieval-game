@@ -24,7 +24,7 @@
       cmd: "time " + name,
       desc: desc,
       run: function () {
-        Game.time.setHour(hour);
+        Game.time.skipTo(hour);
         Game.toast("Time: " + Game.time.label());
       },
     };
@@ -39,22 +39,31 @@
     timeCommand("night", 21.5, "moonlight, lit windows"),
     timeCommand("midnight", 0, "deep night, stars out"),
     {
-      cmd: "time pause", desc: "freeze the daylight cycle",
-      run: function () { Game.time.setPaused(true); Game.toast("Time paused · " + Game.time.label()); },
+      cmd: "time stop", desc: "hold the clock at this hour",
+      run: function () { Game.time.setStopped(true); Game.toast("Clock stopped · " + Game.time.label()); },
     },
     {
-      cmd: "time resume", desc: "let time flow again",
-      run: function () { Game.time.setPaused(false); Game.toast("Time flowing · " + Game.time.label()); },
+      cmd: "time go", desc: "let the clock run again",
+      run: function () { Game.time.setStopped(false); Game.toast("Clock running · " + Game.time.label()); },
     },
     {
       cmd: "time fast", desc: "cycle runs 8× faster",
-      run: function () { Game.time.setSpeed(8); Game.time.setPaused(false); Game.toast("Time speed ×8"); },
+      run: function () { Game.time.setSpeed(8); Game.time.setStopped(false); Game.toast("Time speed ×8"); },
     },
     {
       cmd: "time normal speed", desc: "cycle back to normal speed",
       run: function () { Game.time.setSpeed(1); Game.toast("Time speed ×1"); },
     },
   ];
+
+  function waitCommand(hours) {
+    const name = hours + (hours === 1 ? " hour" : " hours");
+    return {
+      cmd: "wait " + name, desc: "let " + name + " go by",
+      run: function () { Game.time.wait(hours); Game.toast(Game.time.label()); },
+    };
+  }
+  COMMANDS.push(waitCommand(1), waitCommand(6));
 
   Object.keys(TELEPORTS).forEach(function (name) {
     COMMANDS.push({
@@ -73,6 +82,10 @@
     {
       cmd: "screenshot", desc: "save the picture as a PNG (P)",
       run: function () { Game.takeScreenshot(); },
+    },
+    {
+      cmd: "fullscreen", desc: "fill the whole screen, or go back (F)",
+      run: function () { Game.toggleFullscreen(); },
     },
     {
       cmd: "sound", desc: "turn sound on or off (M)",
@@ -119,6 +132,8 @@
   let list = null;
 
   function dynamicCommands(query) {
+    const hours = query.match(/^wait\s+(\d{1,2})(\s*h\w*)?$/);
+    if (hours && Number(hours[1]) > 0) return [waitCommand(Number(hours[1]))];
     // "time 21:30" / "time 7" style jumps.
     const match = query.match(/^time\s+(\d{1,2})(?::(\d{2}))?$/);
     if (!match) return [];
@@ -128,7 +143,7 @@
       cmd: "time " + match[1].padStart(2, "0") + ":" + (match[2] || "00"),
       desc: "jump to that hour",
       run: function () {
-        Game.time.setHour(hour);
+        Game.time.skipTo(hour);
         Game.toast("Time: " + Game.time.label());
       },
     }];
@@ -218,7 +233,7 @@
         // Enter opens the palette (backquote still works too).
         // When open, Enter runs the selected command below.
         if (e.code === "Backquote" || (e.code === "Enter" && !open)) {
-          if (!open && !Game.player.started) return;
+          if (!open && (!Game.player.started || Game.player.paused)) return;
           e.preventDefault();
           e.stopPropagation();
           if (open) closePalette();

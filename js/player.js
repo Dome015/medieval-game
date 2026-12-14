@@ -17,6 +17,7 @@
   let bobPhase = 0;
   let bobStrength = 0; // 0 standing .. 1 walking
   let started = false;
+  let paused = false;
   let camera = null;
   let canvas = null;
 
@@ -34,6 +35,7 @@
   function start(options) {
     options = options || {};
     started = true;
+    paused = false;
     document.body.classList.add("playing");
     document.getElementById("overlay").style.display = "none";
     const hud = document.getElementById("hud");
@@ -56,6 +58,7 @@
 
   function pause() {
     if (!started || Game.player.suppressPause) return;
+    paused = true;
     document.body.classList.remove("playing");
     document.getElementById("overlay").style.display = "flex";
     Game.pixelText(document.getElementById("start-btn"), "Click to continue");
@@ -108,6 +111,10 @@
     get started() {
       return started;
     },
+    // While true, js/main.js keeps the whole world still.
+    get paused() {
+      return paused;
+    },
     position: position,
     get bob() {
       return { phase: bobPhase, amount: bobStrength };
@@ -155,7 +162,7 @@
         dragging = false;
       });
       document.addEventListener("mousemove", function (e) {
-        if (!started) return;
+        if (!started || paused) return;
         let dx = 0;
         let dy = 0;
         if (document.pointerLockElement === canvas) {
@@ -191,7 +198,7 @@
       const joystickEl = document.getElementById("joystick");
       const knobEl = document.getElementById("joystick-knob");
       document.addEventListener("touchstart", function (e) {
-        if (!started) return;
+        if (!started || paused) return;
         for (const touch of e.changedTouches) {
           if (touch.clientX < window.innerWidth / 2 && joystickId === null) {
             joystickId = touch.identifier;
@@ -208,7 +215,7 @@
       }, { passive: false });
 
       document.addEventListener("touchmove", function (e) {
-        if (!started) return;
+        if (!started || paused) return;
         for (const touch of e.changedTouches) {
           if (touch.identifier === joystickId && joystickOrigin) {
             let dx = (touch.clientX - joystickOrigin.x) / 48;

@@ -1,10 +1,23 @@
 // ------------------------------------------------------------------
-// Daylight cycle. Keyframed sky and light, blended over 24 hours.
+// The game clock, and the daylight that follows it.
+//
+// Everything that moves in the world runs on this clock and nothing
+// else, so pausing the game (js/main.js) stops all of it at once.
+//
+//   Game.time.seconds       world seconds, for animation
+//   Game.time.day, .hour    the date: day 1, 2, 3... and 0..24
+//   Game.time.at(18, fn)    call fn every day at that hour
+//   Game.time.wait(3)       let three hours go by
+//   Game.time.skipTo(21.5)  go on to the next time it is 21:30
+//
+// Skipping ahead does not fire the hours in between.
+//
+// Daylight is a keyframed sky and light, blended over 24 hours.
 // There is no golden hour and no blue sky: days are the colour of old
 // bone, nights close to black, and only fire is warm.
 //
 // Jump around with the command palette (Enter): "time dawn",
-// "time night", "time 21:30", "time pause", ...
+// "time night", "time 21:30", "wait 3", "time stop", ...
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -31,8 +44,11 @@
     };
   });
 
+  let seconds = 0;
+  let day = 1;
   let hour = Game.CONFIG.startHour;
-  let paused = false;
+  let stopped = false; // only the hours; the world still moves
+  const daily = [];    // { hour, run }
   let speedMultiplier = 1;
   let fogOffset = 0;
 
@@ -84,8 +100,19 @@
   Game.time = {
     get hour() { return hour; },
     init: apply,
+    get seconds() { return seconds; },
+    get day() { return day; },
+    at: function (h, run) { daily.push({ hour: h, run: run }); },
+    wait: function (hours) {
+      const total = hour + Math.max(0, hours);
+      day += Math.floor(total / 24);
+      hour = total % 24;
+      apply();
+    },
+    skipTo: function (h) { Game.time.wait((h - hour + 24) % 24); },
+    // Same day, for starting at a fixed hour. In play, use skipTo.
     setHour: function (h) { hour = ((h % 24) + 24) % 24; apply(); },
-    setPaused: function (value) { paused = value; },
+    setStopped: function (value) { stopped = value; },
     setSpeed: function (multiplier) { speedMultiplier = multiplier; },
     resetFog: function () { fogOffset = 0; apply(); return fogLabel(); },
     adjustFog: function (delta) {
@@ -95,12 +122,21 @@
     },
     label: function () {
       const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
-      return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") +
-        " · " + phaseName(hour) + (paused ? " · paused" : "");
+      return "Day " + day + " · " + String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") +
+        " · " + phaseName(hour) + (stopped ? " · clock stopped" : "");
     },
-    update: function (dt) {
-      if (!paused) {
-        hour = (hour + (dt * 24 * speedMultiplier) / Game.CONFIG.dayLengthSeconds) % 24;
+    // running: false on the title screen, where the world moves but
+    // the day has not begun.
+    update: function (dt, running) {
+      seconds += dt;
+      if (running && !stopped) {
+        const before = hour;
+        hour += (dt * 24 * speedMultiplier) / Game.CONFIG.dayLengthSeconds;
+        daily.forEach(function (e) {
+          // At midnight the hour is still 24-and-a-bit here.
+          if ((before < e.hour && hour >= e.hour) || hour >= e.hour + 24) e.run();
+        });
+        if (hour >= 24) { hour -= 24; day++; }
       }
       apply();
     },

@@ -323,7 +323,10 @@
   Game.defineTexture("wheel", 48, 48, { metres: [1.4, 1.4], cutout: true, fit: true }, function (w, h) {
     const n = noise(w, h, 9, 9);
     return function (x, y) {
-      const dx = x - 23.5, dy = y - 23.5, d = Math.hypot(dx, dy), k = (n(x, y) - 0.5) * 0.4;
+      const dx = x - 23.5, dy = y - 23.5, k = (n(x, y) - 0.5) * 0.4;
+      // Distance measured on a twelve-sided shape, to match the model.
+      const side = Math.PI / 6, turn = Math.atan2(dy, dx) + Math.PI * 2;
+      const d = Math.hypot(dx, dy) * Math.cos(turn % side - side / 2) / Math.cos(side / 2);
       if (d > 23.8) return null;
       if (d > 22) return ["iron", 0.75 + k];
       if (d > 18) return ["wood", 0.5 + k - (d < 19 ? 0.3 : 0)];
@@ -608,37 +611,43 @@
   // painted on. One picture per face: "Top" has the far end at row 0,
   // "Side" has the far end at x = 0.
   const shade = function (v) { return ["skin", v]; };
-  // A right hand gripping: four fingers stacked on the side that faces
-  // you, the thumb on top. Each finger is lit above, dark in the gap.
-  const FINGER = [0.8, 0.98, 0.84, 0.62, 0.2];
-  function finger(y) { return FINGER[y % 5] - y * 0.012; }
-  Game.defineTexture("fistFingers", 16, 20, { metres: [0.1, 0.085], fit: true }, function (w, h) {
-    const n = noise(w, h, 5, 5), tips = [9, 12, 11, 8], joints = [3, 5, 4, 3];
+  // A right hand, palm down: the four fingers go over the handle and
+  // curl back under it, the thumb lies along the near side.
+  const FINGER = [0.78, 0.98, 0.86, 0.64, 0.16]; // across one finger
+  Game.defineTexture("fistTop", 20, 20, { metres: [0.104, 0.11], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 5), knuckles = [9, 8, 9, 11];
     return function (x, y) {
-      const i = y / 5 | 0, row = y % 5, grime = (n(x, y) - 0.5) * 0.2;
-      const tip = tips[i] - (row === 0 || row === 3 ? 1 : 0); // rounded ends
-      if (row === 4 && x <= tips[i]) return shade(0.2);
-      if (x > tip + 1) return shade(0.6 - y * 0.014 + grime); // heel of the hand
-      if (x === tip + 1) return shade(0.22);
-      return shade(finger(y) - (x === joints[i] ? 0.26 : 0) + grime);
+      const i = x / 5 | 0, gap = x % 5 === 4 && i < 3, k = y - knuckles[i];
+      const grime = (n(x, y) - 0.5) * 0.18;
+      if (k < 0) return shade((gap ? 0.16 : FINGER[Math.min(x % 5, 3)]) - (k === -6 && !gap ? 0.26 : 0) + grime);
+      if (k < 2) return shade((gap ? 0.4 : 1) + grime * 0.4);
+      if (k === 2) return shade(0.5 + grime);
+      return shade(0.7 - (gap ? 0.12 : 0) + grime); // back of the hand
     };
   });
-  Game.defineTexture("fistFront", 16, 20, { metres: [0.09, 0.085], fit: true }, function () {
-    return function (x, y) { return shade(finger(y) - 0.1); };
+  Game.defineTexture("fistFront", 20, 12, { metres: [0.104, 0.062], fit: true }, function () {
+    return function (x, y) { return shade(FINGER[(19 - x) % 5] - (y === 5 ? 0.26 : 0) - y * 0.03); };
   });
-  Game.defineTexture("fistTop", 16, 16, { metres: [0.09, 0.1], fit: true }, function (w, h) {
-    const n = noise(w, h, 5, 5);
+  Game.defineTexture("fistThumb", 20, 12, { metres: [0.11, 0.062], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 4);
     return function (x, y) {
-      const grime = (n(x, y) - 0.5) * 0.16;
-      const d = Math.abs(x - 4.5) + (y < 4 ? (4 - y) * 0.9 : 0);
-      if (d < 3) return y < 6 && d < 2.2 ? ["pale", 0.45] : shade(0.86 - d * 0.06 - (y === 9 ? 0.2 : 0) + grime);
-      if (d < 4.2 && y < 13) return shade(0.12);
-      return shade(0.66 - (x - 8) * 0.02 + grime);
+      const grime = (n(x, y) - 0.5) * 0.16, d = Math.abs(y - 8) + Math.max(0, 6 - x) * 0.7;
+      if (x > 3 && d < 2.8) { // the thumb, nail first
+        return x < 8 && y < 8 ? ["pale", 0.5] : shade(0.88 - (y - 7) * 0.1 - (x === 12 ? 0.24 : 0) + grime);
+      }
+      if (x > 2 && x < 17 && d < 4) return shade(0.14);
+      return shade(0.8 - y * 0.05 - (x === 4 && y < 5 ? 0.24 : 0) + grime); // first finger
     };
   });
-  Game.defineTexture("fistBack", 16, 16, { metres: [0.1, 0.085], fit: true }, function (w, h) {
-    const n = noise(w, h, 5, 5);
-    return function (x, y) { return shade(0.66 - y * 0.025 + (n(x, y) - 0.5) * 0.25); };
+  Game.defineTexture("fistUnder", 20, 20, { metres: [0.104, 0.11], fit: true }, function () {
+    return function (x, y) { // row 0 is the wrist; fingertips tucked in
+      if (y < 7) return shade(0.42);
+      return shade(y === 7 ? 0.1 : FINGER[x % 5] * 0.6);
+    };
+  });
+  Game.defineTexture("fistOuter", 20, 12, { metres: [0.11, 0.062], fit: true }, function (w, h) {
+    const n = noise(w, h, 5, 4);
+    return function (x, y) { return shade(0.66 - y * 0.035 + (n(x, y) - 0.5) * 0.25); };
   });
   Game.defineTexture("wristTop", 12, 16, { metres: [0.07, 0.12], fit: true }, function (w, h) {
     const n = noise(w, h, 4, 5);

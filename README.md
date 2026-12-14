@@ -25,12 +25,13 @@ python3 -m http.server 8000
 | WASD / arrows | Walk |
 | Mouse | Look |
 | Shift | Run |
-| Esc | Pause |
+| Esc | Pause — the world, the clock and the sound all stop |
 | Enter | Command palette — jump time of day, teleport, tune fog/resolution |
 | 1 / 2 / 3 | Picture height: about 240 (default) / 360 / 480 lines |
 | + / − | Fog distance |
 | P | Save a screenshot (PNG, without the on-screen text) |
 | M | Sound on / off |
+| F | Fullscreen on / off (Esc also leaves it) |
 | Touch | Left thumb joystick, right thumb drag to look |
 
 ## What's in the scene
@@ -47,8 +48,8 @@ python3 -m http.server 8000
 - Full daylight cycle (10 min/day by default): bleak grey dawn/dusk, moody
   afternoon, dusk, a near-black night; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
-- Command palette (Enter): `time dawn/dusk/night/21:30`, `time pause`,
-  `time fast`, `teleport chapel/camp/tower/...`, fog and resolution tuning
+- Command palette (Enter): `time dawn/dusk/night/21:30`, `wait 3`,
+  `time stop/go/fast`, `fullscreen`, `teleport chapel/camp/tower/...`, fog and resolution tuning
 Deliberately **not** in yet: NPCs, dialogue, inventory, quests,
 weather, saving — per the design guide. (Day/night was added early
 purely to judge the look at different hours.)
@@ -76,6 +77,9 @@ purely to judge the look at different hours.)
   is drawn by `js/held.js` in the same way: a plain block forearm and
   fist at the bottom right, plus the item. Add one with
   `Game.defineItem`; see it alone at `dev/model-lab.html?model=held-lantern`.
+- **Time.** `js/time.js` is the one clock: days, hours, and the seconds
+  every animation runs on. Pausing stops the clock, so it stops the
+  world. `Game.time.at(18, fn)` runs something every day at that hour.
 - **Sound.** Also generated, at 11 kHz and 8 bits, so there are no audio
   files. Footsteps change with the ground; wind, the campfire and the
   pond loop; crows call by day and an owl by night; the chapel bell

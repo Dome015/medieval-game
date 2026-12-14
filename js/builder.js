@@ -91,7 +91,9 @@
     [0, 1, 2, 0, 2, 3].forEach(function (i) {
       this._vertex(tex, q[i], uv[i][0], uv[i][1], n);
     }, this);
-    if (o.double) this.quad(tex, p1, p0, p3, p2, Object.assign({}, o, {
+    // Cutouts show from both sides already: a second copy in the same
+    // place would fight with the first and flicker.
+    if (o.double && !info.cutout) this.quad(tex, p1, p0, p3, p2, Object.assign({}, o, {
       double: false, uv: [uv[1], uv[0], uv[3], uv[2]],
     }));
   };
@@ -111,7 +113,7 @@
       if (o.uv) this._vertex(tex, q[i], o.uv[i][0], o.uv[i][1], n);
       else this._vertex(tex, q[i], (s + (o.u || 0)) / m[0], (t + (o.v || 0)) / m[1], n);
     }, this);
-    if (o.double) this.tri(tex, a, c, b, Object.assign({}, o, { double: false }));
+    if (o.double && !size(tex).cutout) this.tri(tex, a, c, b, Object.assign({}, o, { double: false }));
   };
 
   // o: { grain: "x"|"y"|"z", v0: height where the texture starts,
