@@ -23,6 +23,11 @@
 <script src="../js/textures.js"></script>
 <script src="../js/builder.js"></script>
 <script src="../js/models/registry.js"></script>
+<script src="../js/world/land.js"></script>
+<script src="../js/world/sky.js"></script>
+<script src="../js/world/ground.js"></script>
+<script src="../js/world/plants.js"></script>
+<script src="../js/world/effects.js"></script>
 <script src="../js/world/core.js"></script>
 <script src="../js/models/kit.js"></script>
 <script src="../js/models/house.js"></script>
@@ -39,7 +44,8 @@
 <script src="../js/models/tree.js"></script>
 <script src="../js/models/rocks.js"></script>
 <script src="../js/held.js"></script>
-<script src="../js/maps/prototype.js"></script>
+<script src="../js/maps/prototype/map.js"></script>
+<script src="../js/maps/prototype/village.js"></script>
 <script>
 // One model (or every texture) in isolation, drawn exactly as in the game.
 //   ?model=pine   any type from js/models/, or "textures"
@@ -74,6 +80,7 @@
   scene.background = new THREE.Color().setRGB(0.55, 0.54, 0.5);
   const spacing = (def.labRadius || 10) * 0.75;
   const at = def.labAt || [0, 0]; // the dock needs its pond
+  Game.land.open(Game.maps.prototype);
   if (heldItem) {
     const item = Game.buildItem(heldItem);
     item.position.y = Game.world.heightAt(0, 0) + 0.95;
@@ -86,10 +93,7 @@
   let triangles = 0;
   scene.traverse(function (m) { if (m.geometry) triangles += m.geometry.attributes.position.count / 3; });
   document.getElementById("info").textContent = Math.round(triangles / count) + " triangles";
-  Game.world.paintGround([]);
-  Game.world.buildTerrain(scene);
-  Game.world.buildPond(scene);
-  Game.world.buildParticles(scene);
+  Game.world.buildLand(scene, 64).paint();
 
   const radius = (def.labRadius || 12) * (count > 1 ? 1.3 : 1) * Number(q.get("zoom") || 1);
   const groundY = Game.world.heightAt(at[0], at[1]);

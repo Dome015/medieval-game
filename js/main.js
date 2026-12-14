@@ -14,14 +14,15 @@
   const canvas = document.getElementById("game");
   const screen = Game.createScreen(canvas);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.15, 400);
+  const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.15, cfg.viewDistance);
 
-  // The bundled map, or the editor's when arriving via Playtest.
-  let map = Game.maps.prototype;
+  // ?map=name picks a map. Arriving from the editor's Playtest, the
+  // location being edited takes the place of the bundled one.
+  let map = Game.maps[query.get("map")] || Game.maps.prototype;
   if (query.has("playtest")) {
     try {
-      const saved = localStorage.getItem("ps1-editor-map");
-      if (saved) map = JSON.parse(saved);
+      const saved = Game.upgradeLocation(JSON.parse(localStorage.getItem("ps1-editor-map")));
+      if (saved) map = Object.assign({}, map, { locations: [{ id: "village", x: 0, z: 0, content: saved }] });
     } catch (e) { /* fall back to the bundled map */ }
   }
 
@@ -123,7 +124,7 @@
   }
   const view = query.get("view");
   if (view in VIEWS) {
-    const v = VIEWS[view];
+    const v = map.name === "prototype" ? VIEWS[view] : null;
     if (v) Game.player.setView(v.x, v.z, v.yaw, v.pitch);
     Game.player.start({ skipPointerLock: true });
   }
@@ -142,8 +143,10 @@
     Game.held.update(dt, camera);
     Game.world.update(dt, Game.time.seconds, camera);
   }
+  Game.step = step;
   function animate() {
     requestAnimationFrame(animate);
+    if (Game.takeover) { Game.takeover(); return; } // dev/speed-run.js drives
     const dt = Math.min(clock.getDelta(), 0.25);
     if (!Game.player.paused) step(dt);
     if (Game.player.started) {

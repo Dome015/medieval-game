@@ -47,6 +47,11 @@
   <script src="js/textures.js"></script>
   <script src="js/builder.js"></script>
   <script src="js/models/registry.js"></script>
+  <script src="js/world/land.js"></script>
+  <script src="js/world/sky.js"></script>
+  <script src="js/world/ground.js"></script>
+  <script src="js/world/plants.js"></script>
+  <script src="js/world/effects.js"></script>
   <script src="js/world/core.js"></script>
   <script src="js/models/kit.js"></script>
   <script src="js/models/house.js"></script>
@@ -62,13 +67,22 @@
   <script src="js/models/fence.js"></script>
   <script src="js/models/tree.js"></script>
   <script src="js/models/rocks.js"></script>
-  <script src="js/maps/prototype.js"></script>
+  <script src="js/maps/prototype/map.js"></script>
+  <script src="js/maps/prototype/village.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/held.js"></script>
   <script src="js/player.js"></script>
   <script src="js/time.js"></script>
   <script src="js/palette.js"></script>
+  <script>
+    // ?map=test-... needs the generated test maps, &speedrun the run.
+    (function () {
+      var q = new URLSearchParams(location.search);
+      if (/^test-/.test(q.get("map"))) document.write('<script src="dev/test-maps.js"><\/script>');
+      if (q.has("speedrun")) document.write('<script src="dev/speed-run.js"><\/script>');
+    })();
+  </script>
   <script src="js/main.js"></script>
 </body>
 </html>

@@ -70,7 +70,7 @@
   function resolveCollisions() {
     const radius = 0.38;
     for (let pass = 0; pass < 2; pass++) {
-      for (const collider of Game.placed.colliders) {
+      for (const collider of Game.world.collidersNear(position.x, position.z)) {
         if (collider.type === "circle") {
           const dx = position.x - collider.x;
           const dz = position.z - collider.z;
@@ -102,9 +102,9 @@
         }
       }
     }
-    const bound = cfg.worldSize / 2 - 2.5;
-    position.x = Game.clamp(position.x, -bound, bound);
-    position.z = Game.clamp(position.z, -bound, bound);
+    const limits = Game.land.limits;
+    position.x = Game.clamp(position.x, limits[0], limits[2]);
+    position.z = Game.clamp(position.z, limits[1], limits[3]);
   }
 
   Game.player = {
@@ -133,7 +133,7 @@
     init: function (cam, canvasEl) {
       camera = cam;
       canvas = canvasEl;
-      const spawn = Game.world.spawn;
+      const spawn = Game.land.spawn;
       position.set(spawn.x, 0, spawn.z);
       yaw = spawn.yaw;
       pitch = -0.02;
@@ -302,8 +302,7 @@
       // circles with a speed factor, e.g. wading in the pond.
       // Never infer this from terrain height — low ground is not
       // automatically slow ground.
-      const slowAreas = Game.world.slowAreas || [];
-      for (const area of slowAreas) {
+      for (const area of Game.land.slowAreas) {
         if (Math.hypot(position.x - area.x, position.z - area.z) < area.radius) {
           speed *= area.factor != null ? area.factor : 0.55;
         }

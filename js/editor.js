@@ -1,9 +1,9 @@
 // ------------------------------------------------------------------
 // World editor: handcraft the map.
 //
-// The map is plain data (docs/map-format.md): a list of placed
-// objects {id, type, x, z, rotY, scale, seed, params} plus paths and
-// a spawn point. The editor renders the real game world (terrain,
+// It edits one location of the map, which is plain data
+// (docs/map-format.md): a list of placed objects {id, type, x, z, rotY,
+// scale, seed, params} plus ground, water, paths and a spawn point. The editor renders the real game world (terrain,
 // road, pond, paths, grass) and every object through the same model
 // registry the game uses, so what you see is what you play.
 //
@@ -20,6 +20,7 @@
   "use strict";
 
   const AUTOSAVE_KEY = "ps1-editor-map";
+  const BUNDLED = Game.locations["prototype/village"];
   const canvas = document.getElementById("view");
   const statusEl = document.getElementById("status");
 
@@ -29,10 +30,10 @@
   let restored = false;
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
-    if (saved) { map = JSON.parse(saved); restored = true; }
+    if (saved) { map = Game.upgradeLocation(JSON.parse(saved)); restored = true; }
   } catch (e) { /* ignore */ }
   if (!map || !Array.isArray(map.objects)) {
-    map = clone(Game.maps.prototype);
+    map = clone(BUNDLED);
     restored = false;
   }
 
@@ -45,10 +46,14 @@
   scene.background = new THREE.Color(0x959085);
   // Daylight and fog come from the defaults in js/render.js: no clock
   // here, and a longer view than the game.
-  Game.world.paintGround([]);
-  Game.world.buildTerrain(scene);
-  Game.world.buildPond(scene);
-  Game.world.buildParticles(scene);
+  // The location on its stretch of the map.
+  function openLand() {
+    Game.land.open(Object.assign({}, Game.maps.prototype, {
+      locations: [{ id: "village", x: 0, z: 0, content: map }],
+    }));
+  }
+  openLand();
+  const landView = Game.world.buildLand(scene, 128);
 
   // ---- Model resources & side effects ------------------------------
   // Building a model registers colliders, ground marks, lights, smoke
@@ -67,7 +72,8 @@
     paintQueued = true;
     requestAnimationFrame(function () {
       paintQueued = false;
-      Game.world.paintGround(map.paths);
+      openLand(); // its roads may have changed
+      landView.paint();
     });
   }
   function modelMarks() {
@@ -106,6 +112,28 @@
     });
   }
 
+  // Invisible ribbons, so a path can be clicked.
+  const ribbonMaterial = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+  function buildPathRibbons() {
+    (map.paths || []).forEach(function (path, index) {
+      if (!path.points || path.points.length < 2) return;
+      const points = Game.land.smoothLine(path.points), half = (path.width || 2.2) / 2;
+      const left = Game.ground.offsetLine(points, half), right = Game.ground.offsetLine(points, -half);
+      const positions = [], idx = [];
+      points.forEach(function (_, i) {
+        [left[i], right[i]].forEach(function (p) {
+          positions.push(p[0], Game.world.heightAt(p[0], p[1]) + 0.05, p[1]);
+        });
+        if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(idx);
+      const mesh = new THREE.Mesh(geo, ribbonMaterial);
+      mesh.userData.pathIndex = index;
+      pathsGroup.add(mesh);
+    });
+  }
   let pathsGroup = new THREE.Group();
   scene.add(pathsGroup);
   function rebuildPaths() {
@@ -113,7 +141,7 @@
     disposeGroup(pathsGroup);
     pathsGroup = new THREE.Group();
     scene.add(pathsGroup);
-    Game.world.buildPathHandles(pathsGroup, map.paths);
+    buildPathRibbons();
     queuePaint();
   }
   rebuildPaths();
@@ -166,6 +194,12 @@
     queuePaint();
     delete groupsById[obj.id];
   }
+  // Bare land: the ground and water stay, everything on them goes.
+  function emptyLocation(name) {
+    const empty = clone(map);
+    ["paths", "slowAreas", "objects", "plants", "paint", "birds", "woods"].forEach(function (key) { empty[key] = []; });
+    return Object.assign(empty, { version: 2, name: name, spawn: { x: 4.45, z: 40, yaw: 0 } });
+  }
   function rebuildObject(obj) {
     removeGroup(obj);
     buildObject(obj);
@@ -178,8 +212,8 @@
     map.objects.forEach(buildObject);
   }
   rebuildAllObjects();
-  Game.world.paintGround(map.paths);
-  Game.world.buildGrassTufts(scene); // grows only where nothing else is
+  landView.paint();
+  landView.grow(); // grass, only where nothing else is
 
   // Spawn marker
   const spawnMarker = new THREE.Group();
@@ -618,7 +652,7 @@
     );
     disc.rotation.x = -Math.PI / 2;
     // The dock stands on the water, which lies below the ground.
-    disc.position.y = def.labAt ? Game.world.waterY : groundY - 0.03;
+    disc.position.y = def.labAt ? Game.land.waters[0].y : groundY - 0.03;
     thumbScene.add(disc);
     // Building a model registers colliders/lights/particles; roll
     // those back so thumbnails leave no trace in the real world.
@@ -1036,11 +1070,7 @@
   document.getElementById("btn-new").addEventListener("click", function () {
     if (!confirm("Start a new empty map? Unsaved edits will be lost (autosave is replaced).")) return;
     pushUndo();
-    map = {
-      version: 1, name: "Untitled map",
-      spawn: { x: 4.45, z: 40, yaw: 0 },
-      paths: [], objects: [],
-    };
+    map = emptyLocation("Untitled map");
     mapNameInput.value = map.name;
     selectedPath = null; selectedPoint = null; drawingPath = false;
     rebuildAllObjects();
@@ -1052,7 +1082,7 @@
   document.getElementById("btn-reset").addEventListener("click", function () {
     if (!confirm("Discard edits and reload the bundled prototype map?")) return;
     pushUndo();
-    map = clone(Game.maps.prototype);
+    map = clone(BUNDLED);
     mapNameInput.value = map.name || "";
     selectedPath = null; selectedPoint = null; drawingPath = false;
     rebuildAllObjects();
@@ -1076,7 +1106,7 @@
           throw new Error("not a map file (missing objects array)");
         }
         pushUndo();
-        map = loaded;
+        map = Game.upgradeLocation(loaded);
         mapNameInput.value = map.name || "";
         if (!Array.isArray(map.paths)) map.paths = [];
         selectedPath = null; selectedPoint = null; drawingPath = false;
@@ -1260,7 +1290,8 @@
     if (raw.slowAreas != null && !Array.isArray(raw.slowAreas)) {
       throw new Error("map.slowAreas must be an array");
     }
-    const data = clone(raw);
+    const data = clone(Game.upgradeLocation(raw));
+    raw = data;
     const ids = new Set();
     data.objects = raw.objects.map(function (obj, i) {
       const normalized = normalizeObjectData(obj, i);
@@ -1287,7 +1318,6 @@
       else delete out.label;
       return out;
     });
-    data.version = numberOr(raw.version, 1);
     data.name = typeof raw.name === "string" && raw.name.trim() ? raw.name : "Untitled map";
     const spawn = raw.spawn && typeof raw.spawn === "object" && !Array.isArray(raw.spawn)
       ? raw.spawn : {};
@@ -1372,17 +1402,10 @@
     return applyMapData(normalizeMapData(raw), options);
   }
   function newMap(name) {
-    return applyMapData({
-      version: 1,
-      name: name == null || name === "" ? "Untitled map" : String(name),
-      spawn: { x: 4.45, z: 40, yaw: 0 },
-      paths: [],
-      slowAreas: [],
-      objects: [],
-    });
+    return applyMapData(emptyLocation(name == null || name === "" ? "Untitled map" : String(name)));
   }
   function resetMap() {
-    return applyMapData(normalizeMapData(clone(Game.maps.prototype)));
+    return applyMapData(normalizeMapData(clone(BUNDLED)));
   }
   function setMapName(name) {
     if (typeof name !== "string" || !name.trim()) {

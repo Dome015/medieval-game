@@ -51,6 +51,7 @@
   const daily = [];    // { hour, run }
   let speedMultiplier = 1;
   let fogOffset = 0;
+  let clearTo = 0; // metres; 0 = the usual fog
 
   function phaseName(h) {
     if (h < 5) return "night";
@@ -63,7 +64,7 @@
   }
 
   function apply() {
-    const U = Game.uniforms, S = Game.world.skyUniforms;
+    const U = Game.uniforms, S = Game.sky.uniforms;
     let i = 0;
     while (i < STOPS.length - 2 && STOPS[i + 1].hour <= hour) i++;
     const a = STOPS[i], b = STOPS[i + 1], t = (hour - a.hour) / (b.hour - a.hour);
@@ -93,6 +94,10 @@
     U.uFogNear.value = Game.lerp(Game.CONFIG.fogNear, 2, night);
     U.uFogFar.value = Game.clamp(
       Game.lerp(Game.CONFIG.fogFar, Game.CONFIG.fogFar * 0.8, night) + fogOffset, 20, 200);
+    if (clearTo) {
+      U.uFogNear.value = clearTo * 0.06;
+      U.uFogFar.value = clearTo;
+    }
   }
 
   function fogLabel() { return Math.round(Game.uniforms.uFogFar.value); }
@@ -115,6 +120,8 @@
     setStopped: function (value) { stopped = value; },
     setSpeed: function (multiplier) { speedMultiplier = multiplier; },
     resetFog: function () { fogOffset = 0; apply(); return fogLabel(); },
+    // See as far as this many metres; 0 goes back to the usual fog.
+    setClear: function (metres) { clearTo = metres; apply(); },
     adjustFog: function (delta) {
       fogOffset = Game.clamp(fogOffset + delta, -40, 120);
       apply();

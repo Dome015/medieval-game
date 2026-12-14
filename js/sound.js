@@ -233,9 +233,9 @@
   let steps = 0, nextCall = 6, time = 0, tolls = [], quietSince = 0;
 
   function footstep() {
-    const p = Game.player.position, pond = Game.world.pond;
+    const p = Game.player.position, pond = Game.world.nearestWater(p.x, p.z);
     let name = "grass";
-    if (Math.hypot(p.x - pond.x, p.z - pond.z) < pond.radius - 0.4) name = "water";
+    if (pond && Math.hypot(p.x - pond.x, p.z - pond.z) < pond.radius - 0.4) name = "water";
     else if (Game.world.groundAt(p.x, p.z, 1) > 0.55) name = "mud";
     else if (Game.world.groundAt(p.x, p.z, 0) > 0.5) name = "dirt";
     play(name, { grass: 0.2, dirt: 0.34, mud: 0.36, water: 0.4 }[name]);
@@ -244,7 +244,7 @@
   function nearestFire() {
     const spot = new THREE.Vector3();
     let best = { level: 0, side: 0 };
-    Game.placed.emitters.forEach(function (e) {
+    Game.world.each("emitters", function (e) {
       if (e.kind !== "fire") return;
       const h = heard(e.anchor.getWorldPosition(spot), 15);
       if (h.level > best.level) best = h;
@@ -278,7 +278,8 @@
 
     const gust = 0.5 + 0.3 * Math.sin(time * 0.23) + 0.2 * Math.sin(time * 0.61 + 2);
     setLoop("wind", 0.025 + 0.05 * gust, Math.sin(time * 0.11) * 0.4);
-    const fire = nearestFire(), pond = heard(Game.world.pond, 17);
+    const fire = nearestFire(), water = Game.world.nearestWater(ear.x, ear.z);
+    const pond = water ? heard(water, water.radius + 11.5) : { level: 0, side: 0 };
     setLoop("fire", fire.level * 2.2, fire.side);
     setLoop("lapping", pond.level * 0.3, pond.side);
 
@@ -293,7 +294,7 @@
 
     if (tolls.length && time >= tolls[0]) {
       tolls.shift();
-      const chapel = Game.map.objects.find(function (o) { return o.type === "chapel"; });
+      const chapel = Game.world.nearest("chapel", ear.x, ear.z);
       if (chapel) play("bell", 0.75, chapel, 130);
     }
   }

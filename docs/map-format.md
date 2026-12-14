@@ -1,64 +1,110 @@
 # Map format
 
-A map is a single JSON object. The editor (`editor.html`) loads and
-saves this format; the bundled prototype map lives in
-`js/maps/prototype.js` as the same JSON assigned to
-`Game.maps.prototype` (a script file, so the game also runs from
-`file://` with no server — to bundle an edited map, paste the JSON
-into that assignment). For scripted/AI editing, see
-[`editor-api.md`](editor-api.md) and `window.__editor` in the editor.
+A **map** is a large stretch of land: a coarse height grid, plus a list
+of **locations** and where they lie. A **location** is one hand-made
+place, such as a village, with everything in it. All numbers are metres;
+angles are radians.
+
+```
+js/maps/prototype/map.js       Game.defineMap("prototype", {...})
+js/maps/prototype/village.js   Game.defineLocation("prototype", "village", {...})
+```
+
+They are script files holding plain JSON, so the game also runs from
+`file://`. Add a new file's `<script>` tag to `index.html`,
+`editor.html` and `dev/model-lab.html`.
+
+The game sorts everything into squares of 64 m and only builds the ones
+near the player (`js/world/core.js`). You never deal with squares.
+
+## Map
 
 ```json
 {
-  "version": 1,
-  "name": "The Road to the Village",
-  "spawn": { "x": 4.45, "z": 40, "yaw": 0 },
-  "slowAreas": [
-    { "x": 17, "z": 4, "radius": 5.5, "factor": 0.55, "label": "pond (wading)" }
-  ],
-  "paths": [
-    { "points": [[3.39, 9], [8, 7.5], [11.2, 5.2]], "width": 2.2 }
-  ],
-  "objects": [
-    {
-      "id": "house-1", "type": "house",
-      "x": -10.5, "z": -25, "rotY": 0.55, "scale": 1,
-      "seed": 123456789,
-      "params": { "w": 6, "d": 5, "wallH": 3, "roofH": 2.4,
-                  "roof": "thatch", "lit": true }
-    }
-  ]
+  "version": 2,
+  "name": "prototype",
+  "start": "village",
+  "limits": [-47.5, -47.5, 47.5, 47.5],
+  "locations": [ { "id": "village", "x": 0, "z": 0 } ],
+  "ground": { "x": -192, "z": -192, "cell": 8, "across": 49, "down": 49,
+              "step": 0.01, "data": "…" }
 }
 ```
 
-## Fields
+- `name` — the same as in `defineMap`. Open it with `index.html?map=name`.
+- `start` — the location whose spawn the game starts at. A map may have
+  its own `spawn` instead.
+- `limits` — optional: how far the player can go, as
+  `[west, north, east, south]`. Without it, the edge of the ground.
+- `locations` — each `id` with its place on the map. Everything inside
+  a location counts from that point, so moving it moves the lot.
+- `ground` — heights of the whole map, usually 8 m apart.
+- A map may also have `paths`, `waters`, `woods`, `paint`, `plants`,
+  `birds`, `slowAreas` and `objects`, for what lies between locations.
 
-- `version` — format version, currently `1`.
-- `name` — display name; also used for the saved file name.
-- `spawn` — player start: `x`, `z` in metres, `yaw` in radians
-  (0 faces north, down the road).
-- `slowAreas` — optional marked circles where movement is slowed:
-  `x`, `z`, `radius` in metres, `factor` multiplies walk/run speed
-  (0.55 = wading). Slow ground is always explicit data like this,
-  never inferred from terrain height or slope.
-- `paths` — optional dirt tracks painted on the ground.
-  `points` is a list of `[x, z]` waypoints (smoothed with a spline),
-  `width` in metres (clamped 0.8–6). The main road is part of the
-  terrain itself.
-- `objects` — everything placed in the world:
-  - `id` — unique string, stable across edits.
-  - `type` — a model type registered in `js/models/`
-    (`house`, `chapel`, `barn`, `stall`, `camp`, `tower`, `stones`,
-    `dock`, `field`, `well`, `cart`, `signpost`, `barrel`, `crate`,
-    `firewood`, `fence`, `pine`, `broadleaf`, `rock`, `bush`).
-  - `x`, `z` — position in metres. Height comes from the terrain.
-  - `rotY` — rotation around the vertical axis, radians.
-  - `scale` — uniform scale multiplier (1 = natural size, clamped 0.1–5).
-  - `seed` — drives this object's individual variation
-    (crookedness, colours, jitter). Same seed, same look, anywhere.
-  - `params` — model-specific options, e.g. house size/roof/lit,
-    fence `length`, rock/bush `r`. Defaults come from the model
-    definition in its `js/models/<name>.js` file.
+### Ground
 
-Terrain shape, the main road, the pond and grass scatter are engine
-features shared by all maps for now; everything you place is data.
+`across` × `down` heights, `cell` metres apart, starting at `x`, `z`
+(the north-west corner), row by row. `data` holds whole numbers of
+`step` metres as 16-bit integers in base64 (`Game.packHeights`). The
+game draws smooth curves through them.
+
+## Location
+
+```json
+{
+  "version": 2,
+  "name": "The Road to the Village",
+  "spawn": { "x": 4.45, "z": 40, "yaw": 0 },
+  "objects": [
+    { "id": "house-1", "type": "house", "x": -10.5, "z": -25,
+      "rotY": 0.55, "scale": 1, "seed": 123456789,
+      "params": { "w": 6, "d": 5, "wallH": 3, "roofH": 2.4,
+                  "roof": "thatch", "lit": true } }
+  ],
+  "paths": [ { "kind": "track", "width": 2.2, "points": [[3.39, 9], [8, 7.5], [11.2, 5.2]] } ],
+  "waters": [ { "x": 17, "z": 4, "radius": 5.5, "y": -0.16 } ],
+  "woods": [ { "x": 90, "z": 0, "radius": 60, "density": 4, "mix": { "pine": 3, "broadleaf": 1 } } ],
+  "ground": { "cell": 1, "…": "…" }
+}
+```
+
+- `spawn` — where you arrive; `yaw` 0 faces north.
+- `objects` — everything placed by hand:
+  - `id` — unique within the location, stable across edits.
+  - `type` — a model from `js/models/`.
+  - `x`, `z`, `rotY`, `scale` (0.1–5). Height comes from the ground.
+  - `seed` — this object's variation. Same seed, same look, anywhere.
+  - `params` — the model's options; defaults are in its file.
+- `paths` — painted on the ground along a smooth line through `points`.
+  `kind` is `"track"` (trodden earth) or `"road"` (broad, with two cart
+  ruts). `width` in metres.
+- `waters` — round ponds and lakes with their surface at height `y`.
+  The ground has to dip below it.
+- `woods` — an area filled with trees: a circle (`x`, `z`, `radius`) or
+  a polygon (`points`).
+  - `density` — trees per 100 m²: 1 is thin, 4 an ordinary wood, 10
+    thick, 20 barely walkable.
+  - `mix` — model types and their shares.
+  - `edge` — metres over which it thins out (default 6).
+  - `gaps` — clearings: `[{ x, z, radius }]`.
+  - `seed` — another seed, another arrangement.
+  - Trees keep off roads, water and buildings by themselves.
+- `paint` — bare patches: `kind` `"dirt"`, `"mud"` or `"shade"`, with
+  `x`, `z`, half sizes `hw`, `hd`, `rotY`, `soft` (rim in metres),
+  `strength` (0–1) and `round`.
+- `plants` — flat plants one by one: `{ kind, at: [[x, z, size], …] }`.
+  Kinds: `reeds`, `farPine`, `tuft`, `strawTuft`. Ordinary grass needs no
+  data; it grows wherever the ground is free.
+- `birds` — circling crows: `x`, `z`, `count`, `radius`, `height`.
+- `slowAreas` — circles where walking is slower: `x`, `z`, `radius`, and
+  `factor` (0.55 = wading). Slow ground is always marked like this,
+  never guessed from the terrain.
+- `ground` — optional fine heights, usually 1 m apart, **added to** the
+  map's. Bring them to 0 at the rim so the location blends in.
+
+## Older files
+
+Version 1 had no ground, water, main road or `kind`; those were built
+into the engine. `Game.upgradeLocation` fills them in from the bundled
+village, so old editor saves still open.

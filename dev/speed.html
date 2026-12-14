@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Test maps</title>
+<style>
+  body { background: #0b0a0a; color: #beb29a; font: 15px/1.7 "Courier New", monospace; margin: 40px; }
+  a { color: #e09a3c; margin-right: 18px; }
+  td { padding-right: 24px; }
+</style>
+</head>
+<body>
+<h3>Very large maps for testing speed</h3>
+<table id="list"></table>
+<script>
+[["prototype", "the village"], ["test-wide", "8 x 8 km, 40 villages, woods, lakes"],
+ ["test-forest", "4 x 4 km of forest, from thin to packed"], ["test-town", "400 houses wall to wall"],
+ ["test-crowd", "2,000 walkers in the open"], ["test-everything", "all of it around one hilltop"]].forEach(function (m) {
+  document.getElementById("list").insertAdjacentHTML("beforeend", "<tr><td>" + m[0] + "</td><td>" + m[1] +
+    '</td><td><a href="../index.html?map=' + m[0] + '">walk</a><a href="../index.html?map=' + m[0] + '&speedrun">speed run</a></td></tr>');
+});
+</script>
+</body>
+</html>

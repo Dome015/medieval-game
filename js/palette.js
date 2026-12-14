@@ -7,7 +7,6 @@
   "use strict";
 
   const TELEPORTS = {
-    spawn: { x: null, z: 40, yaw: 0 }, // x filled from the road curve
     village: { x: 1.5, z: -17, yaw: 0.12 },
     pond: { x: 8.5, z: 10.5, yaw: -0.85 },
     forest: { x: -13, z: 20, yaw: 0.75 },
@@ -65,18 +64,29 @@
   }
   COMMANDS.push(waitCommand(1), waitCommand(6));
 
-  Object.keys(TELEPORTS).forEach(function (name) {
-    COMMANDS.push({
-      cmd: "teleport " + name,
-      desc: "jump to the " + name,
-      run: function () {
-        const spot = TELEPORTS[name];
-        const x = spot.x === null ? Game.world.roadX(spot.z) : spot.x;
-        Game.player.setView(x, spot.z, spot.yaw, -0.03);
-        Game.toast("Teleported: " + name);
-      },
+  // Known spots of the village, or every location of another map.
+  function addTeleports() {
+    const spots = Game.map.name === "prototype" ? TELEPORTS : {};
+    (Game.map.locations || []).forEach(function (place) {
+      const to = (place.content || Game.locations[Game.map.name + "/" + place.id] || {}).spawn;
+      if (to && !spots[place.id]) {
+        spots[place.id] = { x: to.x + (place.x || 0), z: to.z + (place.z || 0), yaw: to.yaw || 0 };
+      }
     });
-  });
+    spots.spawn = Game.land.spawn;
+    Object.keys(spots).forEach(function (name) {
+      const spot = spots[name];
+      COMMANDS.push({
+        cmd: "teleport " + name,
+        desc: "jump to the " + name,
+        run: function () {
+          Game.player.setView(spot.x, spot.z, spot.yaw, -0.03);
+          Game.toast("Teleported: " + name);
+        },
+      });
+    });
+    filtered = COMMANDS.slice();
+  }
 
   COMMANDS.push(
     {
@@ -220,6 +230,7 @@
   Game.palette = {
     get open() { return open; },
     init: function () {
+      addTeleports();
       input = document.getElementById("palette-input");
       list = document.getElementById("palette-list");
 

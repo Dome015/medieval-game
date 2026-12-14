@@ -14,9 +14,8 @@ Game.CONFIG = {
   fov: 62,                // vertical degrees
 
   // World
-  worldSize: 100,         // playable area is roughly this many metres across
-  grassTuftCount: 1500,
-  farTreeCount: 420,      // silhouettes on the hills outside the play area
+  grassPer100m2: 11,      // tufts on open ground
+  viewDistance: 6000,     // metres; nothing is drawn past this
 
   // Atmosphere. Fog always takes the colour of the sky's horizon.
   fogNear: 6,

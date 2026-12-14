@@ -20,8 +20,10 @@
   Game.models = {};     // type -> definition
   Game.modelOrder = []; // registration order, for the editor
 
-  // What placed objects contribute to the world. The editor removes an
-  // object's entries again when it is moved or deleted.
+  // What placed objects contribute to the world. In the game each square
+  // of land has its own set (js/world/core.js) and this one is empty; the
+  // editor keeps everything here, and removes an object's entries again
+  // when it is moved or deleted.
   Game.placed = {
     colliders: [], // {type:"circle",x,z,r} | {type:"box",x,z,hw,hd,rotY}
     marks: [],     // painted on the ground: {kind:"shade"|"mud", ...}
@@ -58,7 +60,7 @@
   function makeSite(group, obj) {
     const rotY = obj.rotY || 0, k = obj.scale || 1;
     const c = Math.cos(rotY), s = Math.sin(rotY);
-    const baseY = Game.world.heightAt(obj.x, obj.z);
+    const baseY = Game.world.heightAt(obj.x, obj.z), water = Game.world.nearestWater(obj.x, obj.z);
     const placed = Game.placed;
     function world(lx, lz) {
       return [obj.x + (lx * c + lz * s) * k, obj.z + (-lx * s + lz * c) * k];
@@ -70,7 +72,7 @@
       return a;
     }
     const site = {
-      waterY: (Game.world.waterY - baseY) / k, // pond surface, local
+      waterY: water ? (water.y - baseY) / k : 0, // nearest water surface, local
       // Terrain height at a local point, relative to the origin.
       ground: function (lx, lz) {
         const w = world(lx, lz);

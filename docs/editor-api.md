@@ -87,8 +87,9 @@ __editor.removePathPoint(index, 1); // {removedPath:true} if fewer than 2 points
 __editor.removePath(index);
 ```
 
-Paths are smoothed with a Catmull-Rom spline in the game; the main village
-road is part of the terrain and is not a path object.
+Paths are smoothed with a Catmull-Rom spline in the game. A path has a
+`kind`: `"track"` (the default) or `"road"`, which has cart ruts. The main
+village road is an ordinary path of kind `"road"`.
 
 ## Spawn, name, map lifecycle
 
@@ -138,9 +139,9 @@ autosave, so always playtest after changes (or save/export for a permanent
 file). **Reset** in the editor restores the bundled map and overwrites the
 autosave.
 
-To ship a map permanently, export it and paste the JSON into the
-`Game.maps.prototype` assignment in `js/maps/prototype.js` (or add another
-`Game.maps.<name>` entry and load it with `?playtest` / the game's map code).
+The editor edits one location, the village. To ship it, export it and paste
+the JSON into the `Game.defineLocation("prototype", "village", …)` call in
+`js/maps/prototype/village.js`.
 
 ## Typical AI edit loop
 
@@ -161,7 +162,7 @@ const json = __editor.exportMap(1);
 
 // 4. test / ship
 __editor.playtest();          // visual check in the game
-// paste json into js/maps/prototype.js to make it the default map
+// paste json into js/maps/prototype/village.js to ship it
 ```
 
 If an edit is wrong, `__editor.undo()` reverts one step; `__editor.redo()`

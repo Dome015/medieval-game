@@ -1,0 +1,100 @@
+# Speed
+
+Times from `node dev/speed-run.mjs`, in milliseconds per frame, on an
+Apple M2 at 1280 × 720, in clear weather. The target is **no frame over
+8 ms**. "arrive" is turning up somewhere out of nowhere; it is not
+counted, and at a map's first stop the land is already there.
+
+## Plan
+
+1. ~~Test maps and speed run~~
+2. ~~Map format with locations; the village moved over~~
+3. Detail by distance, and building new land in slices of 2 ms
+4. One mesh per texture and square; weather
+5. Moving creatures
+6. Editor: terrain, roads, world map, then the rest
+
+## Starting point (after step 2)
+
+Squares are built whole when the player gets near, every object is drawn
+on its own, and beyond about 130–190 m there is only bare land.
+
+```
+prototype
+
+stop                       arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles
+start                         3.3      2.3    4.3        1.4   12.6        1/870     343     166971
+
+left in memory after another round: 0 items
+FAIL: 1 frames over 8 ms
+
+test-wide
+
+stop                       arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles
+village                       8.8      7.7   10.1        6.7   64.9      115/870    1838     376848
+open country                449.7      5.0   28.3        5.3  151.0        5/870    1434     335818
+wood                        321.8      4.4    5.7        2.9   23.1        2/870    1009     323414
+
+left in memory after another round: 0 items
+FAIL: 122 frames over 8 ms
+
+test-forest
+
+stop                       arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles
+thin                          6.1      3.8    6.3        3.1   60.8        2/870     768     320934
+medium                      992.8     13.4   19.5       14.1  217.8      870/870    3019     431678
+thick                      2468.3     34.6   45.9       37.3  797.0      870/870    7424     630534
+packed                     4934.0     80.5  186.8       76.9 1455.6      870/870   14575     964310
+forest edge, looking in    2867.5     46.4 1917.6       53.6  988.6      869/870   13972     947678
+
+left in memory after another round: 0 items
+FAIL: 3481 frames over 8 ms
+
+test-town
+
+stop                       arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles
+middle of town                7.2      6.4    8.9        3.2   16.1        7/870    1588     332399
+outside, looking in         131.8      4.7    9.8       11.0   17.7      654/870    3171     429250
+
+left in memory after another round: 0 items
+FAIL: 661 frames over 8 ms
+
+test-crowd
+
+stop                       arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles
+in the crowd                  6.5      3.4    6.0        2.3   10.2        2/870     407     495916
+crowd ahead                  15.2      2.3    3.6        2.6    4.4        0/870     331     499578
+
+left in memory after another round: 0 items
+FAIL: 2 frames over 8 ms
+
+test-everything
+
+stop                       arrive   look:avg  worst    run:avg  worst  slow frames   draws  triangles
+hilltop                       7.8      9.8   17.6       12.4  298.5      811/870    2864     622974
+town                        535.6     12.4   19.3        6.2   39.1      187/870    2996     592863
+packed forest              4678.7     79.2  108.6       93.5 1676.3      870/870   14931    1176466
+forest edge                2437.2     58.9  822.6       66.7  226.4      870/870   14988    1166258
+
+left in memory after another round: 0 items
+FAIL: 2738 frames over 8 ms
+
+6 of 6 maps failed
+```
+
+What it says:
+
+- **Stutter**: entering a new row of squares takes 10–150 ms in ordinary
+  land and up to 1.7 s in packed forest.
+- **Dense places**: thick forest takes about 35 ms a frame and packed
+  forest 80–95 ms. The cause is 7,000–15,000 separate draws, not the
+  number of triangles.
+- **Memory** stays level when places are visited again.
+
+A trial of step 4 on this map, looking round in the forest:
+
+| | Thick (10 per 100 m²) | Packed (20 per 100 m²) |
+|---|---|---|
+| As it is | 37.6 ms | 99.8 ms |
+| One mesh per texture and square | 2.7 ms | 4.0 ms (worst 10.6) |
+| Also flat trees past the nearest squares | not tried | 2.2 ms (worst 3.0) |

@@ -85,6 +85,19 @@ purely to judge the look at different hours.)
   pond loop; crows call by day and an owl by night; the chapel bell
   rings at 6:00, 12:00 and 18:00.
 
+## Speed
+
+The world is meant to become very large, so speed is tested on maps much
+bigger and denser than the real one (`dev/test-maps.js`), always in
+clear weather. Open `dev/speed.html` to walk through them, or run
+
+```sh
+node dev/speed-run.mjs
+```
+
+A map passes when no frame takes over 8 ms. Results so far are in
+`docs/speed.md`.
+
 ## Project structure
 
 ```
@@ -98,8 +111,13 @@ js/textures.js       every texture, and the colour ramps
 js/builder.js        mesh builder the models are written with
 js/models/           one file per model or family; kit.js has shared roofs,
                        windows and doors; registry.js has defineModel
-js/world/core.js     terrain, ground painting, sky, pond, grass, smoke
-js/maps/prototype.js the bundled map as data (see docs/map-format.md)
+js/world/land.js     the open map as data: heights, roads, woods, by 64 m squares
+js/world/core.js     builds the squares around the player, drops the others
+js/world/ground.js   terrain meshes and the painted roads, mud and shadows
+js/world/plants.js   grass, reeds and other flat plants
+js/world/sky.js      clouds, moon, stars, crows
+js/world/effects.js  smoke, fire, lamplight, boats
+js/maps/prototype/   the bundled map and its village (see docs/map-format.md)
 js/ui.js             pixel font and on-screen messages
 js/sound.js          every sound, generated at 11 kHz / 8 bits; ambience
 js/held.js           what the player holds: arm, hand and item
@@ -109,6 +127,8 @@ js/palette.js        command palette (Enter)
 js/main.js           start-up and game loop
 js/editor.js         editor logic (automation: docs/editor-api.md)
 dev/model-lab.html   one model, or every texture, on its own
+dev/speed.html       very large test maps, to walk in or to time
+dev/speed-run.mjs    times all of them from the command line
 lib/three.min.js     Three.js r158 (vendored, MIT)
 ```
 
