@@ -18,8 +18,12 @@
   "use strict";
 
   const V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
-  const GRIP = V(0, -0.02, 0);      // where things hang from or pass through the fist
   const ARM = { y: 0.5, x: 0.4, z: 0.3 }; // up from the bottom right, palm down
+  // Where things are held: they pass through the fist level, coming out
+  // of the dark hole between thumb and fingers painted on "fistThumb".
+  const GRIP = V(-0.052, -0.01, -0.029)
+    .applyEuler(new THREE.Euler(ARM.x, ARM.y, ARM.z, "YXZ"))
+    .add(V(Math.cos(ARM.y), 0, -Math.sin(ARM.y)).multiplyScalar(0.052));
 
   Game.items = {};
   Game.defineItem = function (name, def) { Game.items[name] = def; };
@@ -97,7 +101,6 @@
   let name = null, next = null, group = null;
   let raised = 0;            // 0 below the screen .. 1 in place
   let sway = 0, swayV = 0, tilt = 0, tiltV = 0; // hanging items
-  let lagX = 0, lagY = 0, lastYaw = null, lastPitch = 0;
   const flame = new THREE.Vector3(), lamp = { pos: new THREE.Vector3() };
 
   function show(itemName) {
@@ -126,17 +129,7 @@
     const visible = !!group && raised > 0 && Game.player.started;
     Game.world.carried = null;
     scene.visible = visible;
-    if (!visible) { lastYaw = null; return; }
-
-    // The hand trails a little behind when you look around.
-    const yaw = camera.rotation.y, pitch = camera.rotation.x;
-    if (lastYaw === null) { lastYaw = yaw; lastPitch = pitch; }
-    const turn = Game.clamp(yaw - lastYaw, -0.15, 0.15), nod = Game.clamp(pitch - lastPitch, -0.15, 0.15);
-    lastYaw = yaw;
-    lastPitch = pitch;
-    const ease = Math.exp(-dt * 9);
-    lagX = Game.clamp((lagX + turn * 0.16) * ease, -0.05, 0.05);
-    lagY = Game.clamp((lagY - nod * 0.16) * ease, -0.04, 0.04);
+    if (!visible) return;
 
     // Same place on screen whatever the shape of the window.
     const bob = Game.player.bob, depth = 0.82;
@@ -144,8 +137,8 @@
     const x = Math.min(half * camera.aspect * 0.56, 0.5);
     const hidden = (1 - raised) * (1 - raised);
     const offset = V(
-      x + Math.sin(bob.phase) * 0.013 * bob.amount + lagX + hidden * 0.08,
-      -half * 0.24 + Math.abs(Math.cos(bob.phase)) * 0.014 * bob.amount + lagY - hidden * 0.62,
+      x + Math.sin(bob.phase) * 0.013 * bob.amount + hidden * 0.08,
+      -half * 0.24 + Math.abs(Math.cos(bob.phase)) * 0.014 * bob.amount - hidden * 0.62,
       -depth);
     group.position.copy(offset).applyQuaternion(camera.quaternion).add(camera.position);
     group.quaternion.copy(camera.quaternion);
@@ -154,13 +147,12 @@
     if (def.swings) {
       for (let left = dt; left > 0; left -= 1 / 120) {
         const h = Math.min(left, 1 / 120);
-        let s = spring(sway, swayV, Math.sin(bob.phase) * 4 * bob.amount - turn / Math.max(dt, 0.004) * 2.2, h);
+        let s = spring(sway, swayV, Math.sin(bob.phase) * 4 * bob.amount, h);
         sway = Game.clamp(s[0], -0.5, 0.5); swayV = s[1];
         s = spring(tilt, tiltV, Math.cos(bob.phase * 2) * 2.5 * bob.amount, h);
         tilt = Game.clamp(s[0], -0.4, 0.4); tiltV = s[1];
       }
-      // Hangs straight down even when you look up or down.
-      item.rotation.set(Game.clamp(-pitch, -0.5, 0.5) + tilt, 0, sway);
+      item.rotation.set(tilt, 0, sway); // swings with your steps only
     } else item.rotation.set(0, 0, 0);
 
     if (def.light) {

@@ -631,9 +631,11 @@
   Game.defineTexture("fistThumb", 20, 12, { metres: [0.11, 0.062], fit: true }, function (w, h) {
     const n = noise(w, h, 5, 4);
     return function (x, y) {
-      const grime = (n(x, y) - 0.5) * 0.16, d = Math.abs(y - 8) + Math.max(0, 6 - x) * 0.7;
+      const grime = (n(x, y) - 0.5) * 0.16, d = Math.abs(y - 8) + Math.max(0, 9 - x) * 0.7;
+      // The hole the handle goes through, in front of the thumb.
+      if (x > 2 && x < 7 && y > 4 && y < 10) return shade(0);
       if (x > 3 && d < 2.8) { // the thumb, nail first
-        return x < 8 && y < 8 ? ["pale", 0.5] : shade(0.88 - (y - 7) * 0.1 - (x === 12 ? 0.24 : 0) + grime);
+        return x < 11 && y < 8 ? ["pale", 0.5] : shade(0.88 - (y - 7) * 0.1 - (x === 14 ? 0.24 : 0) + grime);
       }
       if (x > 2 && x < 17 && d < 4) return shade(0.14);
       return shade(0.8 - y * 0.05 - (x === 4 && y < 5 ? 0.24 : 0) + grime); // first finger
