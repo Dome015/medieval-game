@@ -66,7 +66,7 @@ reloaded after an edit can run a mix of old and new scripts.
   `teleport chapel/camp/tower/...`, resolution
 - Weather: sunny (the default; cold and clear, you see for kilometres),
   fog (grey, about 120 m of sight) and rain (fog plus rain and its
-  sound). It only changes when you ask, and blends over a few
+  sound, and splashes where it lands). It only changes when you ask, and blends over a few
   seconds. `&weather=rain` in the address starts with it.
 Deliberately **not** in yet: NPCs, dialogue, inventory, quests,
 weather that changes by itself, saving — per the design guide. (Day/night was added early

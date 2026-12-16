@@ -111,6 +111,95 @@
     drops.renderOrder = 5;
     drops.visible = false;
     scene.add(drops);
+    buildSplashes(scene);
+  }
+
+  // Where a drop lands: a tiny crown of three droplets thrown up and
+  // out, gone in a third of a second. Only near you, where you would
+  // see them; each one is put down on the ground (or a pond) when it
+  // starts, and the shader does the rest.
+  const SPLASHES = 1100, NEAR = 15, LIFE = 0.32, RAYS = 3;
+  let splashes = null, splashAt = null, splashBorn = null, lastSplash = 0;
+  function buildSplashes(scene) {
+    const g = new THREE.BufferGeometry(), n = SPLASHES * RAYS * 2;
+    splashAt = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    splashBorn = new THREE.BufferAttribute(new Float32Array(n).fill(-99), 1);
+    splashAt.setUsage(THREE.DynamicDrawUsage);
+    splashBorn.setUsage(THREE.DynamicDrawUsage);
+    const ray = new Float32Array(n * 4);
+    for (let i = 0; i < SPLASHES; i++) {
+      const turn = Game.rng() * Math.PI * 2;
+      for (let r = 0; r < RAYS; r++) {
+        const a = turn + r / RAYS * Math.PI * 2, out = Game.rand(0.7, 1.2);
+        for (let e = 0; e < 2; e++) ray.set([Math.cos(a) * out, Game.rand(0.8, 1.3), Math.sin(a) * out, e], ((i * RAYS + r) * 2 + e) * 4);
+      }
+    }
+    g.setAttribute("position", splashAt);
+    g.setAttribute("born", splashBorn);
+    g.setAttribute("ray", new THREE.BufferAttribute(ray, 4));
+    const U = Game.uniforms;
+    splashes = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: {
+        uTime: U.uTime, uFogColor: U.uFogColor, uFogNear: U.uFogNear, uFogFar: U.uFogFar,
+        uAmbientSky: U.uAmbientSky,
+      },
+      vertexShader: [
+        "attribute float born; attribute vec4 ray; uniform float uTime;",
+        "varying float vDist; varying float vLeft;",
+        "void main() {",
+        "  float t = (uTime - born) / " + LIFE.toFixed(2) + ";",
+        "  vLeft = t >= 0.0 && t <= 1.0 ? 1.0 - t : 0.0;",
+        // Each droplet is a short streak along its own path: up and out,
+        // then falling back.
+        "  float s = clamp(t, 0.0, 1.0) * 0.85 + 0.15 - (1.0 - ray.w) * 0.2;",
+        "  vec3 p = position + vec3(ray.x * 0.3 * s, ray.y * (s - 0.9 * s * s) * 0.55 + 0.02, ray.z * 0.3 * s);",
+        "  vec4 view = modelViewMatrix * vec4(p, 1.0);",
+        "  vDist = length(view.xyz);",
+        "  gl_Position = projectionMatrix * view;",
+        "}",
+      ].join("\n"),
+      fragmentShader: [
+        "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar; uniform vec3 uAmbientSky;",
+        "varying float vDist; varying float vLeft;",
+        "void main() {",
+        "  if (vLeft <= 0.0) discard;",
+        "  float fog = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
+        "  vec3 c = mix(uAmbientSky * 1.3 + 0.06, uFogColor, 0.3);",
+        "  gl_FragColor = vec4(c, 0.75 * min(1.0, vLeft * 2.5) * (1.0 - fog));",
+        "}",
+      ].join("\n"),
+    }));
+    splashes.frustumCulled = false;
+    splashes.renderOrder = 5;
+    splashes.visible = false;
+    scene.add(splashes);
+  }
+
+  // Start the splashes that are due, spread over the time since the
+  // last frame so they do not land in waves.
+  function splash(camera) {
+    const t = Game.uniforms.uTime.value, a = splashAt.array, b = splashBorn.array;
+    const per = RAYS * 2;
+    let changed = false;
+    for (let i = 0; i < SPLASHES; i++) {
+      if (t - b[i * per] < LIFE) continue;
+      // Free: start again with a chance that follows how hard it rains.
+      if (Game.rng() > now.rain * Math.min(1, (t - lastSplash) * 4)) continue;
+      const r = Math.sqrt(Game.rng()) * NEAR, an = Game.rng() * Math.PI * 2;
+      const x = camera.position.x + Math.cos(an) * r, z = camera.position.z + Math.sin(an) * r;
+      let y = Game.world.heightAt(x, z);
+      const pond = Game.world.nearestWater(x, z);
+      if (pond && Math.hypot(x - pond.x, z - pond.z) < pond.radius) y = Math.max(y, pond.y);
+      const when = t - Game.rng() * Math.min(LIFE, t - lastSplash);
+      for (let v = 0; v < per; v++) {
+        a[(i * per + v) * 3] = x; a[(i * per + v) * 3 + 1] = y; a[(i * per + v) * 3 + 2] = z;
+        b[i * per + v] = when;
+      }
+      changed = true;
+    }
+    lastSplash = t;
+    if (changed) { splashAt.needsUpdate = true; splashBorn.needsUpdate = true; }
   }
 
   // ---- Applying it -------------------------------------------------
@@ -165,6 +254,8 @@
       drops.visible = now.rain > 0.01;
       drops.material.uniforms.uRain.value = now.rain;
       if (camera) drops.material.uniforms.uAt.value.copy(camera.position);
+      splashes.visible = drops.visible;
+      if (splashes.visible && camera) splash(camera);
     },
   };
 })();
