@@ -13,6 +13,14 @@ Game.CONFIG = {
   armBobAmount: 0.014,    // the same wobble for the arm and what it holds
   fov: 62,                // vertical degrees
 
+  // Horse and wagon (js/wagon.js). The horse walks below about 2 m/s
+  // and trots above; js/models/horse.js matches its legs to any speed.
+  cartSpeed: 4.5,         // m/s, holding W: a steady trot
+  cartFastSpeed: 6.5,     // m/s, with Shift
+  cartBackSpeed: 1.0,     // m/s, backing up with S
+  cartPickUp: 1.4,        // m/s gained per second
+  cartBrake: 3.2,         // m/s lost per second when slowing
+
   // World
   grassPer100m2: 11,      // tufts on open ground
   viewDistance: 6000,     // metres; nothing is drawn past this

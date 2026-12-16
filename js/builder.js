@@ -203,6 +203,62 @@
     this.matrix = saved;
   };
 
+  // A body grown through rings: [{ at: [x, y, z], w, h }, ...]. Each
+  // ring is an oval, w across and h deep (half sizes), facing along the
+  // line, so trunks, necks and limbs can bend. A ring's `shape(angle)`,
+  // if it has one, scales its radius round the oval (to push out a
+  // nose, say). Its flat sides face
+  // left/right; h lies in the plane of the line and o.side.
+  //   o: { side: [x, y, z] where w points (default across, +x),
+  //        start, end: cap texture or true (same) | false,
+  //        fit: the texture covers the whole body once,
+  //        turn: rings turned by that part of a side; 0.5 gives
+  //        flat top, bottom and sides with an even count }
+  B.loft = function (tex, rings, sides, o) {
+    o = o || {};
+    const m = size(tex).metres, fit = o.fit;
+    const pts = rings.map(function (r) { return V(r.at[0], r.at[1], r.at[2]); });
+    const side0 = o.side ? V(o.side[0], o.side[1], o.side[2]).normalize() : V(1, 0, 0);
+    const circ = [];
+    const loops = rings.map(function (r, k) {
+      const d = pts[Math.min(k + 1, pts.length - 1)].clone().sub(pts[Math.max(k - 1, 0)]).normalize();
+      const x = side0.clone().addScaledVector(d, -d.dot(side0)).normalize();
+      const u = d.clone().cross(x);
+      const ring = [];
+      let len = 0;
+      for (let i = 0; i <= sides; i++) {
+        const a = ((i + (o.turn || 0)) / sides) * Math.PI * 2;
+        const f = r.shape ? r.shape(a) : 1; // a ring may bulge somewhere (a nose)
+        ring.push(pts[k].clone().addScaledVector(x, Math.cos(a) * r.w * f).addScaledVector(u, Math.sin(a) * r.h * f));
+        if (i) len += ring[i].distanceTo(ring[i - 1]);
+      }
+      circ.push(len);
+      return ring;
+    });
+    let along = 0, total = 0;
+    for (let k = 1; k < pts.length; k++) total += pts[k].distanceTo(pts[k - 1]);
+    for (let k = 0; k + 1 < loops.length; k++) {
+      const step = pts[k + 1].distanceTo(pts[k]);
+      const v0 = fit ? along / total : along / m[1], v1 = fit ? (along + step) / total : (along + step) / m[1];
+      for (let i = 0; i < sides; i++) {
+        const u0 = fit ? i / sides : i / sides * circ[k] / m[0], u1 = fit ? (i + 1) / sides : (i + 1) / sides * circ[k] / m[0];
+        this.quad(tex, loops[k][i], loops[k][i + 1], loops[k + 1][i + 1], loops[k + 1][i],
+          { uv: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] });
+      }
+      along += step;
+    }
+    const self = this;
+    function cap(ring, centre, outward, t) {
+      for (let i = 0; i < sides; i++) {
+        if (outward) self.tri(t, centre, ring[i], ring[i + 1]);
+        else self.tri(t, centre, ring[i + 1], ring[i]);
+      }
+    }
+    const last = loops.length - 1;
+    if (o.start) cap(loops[0], pts[0], false, o.start === true ? tex : o.start);
+    if (o.end) cap(loops[last], pts[last], true, o.end === true ? tex : o.end);
+  };
+
   // Square-section beam between two points.
   B.beam = function (tex, from, to, thickness) {
     const dir = to.clone().sub(from), length = dir.length();
@@ -242,8 +298,51 @@
     }
   };
 
+  // Smooth lighting, for bodies: each corner takes the mean facing of
+  // the faces that meet there (across every texture), so light rolls
+  // over a limb instead of breaking into flat panels with dark bands
+  // at the edges. Only faces within about 50 degrees of each other
+  // are averaged, so a real crease (a hat's brim, a shoe's sole)
+  // stays sharp; `crease` (degrees) sets how far apart that is. A low
+  // one (35) keeps the edges round a six- or eight-sided limb hard,
+  // flat planes as on the player's fist, and smooths only along it.
+  function smoothNormals(sets, crease) {
+    const CREASE = Math.cos((crease || 50) * Math.PI / 180);
+    const groups = new Map();
+    const key = function (p, i) {
+      return Math.round(p[i] * 2000) + "," + Math.round(p[i + 1] * 2000) + "," + Math.round(p[i + 2] * 2000);
+    };
+    Object.keys(sets).forEach(function (tex) {
+      const s = sets[tex];
+      for (let i = 0; i < s.p.length; i += 3) {
+        const k = key(s.p, i);
+        let g = groups.get(k);
+        if (!g) groups.set(k, g = []);
+        g.push(s.n, i);
+      }
+    });
+    groups.forEach(function (g) {
+      if (g.length <= 2) return;
+      const faces = [];
+      for (let j = 0; j < g.length; j += 2) faces.push([g[j][g[j + 1]], g[j][g[j + 1] + 1], g[j][g[j + 1] + 2]]);
+      const out = faces.map(function (f) {
+        let x = 0, y = 0, z = 0;
+        faces.forEach(function (o) {
+          if (f[0] * o[0] + f[1] * o[1] + f[2] * o[2] >= CREASE) { x += o[0]; y += o[1]; z += o[2]; }
+        });
+        const l = Math.hypot(x, y, z) || 1;
+        return [x / l, y / l, z / l];
+      });
+      for (let j = 0; j < g.length; j += 2) {
+        const n = g[j], i = g[j + 1], o = out[j / 2];
+        n[i] = o[0]; n[i + 1] = o[1]; n[i + 2] = o[2];
+      }
+    });
+  }
+
   // Pour everything drawn so far into `group`.
   B.finish = function (group) {
+    if (this.smooth) smoothNormals(this.sets, this.crease);
     Object.keys(this.sets).forEach(function (tex) {
       const set = this.sets[tex];
       const geo = new THREE.BufferGeometry();
@@ -251,12 +350,101 @@
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(set.n, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(set.uv, 2));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(set.c, 3));
-      const mesh = new THREE.Mesh(geo, Game.material(tex));
+      // Solid builders (rigs, and models that ask) show a dark inside
+      // through any gap; see Game.makeMaterial.
+      const mesh = new THREE.Mesh(geo, Game.material(tex, this.solid ? { solid: true } : undefined));
       mesh.userData.texture = tex;
       group.add(mesh);
     }, this);
     this.sets = {};
     return group;
+  };
+
+  // ---- The atlas: every texture in one picture ---------------------
+  // Each texture with its shrunken copies (none for cutouts, as on
+  // their own), packed into rows. The shader repeats them by itself.
+  // Built the first time it is asked for, once all textures exist.
+  const COPIES = 8;
+  let atlas = null;
+  Game.atlas = function () {
+    if (atlas) return atlas;
+    const names = Object.keys(Game.textures), pieces = [];
+    // Corners name their texture in one byte (js/world/scenery.js).
+    if (names.length > 256) throw new Error("the atlas holds 256 textures; make the texture number 16-bit");
+    names.forEach(function (name, index) {
+      const info = Game.textureInfo[name], image = Game.textures[name].image;
+      if (!info || !image || !image.getContext) return; // not one of ours
+      const w = image.width, h = image.height, raw = image.getContext("2d").getImageData(0, 0, w, h).data;
+      // Upside down, as the graphics card has it (flipY): row 0 is v = 0.
+      const full = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) full.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      const levels = [{ w: w, h: h, data: full }];
+      while (!info.cutout && levels.length < COPIES) {
+        const last = levels[levels.length - 1];
+        if (last.w === 1 && last.h === 1) break;
+        const lw = Math.max(1, Math.floor(w / (1 << levels.length))), lh = Math.max(1, Math.floor(h / (1 << levels.length)));
+        const data = new Uint8Array(lw * lh * 4);
+        for (let y = 0; y < lh; y++) {
+          for (let x = 0; x < lw; x++) {
+            const x0 = Math.floor(x * w / lw), x1 = Math.floor((x + 1) * w / lw), y0 = Math.floor(y * h / lh), y1 = Math.floor((y + 1) * h / lh);
+            const sum = [0, 0, 0, 0];
+            for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) for (let c = 0; c < 4; c++) sum[c] += full[(j * w + i) * 4 + c];
+            const n = (x1 - x0) * (y1 - y0);
+            for (let c = 0; c < 4; c++) data[(y * lw + x) * 4 + c] = Math.round(sum[c] / n);
+          }
+        }
+        levels.push({ w: lw, h: lh, data: data });
+      }
+      levels.forEach(function (l, k) { pieces.push({ index: index, level: k, w: l.w, h: l.h, data: l.data }); });
+    });
+    // Rows, tallest first.
+    const WIDE = 1024;
+    pieces.sort(function (a, b) { return b.h - a.h || b.w - a.w; });
+    let x = 0, y = 0, row = 0;
+    pieces.forEach(function (p) {
+      if (x + p.w > WIDE) { x = 0; y += row; row = 0; }
+      p.x = x; p.y = y; x += p.w; row = Math.max(row, p.h);
+    });
+    let high = 1;
+    while (high < y + row) high *= 2;
+    const data = new Uint8Array(WIDE * high * 4), info = new Float32Array(10 * names.length * 4);
+    pieces.forEach(function (p) {
+      for (let j = 0; j < p.h; j++) data.set(p.data.subarray(j * p.w * 4, (j + 1) * p.w * 4), ((p.y + j) * WIDE + p.x) * 4);
+      info.set([p.x, p.y, p.w, p.h], (p.index * 10 + p.level) * 4);
+      const o = (p.index * 10 + 9) * 4;
+      info[o] = Math.max(info[o], p.level + 1);
+    });
+    const index = {};
+    names.forEach(function (name, i) {
+      const t = Game.textureInfo[name] || {};
+      info.set([t.cutout ? 1 : 0, t.glow ? 1 : 0, t.wind ? 1 : 0, t.fit ? 1 : 0], (i * 10 + 8) * 4);
+      index[name] = i;
+    });
+    const texture = new THREE.DataTexture(data, WIDE, high);
+    texture.needsUpdate = true;
+    const table = new THREE.DataTexture(info, 10, names.length, THREE.RGBAFormat, THREE.FloatType);
+    table.needsUpdate = true;
+    atlas = { texture: texture, info: table, index: index, width: WIDE, height: high };
+    return atlas;
+  };
+
+  // Which atlas material a texture goes with in merged scenery: one
+  // for each side rule, one for things that sway in the wind, and for
+  // the far copies one more for windows and doors, which have to win
+  // against their wall.
+  Game.atlasClass = function (tex, far) {
+    const t = Game.textureInfo[tex];
+    return (t.cutout ? "double" : "front") + (t.wind ? " wind" : "") + (far && t.fit ? " fit" : "");
+  };
+  Game.atlasMaterials = {};
+  Game.atlasMaterial = function (kind, fade) {
+    const key = kind + JSON.stringify(fade || {});
+    if (!Game.atlasMaterials[key]) {
+      Game.atlasMaterials[key] = Game.makeAtlasMaterial(Object.assign({
+        double: / ?double/.test(kind) || kind === "tree", fit: / fit/.test(kind), wind: / wind/.test(kind),
+      }, fade));
+    }
+    return Game.atlasMaterials[key];
   };
 
   // One shared material per texture, and one more for each way of

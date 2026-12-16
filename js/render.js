@@ -29,6 +29,12 @@
     uFogNear: { value: 90 },
     uFogFar: { value: 260 },
     uGlow: { value: 0.4 }, // how much lit windows outshine daylight
+    // The inside of solid things (people, animals) is drawn as their
+    // own surface in shade, so a slit at a joint shows cloth, not the
+    // sky. uHoles 1 paints it flat uInside instead: the model lab's
+    // magenta, for finding such holes (?holes, key V).
+    uInside: { value: new THREE.Color(1, 0, 1) },
+    uHoles: { value: 0 },
     uLightPos: { value: [] },   // xyz + radius
     uLightColor: { value: [] },
   };
@@ -121,11 +127,22 @@
     VERTEX_COMMON, LIGHT_VERTEX,
     "#ifdef FADE", FADE_VERTEX, "#endif",
     "#ifdef HOMES", "attribute vec4 home;", "#endif", // centre x, z; from, to
+    "#ifdef ATLAS",
+    "  attribute float tex; flat varying int vTex; uniform sampler2D uAtlasInfo;",
+    "#endif",
+    "#ifdef REACH_UNIFORM", "uniform float uReach;", "#endif",
     "uniform float uTime;",
     "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
     "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
     "void main() {",
     "  vUv = uv; vTint = color.rgb;",
+    "  bool windy = false;",
+    "  #ifdef WIND",
+    "    windy = true;",
+    "  #endif",
+    "  #ifdef ATLAS",
+    "    vTex = int(tex + 0.5);",
+    "  #endif",
     "  vec4 p = vec4(position, 1.0); vec3 n = normal;",
     "  #ifdef USE_INSTANCING",
     "    p = instanceMatrix * p;",
@@ -135,9 +152,7 @@
     "  #endif",
     "  p = modelMatrix * p;",
     "  n = normalize(mat3(modelMatrix) * n);",
-    "  #ifdef WIND",
-    "    p.xz += uv.y * uv.y * 0.07 * sin(uTime * 1.3 + p.x * 0.6 + vec2(0.0, 1.4) + p.z * 0.4);",
-    "  #endif",
+    "  if (windy) p.xz += uv.y * uv.y * 0.07 * sin(uTime * 1.3 + p.x * 0.6 + vec2(0.0, 1.4) + p.z * 0.4);",
     "  vWorld = p.xyz; vNormal2 = n; vLight = daylight(n);",
     "  vec4 mv = viewMatrix * p; vDist = length(mv.xyz);",
     "  gl_Position = snapped(projectionMatrix * mv);",
@@ -148,19 +163,54 @@
     "  #ifdef REACH",
     "    if (faded((modelMatrix * instanceMatrix[3]).xz, 0.0, REACH)) gl_Position = " + NOWHERE + ";",
     "  #endif",
+    "  #ifdef REACH_UNIFORM",
+    "    if (faded((modelMatrix * instanceMatrix[3]).xz, 0.0, uReach)) gl_Position = " + NOWHERE + ";",
+    "  #endif",
+    "}",
+  ].join("\n");
+
+  // Many textures in one picture (Game.atlas, js/builder.js), so that
+  // merged scenery needs one draw instead of one per texture. Each
+  // corner says which texture it uses. Repeating, and the pre-shrunk
+  // copies chosen as the graphics card would, are done here by hand:
+  // the screen is small, so this costs next to nothing.
+  //   uAtlasInfo, row = texture: columns 0-7 where each shrunken copy
+  //   is (x, y, w, h); column 8 (cutout, glow, wind, fit); 9 (copies).
+  const ATLAS_FRAGMENT = [
+    "uniform sampler2D uAtlas; uniform sampler2D uAtlasInfo; flat varying int vTex;",
+    "vec4 atlas(vec2 uv, inout bool glows) {",
+    "  vec4 flags = texelFetch(uAtlasInfo, ivec2(8, vTex), 0);",
+    "  float copies = texelFetch(uAtlasInfo, ivec2(9, vTex), 0).x;",
+    "  vec4 r = texelFetch(uAtlasInfo, ivec2(0, vTex), 0);",
+    "  vec2 t = uv * r.zw;", // in pixels of the full-size copy
+    "  float rho = max(length(dFdx(t)), length(dFdy(t)));",
+    "  float l = log2(max(rho, 1e-6)) - 0.6;", // the same bias as texture2D(map, uv, -0.6)
+    "  float level = l <= 0.5 ? 0.0 : min(ceil(l + 0.5) - 1.0, copies - 1.0);",
+    "  if (level > 0.0) r = texelFetch(uAtlasInfo, ivec2(int(level), vTex), 0);",
+    "  vec2 f = vec2(fract(uv.x), flags.x > 0.5 ? clamp(uv.y, 0.0, 0.99999) : fract(uv.y));",
+    "  if (flags.y > 0.5) glows = true;",
+    "  return texelFetch(uAtlas, ivec2(r.xy + min(floor(f * r.zw), r.zw - 1.0)), 0);",
     "}",
   ].join("\n");
 
   const WORLD_FRAGMENT = [
-    "uniform sampler2D map; uniform float uGlow; uniform float uOpacity;",
+    "uniform sampler2D map; uniform float uGlow; uniform float uOpacity; uniform vec3 uInside; uniform float uHoles;",
     BAYER, LIGHT_FRAGMENT,
     "#ifdef FADE", FADE_FRAGMENT, "#endif",
     "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
+    "#ifdef ATLAS", ATLAS_FRAGMENT, "#endif",
     "void main() {",
     "  #ifdef FADE",
     "    if (unseen()) discard;",
     "  #endif",
-    "  #ifdef CUTOUT",
+    "  bool glows = false;",
+    "  #ifdef GLOW",
+    "    glows = true;",
+    "  #endif",
+    "  #ifdef ATLAS",
+    "    vec4 t = atlas(vUv, glows);",
+    "    if (t.a < 0.5) discard;",
+    "  #elif defined(CUTOUT)",
     "    vec4 t = texture2D(map, vUv);",
     "    if (t.a < 0.5) discard;",
     "  #else",
@@ -169,16 +219,27 @@
     "  if (uOpacity < bayer4(gl_FragCoord.xy)) discard;", // editor's placement ghost
     "  vec3 light = capped(vLight + lamps());",
     "  float fog = fogAmount();",
-    "  #ifdef GLOW",
+    "  #ifdef SOLID",
+    // Seen from inside. Also the sliver along an outline where the
+    // pixel snapping turns an edge-on face round: it must look like
+    // the surface, or every outline gets a dark rim.
+    "    if (!gl_FrontFacing) {",
+    "      if (uHoles > 0.5) { gl_FragColor = vec4(uInside, 1.0); return; }",
+    "      light *= 0.8;",
+    "    }",
+    "  #endif",
+    "  if (glows) {",
     // Only the warm pixels shine; stone and iron around them do not.
     "    float shine = uGlow * smoothstep(0.02, 0.14, t.r - t.b);",
     "    light = mix(light, vec3(1.25), shine); fog *= 1.0 - 0.35 * shine;",
-    "  #endif",
+    "  }",
     "  gl_FragColor = vec4(mix(t.rgb * vTint * light, uFogColor, fog), 1.0);",
     "}",
   ].join("\n");
 
   // options: { cutout, glow, wind }
+  //   solid: drawn on both sides, the inside as the surface in shade,
+  //          so a gap between two parts never shows what is behind them
   //   homes: every vertex knows its object's centre and range (merged
   //          scenery, js/world/scenery.js)
   //   reach: instances fade out at this many metres
@@ -188,6 +249,7 @@
     if (o.cutout) defines.CUTOUT = 1;
     if (o.glow) defines.GLOW = 1;
     if (o.wind) defines.WIND = 1;
+    if (o.solid && !o.cutout) defines.SOLID = 1;
     if (o.homes) defines.FADE = defines.HOMES = 1;
     if (o.reach) { defines.FADE = 1; defines.REACH = o.reach.toFixed(1); }
     return new THREE.ShaderMaterial({
@@ -198,7 +260,32 @@
       // From afar, a window and its wall are all but the same distance
       // away: let the window win.
       polygonOffset: !!(o.far && o.fit), polygonOffsetFactor: -2, polygonOffsetUnits: -16,
-      side: o.cutout ? THREE.DoubleSide : THREE.FrontSide,
+      side: o.cutout || o.solid ? THREE.DoubleSide : THREE.FrontSide,
+      vertexShader: WORLD_VERTEX,
+      fragmentShader: WORLD_FRAGMENT,
+    });
+  };
+
+  // The world material over the atlas: one for all textures.
+  //   options: double (both sides: cutouts), wind, homes, far, fit (the far
+  //   copies of windows and doors, drawn just in front of their wall),
+  //   reach (instances fade out at this many metres; a uniform, so one
+  //   shader serves every distance)
+  Game.makeAtlasMaterial = function (options) {
+    const o = options || {}, atlas = Game.atlas();
+    const defines = { ATLAS: 1 };
+    if (o.homes) defines.FADE = defines.HOMES = 1;
+    if (o.reach) defines.FADE = defines.REACH_UNIFORM = 1;
+    if (o.wind) defines.WIND = 1;
+    return new THREE.ShaderMaterial({
+      uniforms: Object.assign({
+        uAtlas: { value: atlas.texture }, uAtlasInfo: { value: atlas.info },
+        uOpacity: { value: 1 }, uReach: { value: o.reach || 0 },
+      }, Game.uniforms),
+      defines: defines,
+      vertexColors: true,
+      polygonOffset: !!o.fit, polygonOffsetFactor: -2, polygonOffsetUnits: -16,
+      side: o.double ? THREE.DoubleSide : THREE.FrontSide,
       vertexShader: WORLD_VERTEX,
       fragmentShader: WORLD_FRAGMENT,
     });

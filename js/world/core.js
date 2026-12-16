@@ -235,11 +235,16 @@
       add(new THREE.Mesh(geo, Game.material(tex, Game.scenery.NEAR)));
       add(new THREE.Mesh(geo, Game.material(tex, Game.scenery.FAR)));
     });
+    // The atlas materials: merged scenery near and far, tree models.
+    const atlasGeo = geo.clone();
+    atlasGeo.setAttribute("tex", new THREE.BufferAttribute(new Uint8Array(3), 1));
+    ["front", "double", "front fit", "double fit", "double wind", "double wind fit"].forEach(function (kind) {
+      add(new THREE.Mesh(atlasGeo, Game.atlasMaterial(kind, Game.scenery.NEAR)));
+      add(new THREE.Mesh(atlasGeo, Game.atlasMaterial(kind, Game.scenery.FAR)));
+    });
     Object.keys(Game.trees.shapes).forEach(function (kind) {
       Game.trees.shapes[kind].forEach(function (s) {
-        s.meshes.forEach(function (m) {
-          add(new THREE.InstancedMesh(m.geometry, Game.material(m.texture, { reach: Game.scenery.TREE_FULL }), 1));
-        });
+        add(new THREE.InstancedMesh(Game.trees.merged(s), Game.atlasMaterial("tree", { reach: Game.scenery.TREE_FULL }), 1));
       });
     });
     add(Game.trees.pictures([{ kind: "pine", seed: 0, x: 0, y: 0, z: 0, scale: 1, reach: 1, full: 80 }], 0, 0, 1));
@@ -249,6 +254,7 @@
     renderer.setRenderTarget(before);
     target.dispose();
     geo.dispose();
+    atlasGeo.dispose();
   }
 
   // ---- Near the player ----------------------------------------------

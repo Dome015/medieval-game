@@ -165,7 +165,8 @@
     (from.plants || []).forEach(function (group) {
       group.at.forEach(function (p) {
         const x = p[0] + dx, z = p[1] + dz;
-        if (group.kind === "pine" || group.kind === "broadleaf") { // single trees
+        const model = Game.models[group.kind];
+        if (model && model.tree) { // single trees (and bushes)
           const seed = hash(Math.round(x * 100), Math.round(z * 100), 1) >>> 1;
           file("trees", { kind: group.kind, seed: seed, x: x, z: z, rotY: seed % 628 / 100, scale: p[2], reach: FARTHEST, full: 80 }, x, z, x, z);
           return;
@@ -190,6 +191,7 @@
     });
     (from.slowAreas || []).forEach(function (a) { land.slowAreas.push(moved(a)); });
     (from.birds || []).forEach(function (b) { land.birds.push(moved(b)); });
+    (from.wagons || []).forEach(function (w) { land.wagons.push(moved(w)); });
     (from.objects || []).forEach(function (o) {
       const object = moved(o);
       if (prefix) object.id = prefix + "/" + o.id;
@@ -199,7 +201,7 @@
 
   function open(map) {
     squares = new Map();
-    land = { map: map, woods: [], waters: [], slowAreas: [], birds: [], base: openGrid(map.ground) };
+    land = { map: map, woods: [], waters: [], slowAreas: [], birds: [], wagons: [], base: openGrid(map.ground) };
     addContent(map, 0, 0, "");
     land.spawn = Object.assign({ x: 0, z: 0, yaw: 0 }, map.spawn);
     (map.locations || []).forEach(function (place) {
@@ -399,6 +401,7 @@
     get waters() { return land.waters; },
     get slowAreas() { return land.slowAreas; },
     get birds() { return land.birds; },
+    get wagons() { return land.wagons; },
     get spawn() { return land.spawn; },
     get limits() {
       const b = land.base, w = (b.across - 1) * b.cell, d = (b.down - 1) * b.cell;

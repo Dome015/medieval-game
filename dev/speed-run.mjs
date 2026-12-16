@@ -58,7 +58,9 @@ async function run(map) {
   } finally {
     browser.kill();
     await gone;
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    // Chrome can still be writing its profile as it exits: tidying up
+    // must not fail the map.
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* left in tmp */ }
   }
 }
 

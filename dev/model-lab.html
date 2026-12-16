@@ -10,18 +10,52 @@
   #info { position: fixed; left: 12px; top: 10px; color: #beb29a; }
   #nav a { color: #beb29a; margin-right: 9px; }
   #nav a.on { color: #e09a3c; }
+  #panel { position: fixed; right: 12px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
+  #panel button { font: 13px "Courier New", monospace; color: #beb29a; background: #1b1916; border: 1px solid #4a4236; padding: 5px 9px; cursor: pointer; }
+  #panel button:hover, #motion button:hover { color: #e09a3c; border-color: #e09a3c; }
+  #motion { position: fixed; right: 12px; top: 44px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
+  #motion button { font: 13px "Courier New", monospace; color: #beb29a; background: #1b1916; border: 1px solid #4a4236; padding: 5px 9px; cursor: pointer; }
+  #motion button.on { color: #e09a3c; border-color: #e09a3c; }
+  #motion[hidden] { display: none; }
+  #help { white-space: pre; position: fixed; left: 12px; top: 84px; max-width: 34ch; color: #8a8070; line-height: 1.35; }
+  canvas { touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
 </style>
 </head>
 <body>
 <canvas id="lab"></canvas>
 <div id="nav"></div>
 <div id="info"></div>
+<div id="panel">
+  <button data-do="spin">Stop spinning</button>
+  <button data-do="pause">Pause</button>
+  <button data-do="back" title="One frame back (,)">&#9664; frame</button>
+  <button data-do="forward" title="One frame on (.)">frame &#9654;</button>
+  <button data-do="reset">Reset view</button>
+  <button data-do="copy" title="Copy a link to exactly this view (C)">Copy view link</button>
+</div>
+<div id="motion" hidden>
+  <button data-speed="0">Stand</button>
+  <button data-speed="-1">Back</button>
+  <button data-speed="1.3">Walk</button>
+  <button data-speed="2.2">Slow trot</button>
+  <button data-speed="4.5">Trot</button>
+  <button data-speed="6.5">Fast trot</button>
+  <button data-toggle="graze">Graze</button>
+  <button data-do-hit title="Struck from one side, then the other (X)">Hit</button>
+  <button data-do-rear title="Up on the hind legs, screaming (U)">Rear up</button>
+  <button data-toggle="look" title="Turn the head from side to side (J)">Look round</button>
+  <button data-toggle="circle">Go round</button>
+  <button data-toggle="slow">Slow motion</button>
+</div>
+<div id="help"></div>
 <script src="../lib/three.min.js"></script>
 <script src="../js/config.js"></script>
 <script src="../js/core.js"></script>
 <script src="../js/render.js"></script>
 <script src="../js/textures.js"></script>
 <script src="../js/builder.js"></script>
+<script src="../js/rig.js"></script>
 <script src="../js/models/registry.js"></script>
 <script src="../js/world/land.js"></script>
 <script src="../js/world/sky.js"></script>
@@ -34,6 +68,7 @@
 <script src="../js/world/core.js"></script>
 <script src="../js/models/kit.js"></script>
 <script src="../js/models/house.js"></script>
+<script src="../js/models/hovel.js"></script>
 <script src="../js/models/barn.js"></script>
 <script src="../js/models/chapel.js"></script>
 <script src="../js/models/tower.js"></script>
@@ -43,10 +78,16 @@
 <script src="../js/models/dock.js"></script>
 <script src="../js/models/field.js"></script>
 <script src="../js/models/props.js"></script>
+<script src="../js/models/yard.js"></script>
 <script src="../js/models/fence.js"></script>
 <script src="../js/models/tree.js"></script>
 <script src="../js/models/rocks.js"></script>
+<script src="../js/models/horse.js"></script>
+<script src="../js/models/wagon.js"></script>
+<script src="../js/models/farmer.js"></script>
+<script src="rig-check.js"></script>
 <script src="../js/held.js"></script>
+<script src="../js/sound.js"></script>
 <script src="../js/maps/prototype/map.js"></script>
 <script src="../js/maps/prototype/village.js"></script>
 <script>
@@ -54,15 +95,30 @@
 //   ?model=pine   any type from js/models/, or "textures"
 //   ?model=held-lantern  a held item with its arm
 //   &count=3      that many seeds in a row      &angle=0.7  fixed camera
+//   &up=0.3 &zoom=1 &target=x,y,z   camera height, distance, and where it
+//                 looks (an offset); "Copy view link" (C) writes them all
+//   Drag to turn the view, wheel to zoom, right-drag to move; Space
+//   spins, K pauses, , and . step one frame, R resets.
 //   &lines=480    finer picture, for checking joints and gaps
+//   ?model=rig-horse  a rig (js/rig.js), posed by its own code:
+//   &speed=1.2    m/s; the horse walks (trots from 2.7), wheels turn
+//   &circle=8     go round a circle of that radius, the camera along;
+//                 without it, it moves on the spot
+//   &graze=1  &look=0.5   head down / turned (the farmer: at work)
+//   &phase=0.3    stop the stride at that point   &slow=0.25  slow motion
+//   &rear=1.2  &hit=0.3   stopped that many seconds into rearing / a blow
+//                         (&from=-1: struck from the right)
 (function () {
   const q = new URLSearchParams(location.search);
   const name = q.get("model") || "house";
-  document.getElementById("nav").innerHTML = Game.modelOrder.concat(Object.keys(Game.items).map(function (n) { return "held-" + n; }), "textures").map(function (t) {
+  document.getElementById("nav").innerHTML = Game.modelOrder.concat(Object.keys(Game.items).map(function (n) { return "held-" + n; }),
+    Object.keys(Game.rigs).map(function (n) { return "rig-" + n; }), "textures").map(function (t) {
     return '<a class="' + (t === name ? "on" : "") + '" href="?model=' + t + '">' + t + "</a>";
   }).join("");
 
   if (name === "textures") {
+    document.getElementById("panel").remove();
+    document.getElementById("help").remove();
     document.getElementById("lab").remove();
     document.body.style.overflow = "auto";
     Object.keys(Game.textures).forEach(function (t) {
@@ -77,14 +133,34 @@
   }
 
   const heldItem = name.indexOf("held-") === 0 ? name.slice(5) : null;
-  const def = heldItem ? { labRadius: 1.1, labTargetY: 0.8 } : Game.models[name], count = Number(q.get("count") || 1);
+  const rigName = name.indexOf("rig-") === 0 ? name.slice(4) : null;
+  const def = heldItem ? { labRadius: 1.1, labTargetY: 0.8 } : rigName ? Game.rigs[rigName] : Game.models[name];
+  const count = Number(q.get("count") || 1);
   const screen = Game.createScreen(document.getElementById("lab"));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color().setRGB(0.55, 0.54, 0.5);
   const spacing = (def.labRadius || 10) * 0.75;
   const at = def.labAt || [0, 0]; // the dock needs its pond
   Game.land.open(Game.maps.prototype);
-  if (heldItem) {
+  let rig = null;
+  const moving = { speed: Number(q.get("speed") || 0), circle: Number(q.get("circle") || 0), angle: 0, x: 0, z: 0, heading: 0 };
+  const horse = Game.horseState();
+  const farmer = Game.farmerState();
+  farmer.look = Number(q.get("look")) || 0; // "round": turning to and fro
+  const wheels = { steer: 0, shafts: 0, spin: { RL: 0, RR: 0, FL: 0, FR: 0 }, swing: [0, 0] };
+  horse.graze = Number(q.get("graze") || 0);
+  horse.look = Number(q.get("look") || 0);
+  if (q.has("rear")) horse.rear = { t: Number(q.get("rear")) };
+  if (q.has("hit")) horse.hit = { t: Number(q.get("hit")), from: Number(q.get("from") || 1) };
+  // What the motion buttons ask for; the rig eases towards it, so a
+  // change of gait shows its transition too.
+  const want = { speed: moving.speed, graze: horse.graze, circle: moving.circle || 8, slow: Number(q.get("slow") || 1), look: q.get("look") === "round" };
+  if (!moving.circle) want.circle = 0;
+  if (rigName) {
+    rig = Game.buildRig(rigName, Number(q.get("seed") || 1000));
+    rig.root.position.set(at[0], Game.world.heightAt(at[0], at[1]), at[1]);
+    scene.add(rig.root);
+  } else if (heldItem) {
     const item = Game.buildItem(heldItem);
     item.position.y = Game.world.heightAt(0, 0) + 0.95;
     scene.add(item);
@@ -95,12 +171,237 @@
   }
   let triangles = 0;
   scene.traverse(function (m) { if (m.geometry) triangles += m.geometry.attributes.position.count / 3; });
-  document.getElementById("info").textContent = Math.round(triangles / count) + " triangles";
   Game.world.show(scene, screen.renderer, true);
 
-  const radius = (def.labRadius || 12) * (count > 1 ? 1.3 : 1) * Number(q.get("zoom") || 1);
+  // ---- Camera: orbits a target point -------------------------------
+  // Turns by itself until you drag (or press Space). The view can be
+  // copied as a link (C), so a report can point at exactly this sight.
+  const base = (def.labRadius || 12) * (count > 1 ? 1.3 : 1);
   const groundY = Game.world.heightAt(at[0], at[1]);
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 300);
+  const pan = (q.get("target") || "0,0,0").split(",").map(Number); // offset from the model's own target
+  const view = { angle: 0.6, up: 0.3, zoom: 1, spin: true, pan: new THREE.Vector3(pan[0] || 0, pan[1] || 0, pan[2] || 0) };
+  function resetView() {
+    view.angle = q.has("angle") ? Number(q.get("angle")) : 0.6;
+    view.up = Math.atan(Number(q.get("up") || 0.3)); // elevation, radians
+    view.zoom = Number(q.get("zoom") || 1);
+    view.pan.set(pan[0] || 0, pan[1] || 0, pan[2] || 0);
+  }
+  resetView();
+  view.spin = !q.has("angle") && !q.has("still");
+
+  // Animation: rigs move, the world's wind blows. K stops it all.
+  let paused = q.has("phase") || q.has("rear") || q.has("hit"), stepBy = 0, t = 0;
+  if (rigName === "horse") {
+    horse.speed = moving.speed;
+    Game.horseStep(horse, 0);
+    if (q.has("phase")) horse.phase = Number(q.get("phase"));
+  }
+  if (rigName === "farmer") {
+    farmer.speed = moving.speed;
+    farmer.working = !!horse.graze;
+    if (farmer.working && !moving.speed) farmer.work = 1; // already at it
+    if (q.has("look") && !want.look) farmer.lookNow = farmer.look;
+    Game.farmerStep(farmer, 0); // (played up to &phase below, once it can be)
+  }
+
+  // ---- Controls -----------------------------------------------------
+  const canvas = screen.renderer.domElement, panel = document.getElementById("panel");
+  const pointers = new Map();
+  let pinch = 0;
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  canvas.addEventListener("pointerdown", function (e) {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, move: e.button === 2 || e.shiftKey });
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 2) { // pinch to zoom
+      const [a, b] = Array.from(pointers.values()), d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) view.zoom = Game.clamp(view.zoom * pinch / d, 0.08, 4);
+      pinch = d;
+      return;
+    }
+    if (p.move) { // slide the target across the screen
+      const k = base * view.zoom / innerHeight * 1.2;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      view.pan.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+    } else {
+      view.spin = false;
+      view.angle -= dx * 0.008;
+      view.up = Game.clamp(view.up + dy * 0.006, -0.35, 1.5);
+    }
+    showState();
+  });
+  const release = function (e) { pointers.delete(e.pointerId); pinch = 0; };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    view.zoom = Game.clamp(view.zoom * Math.pow(1.0015, e.deltaY), 0.08, 4);
+    showState();
+  }, { passive: false });
+
+  // Holes: the inside of solid models (rigs, and models marked solid)
+  // turns magenta, so any gap between parts stands out.
+  let holes = q.has("holes");
+  function showHoles() { Game.uniforms.uHoles.value = holes ? 1 : 0; }
+  showHoles();
+  const actions = {
+    holes: function () { holes = !holes; showHoles(); flash(holes ? "Holes show magenta" : "Holes off"); },
+    spin: function () { view.spin = !view.spin; },
+    pause: function () { paused = !paused; },
+    back: function () { paused = true; stepBy -= 1 / 60; },
+    forward: function () { paused = true; stepBy += 1 / 60; },
+    reset: function () { resetView(); },
+    help: function () { const h = document.getElementById("help"); h.hidden = !h.hidden; },
+    copy: function () {
+      const link = viewLink();
+      (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () {
+        flash("View link copied");
+      }, function () { prompt("Copy this link:", link); });
+    },
+  };
+  addEventListener("keydown", function (e) {
+    const key = { Space: "spin", KeyK: "pause", Comma: "back", Period: "forward", KeyR: "reset", KeyC: "copy", KeyH: "help", KeyV: "holes" }[e.code];
+    if (!key || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    actions[key]();
+    showState();
+  });
+  panel.addEventListener("click", function (e) {
+    const b = e.target.closest("button");
+    if (!b) return;
+    actions[b.dataset.do]();
+    b.blur();
+    showState();
+  });
+
+  // Everything that makes this exact picture, as a link.
+  function viewLink() {
+    const out = new URLSearchParams(location.search);
+    out.set("angle", (((view.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)).toFixed(3));
+    out.set("up", Math.tan(view.up).toFixed(3));
+    out.set("zoom", view.zoom.toFixed(3));
+    if (view.pan.lengthSq() > 1e-6) out.set("target", view.pan.toArray().map(function (v) { return v.toFixed(2); }).join(","));
+    else out.delete("target");
+    if (rig) {
+      setOrDrop(out, "speed", want.speed, 0);
+      setOrDrop(out, "graze", want.graze, 0);
+      setOrDrop(out, "circle", want.circle, 0);
+      setOrDrop(out, "slow", want.slow, 1);
+    }
+    if (rigName === "horse" && paused) out.set("phase", Game.anim.wrap(horse.phase).toFixed(3));
+    else if (rigName === "farmer" && paused) out.set("phase", Game.anim.wrap(want.graze ? farmer.workT : farmer.phase).toFixed(3));
+    else out.delete("phase");
+    if (rigName === "farmer") {
+      if (want.look) out.set("look", "round");
+      else if (Math.abs(farmer.look) > 1e-3) out.set("look", farmer.look.toFixed(2));
+      else out.delete("look");
+    }
+    return location.origin + location.pathname + "?" + out.toString().replace(/%2C/g, ",");
+  }
+  function setOrDrop(out, key, value, none) {
+    if (value === none) out.delete(key); else out.set(key, String(+value.toFixed(3)));
+  }
+  function A_approach(v, to, by) { return v < to ? Math.min(to, v + by) : Math.max(to, v - by); }
+
+  // Motion buttons (rigs only): speed, grazing, going round, slow motion.
+  const motion = document.getElementById("motion");
+  if (rig) {
+    motion.hidden = false;
+    // A rig may name its own gaits (labSpeeds) and what its "graze"
+    // button does (labAct).
+    if (def.labSpeeds) {
+      motion.querySelectorAll("[data-speed]").forEach(function (b) { b.remove(); });
+      def.labSpeeds.slice().reverse().forEach(function (g) {
+        const b = document.createElement("button");
+        b.dataset.speed = g[1];
+        b.textContent = g[0];
+        motion.prepend(b);
+      });
+    }
+    if (def.labAct) motion.querySelector('[data-toggle="graze"]').textContent = def.labAct;
+    if (rigName !== "horse") {
+      if (!def.labAct) motion.querySelector('[data-toggle="graze"]').remove();
+      motion.querySelector("[data-do-hit]").remove();
+      motion.querySelector("[data-do-rear]").remove();
+    }
+    if (rigName !== "farmer") motion.querySelector('[data-toggle="look"]').remove();
+    let hitFrom = -1;
+    motion.addEventListener("click", function (e) {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.speed != null) {
+        want.speed = Number(b.dataset.speed);
+        if (want.speed && want.graze) want.graze = 0; // head up to go
+      } else if (b.dataset.toggle === "graze") {
+        want.graze = want.graze ? 0 : 1;
+        if (want.graze) want.speed = 0;
+      } else if (b.dataset.toggle === "circle") want.circle = want.circle ? 0 : 8;
+      else if (b.dataset.toggle === "look") { want.look = !want.look; if (!want.look) farmer.look = 0; }
+      else if (b.dataset.toggle === "slow") want.slow = want.slow < 1 ? 1 : 0.25;
+      else if (b.dataset.doHit != null) { // from the left, then the right, ...
+        hitFrom = -hitFrom;
+        Game.horseHit(horse, hitFrom);
+        want.graze = 0; // a struck horse doesn't go on grazing
+        if (paused) paused = false;
+        flash("Hit from the " + (hitFrom > 0 ? "left" : "right"));
+      } else if (b.dataset.doRear != null) {
+        want.speed = 0; want.graze = 0; // it rears standing, head up
+        Game.horseRear(horse);
+        if (paused) paused = false;
+      }
+      if (paused && (b.dataset.speed != null || b.dataset.toggle === "graze")) paused = false;
+      b.blur();
+      showState();
+    });
+  }
+  addEventListener("keydown", function (e) {
+    if (!rig || e.metaKey || e.ctrlKey) return;
+    const i = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
+    if (i >= 0) motion.querySelectorAll("[data-speed]")[i].click();
+    const act = motion.querySelector('[data-toggle="graze"]');
+    if (e.code === "KeyG" && act) act.click();
+    if (e.code === "KeyJ" && rigName === "farmer") motion.querySelector('[data-toggle="look"]').click();
+    if (e.code === "KeyX" && rigName === "horse") motion.querySelector("[data-do-hit]").click();
+    if (e.code === "KeyU" && rigName === "horse") motion.querySelector("[data-do-rear]").click();
+    if (e.code === "KeyO") motion.querySelector('[data-toggle="circle"]').click();
+    if (e.code === "KeyL") motion.querySelector('[data-toggle="slow"]').click();
+  });
+  let flashUntil = 0, flashText = "";
+  function flash(text) { flashText = text; flashUntil = performance.now() + 1500; showState(); }
+  function showState() {
+    panel.querySelector('[data-do="spin"]').textContent = view.spin ? "Stop spinning" : "Spin";
+    panel.querySelector('[data-do="pause"]').textContent = paused ? "Play" : "Pause";
+    if (rig) {
+      motion.querySelectorAll("[data-speed]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.speed) === want.speed); });
+      const g = motion.querySelector('[data-toggle="graze"]');
+      if (g) g.classList.toggle("on", !!want.graze);
+      motion.querySelector('[data-toggle="circle"]').classList.toggle("on", !!want.circle);
+      const lk = motion.querySelector('[data-toggle="look"]');
+      if (lk) lk.classList.toggle("on", want.look);
+      motion.querySelector('[data-toggle="slow"]').classList.toggle("on", want.slow < 1);
+    }
+    const bits = [Math.round(triangles / count) + " triangles"];
+    if (rig) bits.push("speed " + moving.speed.toFixed(1) + " m/s");
+    if (rigName === "horse") bits.push("phase " + Game.anim.wrap(horse.phase).toFixed(3) + (horse.trot > 0.5 ? " (trot)" : horse.moving > 0.3 ? " (walk)" : ""));
+    if (rigName === "farmer") bits.push((farmer.work > 0.5 ? "stroke " + Game.anim.wrap(farmer.workT).toFixed(3) : "phase " + Game.anim.wrap(farmer.phase).toFixed(3)) + "  look " + farmer.lookNow.toFixed(2));
+    bits.push("angle " + (((view.angle % 6.283) + 6.283) % 6.283).toFixed(2) + "  up " + Math.tan(view.up).toFixed(2) + "  zoom " + view.zoom.toFixed(2));
+    if (performance.now() < flashUntil) bits.push(flashText);
+    document.getElementById("info").innerHTML = bits.join("<br>");
+  }
+  document.getElementById("help").textContent =
+    "drag: turn\nwheel/pinch: zoom\nright-drag or shift-drag: move\nSpace: spin  K: pause\n, and . : one frame back / on\nR: reset view  C: copy view link  H: hide this\nV: show holes (inside faces magenta)" +
+    (rig ? "\n" + (def.labSpeeds ? "1-" + def.labSpeeds.length + ": " + def.labSpeeds.map(function (g) { return g[0].toLowerCase(); }).join(" / ")
+      : "1-6: stand / back / walk / slow trot / trot / fast trot") + "\n" +
+      (rigName === "horse" ? "G: graze  X: hit  U: rear up  " : def.labAct ? "G: " + def.labAct.toLowerCase() + "  " : "") +
+      (rigName === "farmer" ? "J: look round  " : "") + "O: go round  L: slow motion" : "");
+
   function resize() {
     camera.aspect = screen.resize(Number(q.get("lines") || 240));
     camera.updateProjectionMatrix();
@@ -108,15 +409,175 @@
   addEventListener("resize", resize);
   resize();
   const clock = new THREE.Clock();
+  let shown = 0;
+  // Puts the camera on its orbit round the model (or the moving rig).
+  function placeCamera(angle, up) {
+    const cx = rig ? moving.x : at[0], cz = rig ? moving.z : at[1], cy = rig ? rig.root.position.y : groundY;
+    const target = new THREE.Vector3(cx, cy + (def.labTargetY || 1), cz).add(view.pan);
+    const dist = base * view.zoom * 1.044;
+    camera.position.set(
+      target.x + Math.sin(angle) * Math.cos(up) * dist,
+      target.y + Math.sin(up) * dist,
+      target.z + Math.cos(angle) * Math.cos(up) * dist);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
+
+  // Moves the rig on by `step` seconds of its own time and poses it.
+  function stepRig(step) {
+    // Ease towards the chosen speed and head height (in rig time, so
+    // frame stepping steps through a change too).
+    moving.speed = A_approach(moving.speed, want.speed, 2.2 * step);
+    horse.graze = A_approach(horse.graze, want.graze, 0.7 * step);
+    if (want.circle !== moving.circle) {
+      moving.circle = want.circle;
+      if (!moving.circle) { moving.x = at[0]; moving.z = at[1]; moving.heading = 0; }
+    }
+    if (moving.circle) { // round and round, anticlockwise from above
+      moving.angle += moving.speed * step / moving.circle;
+      moving.x = at[0] + Math.cos(moving.angle) * moving.circle;
+      moving.z = at[1] - Math.sin(moving.angle) * moving.circle;
+      moving.heading = moving.angle + Math.PI;
+    }
+    const root = rig.root, c = Math.cos(moving.heading), s = Math.sin(moving.heading);
+    root.position.set(moving.x, Game.world.heightAt(moving.x, moving.z), moving.z);
+    root.rotation.y = moving.heading;
+    const ground = function (lx, lz) {
+      return Game.world.heightAt(moving.x + lx * c + lz * s, moving.z - lx * s + lz * c) - root.position.y;
+    };
+    if (rigName === "horse") {
+      horse.speed = moving.speed;
+      horse.ground = ground;
+      Game.horseStep(horse, step);
+      if (horse.cry && step > 0 && !sheet) Game.sound.preview("scream");
+    } else if (rigName === "farmer") {
+      farmer.speed = moving.speed;
+      farmer.working = !!want.graze;
+      if (want.look) farmer.look = Math.sin(t * 0.8) * 1.1;
+      farmer.ground = ground;
+      Game.farmerStep(farmer, step);
+    } else if (rigName === "wagon") {
+      ["RL", "RR", "FL", "FR"].forEach(function (k) {
+        wheels.spin[k] += moving.speed * step / (k[0] === "R" ? Game.wagonSize.rearR : Game.wagonSize.frontR);
+      });
+      wheels.steer = Number(q.get("steer") || 0);
+    }
+    rig.def.pose(rig, rigName === "horse" ? horse : rigName === "farmer" ? farmer : wheels);
+  }
+
+  // The farmer's feet are where his steps have taken them, so he is
+  // played into what he is doing rather than put there: a few seconds of
+  // it, then on to the moment asked for (his stride, or his stroke).
+  const farmerAt = function () { return Game.anim.wrap(farmer.work > 0.5 ? farmer.workT : farmer.phase); };
+  function farmerTo(u) {
+    for (let i = 0; i < 2000; i++) {
+      const d = Game.anim.wrap(u - farmerAt());
+      if (d < 0.004 || d > 0.996) return;
+      t += 1 / 240; stepRig(1 / 240);
+    }
+  }
+  if (rigName === "farmer") {
+    moving.speed = want.speed;
+    for (let i = 0; i < 240; i++) { t += 1 / 60; stepRig(1 / 60); }
+    if (q.has("phase")) farmerTo(Number(q.get("phase")));
+    stepRig(0);
+  }
+
+  // ---- Contact sheet -------------------------------------------------
+  // A whole movement in one picture, to look for anything odd:
+  //   &sheet=8              eight moments of one cycle (the stride, or
+  //                         the hoe's stroke), left to right
+  //   &views=1.571,0        one row per camera angle (default: from his
+  //                         left side, and from the front)
+  //   &sheet=12&over=3      twelve moments across three seconds from the
+  //   &at=1:speed=4         start, with changes on the way (seconds:
+  //                         key=value, comma-separated; keys speed, graze)
+  // &check (farmer): play every animation and change between them and
+  // list every fault found (dev/rig-check.js), over the view.
+  if (rigName === "farmer" && q.has("check")) {
+    const box = document.createElement("pre");
+    box.style.cssText = "position:fixed;left:12px;top:60px;z-index:6;background:#000c;color:#e8dcc0;padding:8px;font:12px monospace;max-height:80vh;overflow:auto";
+    box.textContent = "Checking...";
+    document.body.appendChild(box);
+    setTimeout(function () { box.textContent = Game.reportFarmer(q.get("check") || undefined); }, 50);
+  }
+  const sheet = rig && q.has("sheet") ? Math.max(1, Number(q.get("sheet")) || 8) : 0;
+  if (sheet) {
+    const views = (q.get("views") || "1.571,0").split(",").map(Number);
+    const over = Number(q.get("over") || 0);
+    const changes = (q.get("at") || "").split(",").filter(Boolean).map(function (e) {
+      const m = e.split(":"), kv = m[1].split("=");
+      return { t: Number(m[0]), key: kv[0], value: Number(kv[1]) };
+    });
+    const src = screen.renderer.domElement;
+    // Upright cells, cropped from the middle of each picture.
+    const cellW = Math.floor(innerWidth / sheet), cellH = Math.floor(Math.min(cellW * 1.5, innerHeight / views.length));
+    const cropW = src.height * cellW / cellH, cropX = (src.width - cropW) / 2;
+    const out = document.createElement("canvas");
+    out.width = cellW * sheet;
+    out.height = cellH * views.length;
+    out.style.cssText = "position:fixed;left:0;top:0;z-index:5;image-rendering:pixelated;background:#222;width:" + out.width + "px;height:" + out.height + "px";
+    const g = out.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.font = "11px monospace";
+    let clockT = 0;
+    if (!over) moving.speed = want.speed; // straight into the movement
+    for (let i = 0; i < sheet; i++) {
+      let label;
+      if (over) {
+        const until = over * i / Math.max(1, sheet - 1), dt = 1 / 60;
+        while (clockT < until - 1e-9) {
+          changes.forEach(function (c) { if (c.t > clockT - 1e-9 && c.t <= clockT + dt - 1e-9) want[c.key] = c.value; });
+          const step = Math.min(dt, until - clockT);
+          clockT += step; t += step;
+          stepRig(step);
+        }
+        stepRig(0);
+        label = clockT.toFixed(2) + " s";
+      } else {
+        const u = i / sheet;
+        if (rigName === "farmer") { // played through one cycle, from its start
+          if (i === 0) farmerTo(0);
+          else {
+            const until = Game.farmerCycle(farmer) / sheet;
+            for (let k = 0; k < 8; k++) { t += until / 8; stepRig(until / 8); }
+          }
+          stepRig(0);
+          label = (farmer.work > 0.5 ? "stroke " : "phase ") + farmerAt().toFixed(3);
+        } else {
+          horse.phase = u;
+          if (rigName === "horse") { horse.speed = moving.speed; Game.horseStep(horse, 0); }
+          stepRig(0);
+          label = "phase " + u.toFixed(3);
+        }
+      }
+      views.forEach(function (angle, row) {
+        placeCamera(angle, view.up);
+        Game.world.update(0, t, camera);
+        screen.render(scene, camera);
+        g.drawImage(src, cropX, 0, cropW, src.height, i * cellW, row * cellH, cellW, cellH);
+        g.fillStyle = "#000a"; g.fillRect(i * cellW, row * cellH, cellW, 14);
+        g.fillStyle = "#e8dcc0"; g.fillText(label + "  @" + angle.toFixed(2), i * cellW + 3, row * cellH + 11);
+        g.strokeStyle = "#000"; g.strokeRect(i * cellW + 0.5, row * cellH + 0.5, cellW, cellH);
+      });
+    }
+    document.body.appendChild(out);
+    return;
+  }
+
   (function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    const a = q.has("angle") ? Number(q.get("angle")) : 0.6 + t * 0.35;
-    camera.position.set(at[0] + Math.sin(a) * radius, groundY + radius * Number(q.get("up") || 0.3), at[1] + Math.cos(a) * radius);
-    camera.lookAt(at[0], groundY + (def.labTargetY || 1), at[1]);
+    const real = Math.min(clock.getDelta(), 0.05);
+    const dt = paused ? stepBy : real;
+    stepBy = 0;
+    t += dt;
+    if (view.spin) view.angle += real * 0.35;
+    placeCamera(view.angle, view.up);
     if (heldItem && Game.items[heldItem].animate) Game.items[heldItem].animate(t);
+    if (rig) stepRig(dt * want.slow);
     Game.world.update(dt, t, camera);
     screen.render(scene, camera);
+    if (++shown % 10 === 0) showState(); // phase and angle move by themselves
   })();
 })();
 </script>

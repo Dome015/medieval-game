@@ -5,6 +5,11 @@
 // A placed object in a map file looks like:
 //   { id, type, x, z, rotY, scale, seed, params }
 //
+// A model that stands on a few points, rather than on a foundation,
+// lists them as `rest: [[x, y, z], ...]` (y = 0 where it touches): it
+// is then tilted to the slope and lifted so none of them sinks (see
+// Game.settle below; `maxTilt` limits the lean, default 0.6 rad).
+//
 // A model's build(b, site, params) draws around its own origin, with
 // the ground at y = 0 and its front facing +z:
 //   b     the mesh builder (js/builder.js)
@@ -120,6 +125,63 @@
     return site;
   }
 
+  // ---- Resting on the ground --------------------------------------
+  // One rule for anything that stands on a few points (wheels, feet,
+  // the corners of a crate): tilt it to fit the ground under those
+  // points, then lift it just enough that none of them is below the
+  // ground. On a twisted patch some points float a little; none sinks.
+  //
+  // contacts: [[lx, ly, lz], ...] in the thing's own space (front +z),
+  // usually with ly = 0 where it meets the ground. The tilt goes into
+  // rotation (pitch, rotY, roll) with rotation.order "YXZ".
+  const tiltQ = new THREE.Quaternion(), tiltE = new THREE.Euler(), tiltV = new THREE.Vector3();
+  Game.settle = {
+    // The tilt of the plane that best fits the ground under the contacts.
+    fit: function (x, z, rotY, contacts, scale, maxTilt) {
+      const k = scale || 1, c = Math.cos(rotY), s = Math.sin(rotY), n = contacts.length;
+      let mx = 0, mz = 0, mh = 0;
+      const pts = contacts.map(function (p) {
+        const lx = p[0] * k, lz = p[2] * k;
+        const h = Game.world.heightAt(x + lx * c + lz * s, z - lx * s + lz * c);
+        mx += lx; mz += lz; mh += h;
+        return [lx, lz, h];
+      });
+      mx /= n; mz /= n; mh /= n;
+      let xx = 0, xz = 0, zz = 0, xh = 0, zh = 0;
+      pts.forEach(function (p) {
+        const dx = p[0] - mx, dz = p[1] - mz, dh = p[2] - mh;
+        xx += dx * dx; xz += dx * dz; zz += dz * dz; xh += dx * dh; zh += dz * dh;
+      });
+      // Slopes across (b) and along (c); with the points all in a line,
+      // only the slope along that line is known.
+      const det = xx * zz - xz * xz;
+      let b = 0, along = 0;
+      if (det > 1e-9) { b = (xh * zz - zh * xz) / det; along = (zh * xx - xh * xz) / det; }
+      else { b = xx > 1e-9 ? xh / xx : 0; along = zz > 1e-9 ? zh / zz : 0; }
+      const most = maxTilt == null ? 0.6 : maxTilt;
+      const pitch = Game.clamp(-Math.atan(along), -most, most);
+      return { pitch: pitch, roll: Game.clamp(Math.atan(b * Math.cos(pitch)), -most, most) };
+    },
+    // The lowest height that keeps every contact on or above the ground.
+    lift: function (x, z, rotY, pitch, roll, contacts, scale) {
+      const k = scale || 1;
+      tiltQ.setFromEuler(tiltE.set(pitch, rotY, roll, "YXZ"));
+      let y = -Infinity;
+      for (let i = 0; i < contacts.length; i++) {
+        const p = contacts[i];
+        tiltV.set(p[0] * k, p[1] * k, p[2] * k).applyQuaternion(tiltQ);
+        y = Math.max(y, Game.world.heightAt(x + tiltV.x, z + tiltV.z) - tiltV.y);
+      }
+      return y;
+    },
+    // Both at once: { y, pitch, roll }.
+    rest: function (x, z, rotY, contacts, scale, maxTilt) {
+      const t = this.fit(x, z, rotY, contacts, scale, maxTilt);
+      t.y = this.lift(x, z, rotY, t.pitch, t.roll, contacts, scale);
+      return t;
+    },
+  };
+
   // Build one placed object into the scene. Returns its root group,
   // tagged with userData.objectId for editor picking.
   Game.buildModel = function (scene, obj) {
@@ -132,8 +194,20 @@
     group.position.set(obj.x, Game.world.heightAt(obj.x, obj.z), obj.z);
     group.rotation.y = obj.rotY || 0;
     group.scale.setScalar(obj.scale || 1);
+    // Models that stand on a few points (def.rest) lean with the slope
+    // and never sink a corner or a wheel; the rest stay upright and deal
+    // with slopes themselves (foundations, through site.ground).
+    if (def.rest) {
+      const t = Game.settle.rest(obj.x, obj.z, obj.rotY || 0, def.rest, obj.scale || 1, def.maxTilt);
+      group.position.y = t.y;
+      group.rotation.order = "YXZ";
+      group.rotation.set(t.pitch, obj.rotY || 0, t.roll);
+    }
     Game.withSeed(obj.seed || 1, function () {
       const b = new Game.Builder();
+      b.solid = !!def.solid;
+      b.smooth = !!def.smooth;
+      b.crease = def.crease;
       def.build(b, makeSite(group, obj), Object.assign({}, def.defaults, obj.params));
       b.finish(group);
     });

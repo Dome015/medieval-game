@@ -14,31 +14,49 @@ counted, and at a map's first stop the land is already there.
 5. Moving creatures
 6. Editor: terrain, roads, world map, then the rest
 
-## Now (after step 3)
+## Now (after step 3, and the atlas)
 
-Worst frame per map, in ms. Every stretch is played three times and the
-middle time of each frame counts, as other programs disturb the test.
-These are the latest results for each map, not all from one run; small
-changes to the ground shader came after the runs marked *.
+Worst frame per map, in ms, from one run of all maps with nothing else
+drawing on the machine. Every stretch is played three times and the
+middle time of each frame counts.
 
-| Map | Before | Now | |
-|---|---|---|---|
-| prototype | 12.6 | 4.2 | pass |
-| test-wide | 151 | 5.2 | pass |
-| test-forest * | 1,918 | 6.6 | pass |
-| test-town * | 19.3 | 7.9 | pass |
-| test-crowd * | 10.2 | 7.7 | pass |
-| test-everything * | 1,676 | 11.9 | **fail**: 37 of 3,480 frames over 8 ms |
+| Map | Before step 3 | After step 3 | Now | Draws now | |
+|---|---|---|---|---|---|
+| prototype | 12.6 | 4.2 | 3.9 | 203 | pass |
+| test-wide | 151 | 5.2 | 7.0 | 322-510 | pass |
+| test-forest | 1,918 | 6.6 | 7.7 | 281-479 | pass |
+| test-town | 19.3 | 7.9 | 5.9 | 161-189 | pass |
+| test-crowd | 10.2 | 7.7 | 5.0 | 125-135 | pass |
+| test-everything | 1,676 | 11.9 | 8.8 | 316-536 | **fail**: 2 of 3,480 frames over 8 ms (was 37) |
 
-test-everything has a town, packed forest and 2,000 walkers in one
-place. Its average is 4-6.5 ms and no single part stands out. The
-stand-in walkers take about 1.5 ms of it: look again after step 5.
+Average frames are 2-5 ms everywhere. The worst frames move by a few
+ms between runs of the same code: a browser drawing in another window,
+or any busy program, is enough to fail a map. Close them first.
 
-On a busy computer single runs of the other maps can fail as well.
-Land was never finished too late ("late" is 0 everywhere), and memory
-stays level. Jumping to a new place takes 0.1-1 s.
+### The atlas
 
-How it works is described at the top of `js/world/core.js`.
+All textures sit in one picture (`Game.atlas`, js/builder.js). Merged
+scenery draws a square in two to four calls (one side or both, things
+in the wind, and far off windows and doors) instead of one per
+texture, and a tree shape is one call instead of one per texture. New
+models and textures no longer add draws.
+
+On test-wide, looking round once everything is built:
+
+| Stop | Draws before | Draws after | Sending draws (CPU) before | after |
+|---|---|---|---|---|
+| village | 518 | 302 | 0.9-1.1 ms | 0.5-1.0 ms |
+| open country | 804 | 510 | 1.0-1.3 ms | 0.6 ms |
+| wood | 835 | 501 | 1.4-1.9 ms | 0.7-1.0 ms |
+
+Two things to keep: the shader reads nothing from the atlas table per
+corner (an earlier try that did made dense forest 1-2 ms slower: forests
+are mostly corners), and how far tree models reach is a uniform, so
+the three wood densities share one shader instead of compiling two
+more the first time one walks into a dense wood.
+
+What is left, steady, on test-wide: the ground about 1 ms, tree models
+0.6-1.5 ms in woods, tree pictures 0.3-0.9 ms.
 
 ## Starting point (after step 2)
 

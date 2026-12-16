@@ -4,6 +4,9 @@ Game.defineLocation("prototype", "village", {
   "version": 2,
   "name": "The Road to the Village",
   "spawn": {"x":4.45,"z":40,"yaw":0},
+  "wagons": [
+    {"x":6.4,"z":34,"rotY":3.14159}
+  ],
   "waters": [
     {"x":17,"z":4,"radius":5.5,"y":-0.16}
   ],

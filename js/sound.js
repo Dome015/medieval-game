@@ -124,6 +124,20 @@
           return sum + Math.sin(TAU * 392 * p[0] * t) * p[1] * Math.exp(-t * p[2]);
         }, 0) + rnd() * Math.exp(-t * 90);
     })];
+    // Hooves: a hollow knock on a beaten road, a dull thump on turf.
+    bank.clop = times(4, function () {
+      const f = band(3), hz = Game.rand(600, 760), knock = Game.rand(380, 470);
+      return sample(0.16, function (t) {
+        return thump(t, knock, 55) * 0.9 + f(rnd(), hz) * Math.exp(-t * 70) * 0.8;
+      });
+    });
+    bank.hoofSoft = times(4, function () {
+      const f = band(0.8), hz = Game.rand(260, 340);
+      return sample(0.2, function (t) {
+        return thump(t, Game.rand(150, 180), 30) * 0.7 + f(rnd(), hz - t * 400) * Math.min(1, t / 0.01) * Math.exp(-t * 26);
+      });
+    });
+    bank.thud = [sample(0.4, function (t) { return thump(t, 95, 14) + rnd() * 0.4 * Math.exp(-t * 60); })];
     bank.click = [sample(0.07, function (t) { return thump(t, 420, 60) + rnd() * 0.3 * Math.exp(-t * 160); })];
     bank.shutter = [sample(0.16, function (t) {
       return rnd() * (Math.exp(-t * 130) + (t > 0.08 ? 0.8 * Math.exp(-(t - 0.08) * 110) : 0));
@@ -141,6 +155,74 @@
       pop *= 0.975;
       return f1(rnd(), 150) * 0.9 + f2(rnd(), 1500) * (pop + 0.05);
     })];
+    // Iron tyres on a dirt road: a low grumble, wheels knocking over
+    // stones now and then, and a few creaks of the bed. A creak is wood
+    // sticking and slipping: a slow, uneven train of clicks through the
+    // hollow of the boards, not a tone, so it never turns into a beep.
+    const r1 = band(1.2), r2 = band(3), r3 = band(1.5);
+    const creaks = [[0.7, 0.34, 55, 520], [3.3, 0.22, 80, 640], [5.6, 0.3, 45, 450]]; // at, seconds, clicks/s, body Hz
+    let knock = 0, slip = 0, lastClick = 0;
+    bank.rumble = [loop(7, function (t) {
+      if (Game.rng() < 3 / RATE) knock = Game.rand(0.5, 1.2);
+      knock *= Math.exp(-28 / RATE);
+      let creak = 0, body = 550;
+      creaks.forEach(function (c) {
+        const u = (t - c[0]) / c[1];
+        if (u <= 0 || u >= 1) return;
+        body = c[3];
+        const click = Math.floor(t * c[2] * (1 + 0.25 * Math.sin(u * 9)));
+        if (click !== lastClick) { lastClick = click; slip = Game.rand(0.4, 1); }
+        creak = Math.sin(Math.PI * u) * slip;
+      });
+      slip *= Math.exp(-900 / RATE);
+      return r1(rnd(), 95 + 25 * Math.sin(TAU * t * 2)) * 1.2 +
+        r3(rnd(), 170) * knock * 0.9 +
+        r2(rnd() * creak, body) * 0.6;
+    })];
+
+    // The horse: a snort (air blown out through the nose, lips
+    // fluttering), a grunt (a short low voice, as with effort), and a
+    // nicker (a low, soft "huh-huh-huh").
+    bank.snort = times(3, function () {
+      const f = band(1.4), hz = Game.rand(700, 950), flutter = Game.rand(22, 32), long = Game.rand(0.45, 0.7);
+      return sample(long, function (t) {
+        const u = t / long, env = Math.min(1, t / 0.03) * Math.pow(1 - u, 1.6);
+        return f(rnd(), hz - u * 300) * env * (0.55 + 0.45 * Math.sin(TAU * flutter * t));
+      });
+    });
+    const voiced = function (seconds, pitch, drop, beats) {
+      const f = band(2), g = band(4), breath = band(1);
+      let phase = 0;
+      return sample(seconds, function (t) {
+        const u = t / seconds;
+        phase += (pitch - drop * u) * (1 + 0.04 * rnd()) / RATE;
+        const saw = (phase % 1) * 2 - 1;
+        const pulse = beats ? Math.pow(0.5 + 0.5 * Math.cos(TAU * beats * t), 2) : 1;
+        const env = Math.min(1, t / 0.04) * Math.pow(1 - u, 1.2) * pulse;
+        return (f(saw, 380) + g(saw, 900) * 0.35 + breath(rnd(), 600) * 0.35) * env;
+      });
+    };
+    // A rearing horse's scream: a high, shrill whinny falling away in a
+    // shaking warble, two rough voices beating together, ending in a
+    // rattling flutter low in the throat.
+    bank.scream = times(2, function () {
+      const T = Game.rand(1.35, 1.6), top = Game.rand(880, 990);
+      const f1 = band(3), f2 = band(4), f3 = band(1.2), air = band(0.8);
+      let p1 = 0, p2 = 0;
+      return sample(T, function (t) {
+        const u = t / T, rise = Math.min(1, t / 0.08);
+        const fall = u < 0.7 ? 1 - 0.5 * (u / 0.7) : 0.5 - 0.2 * ((u - 0.7) / 0.3);
+        const warble = 1 + (0.04 + 0.1 * u) * Math.sin(TAU * (10 + 4 * u) * t);
+        const hz = top * (0.75 + 0.25 * rise) * fall * warble;
+        p1 += hz / RATE; p2 += hz * 1.013 / RATE;
+        const voice = (p1 % 1) * 2 - 1 + 0.6 * ((p2 % 1) * 2 - 1) + rnd() * 0.35;
+        const rattle = u > 0.65 ? 0.55 + 0.45 * Math.sin(TAU * 15 * t) : 1;
+        const env = Math.min(1, t / 0.05) * Math.pow(1 - u, 0.6) * rattle;
+        return (f1(voice, hz) * 0.8 + f3(voice, 1100) * 0.6 + f2(voice, 2400) * 0.5 + air(rnd(), 1800) * 0.25) * env;
+      });
+    });
+    bank.grunt = times(3, function () { return voiced(Game.rand(0.3, 0.45), Game.rand(85, 110), 20, 0); });
+    bank.nicker = times(2, function () { return voiced(Game.rand(0.7, 0.9), Game.rand(110, 135), 25, Game.rand(7, 9)); });
     const l1 = band(4);
     bank.lapping = [loop(6, function (t) {
       const wave = Math.pow(0.5 + 0.5 * Math.sin(TAU * t / 2), 3) + 0.5 * Math.pow(0.5 + 0.5 * Math.sin(TAU * t / 1.5 + 2), 4);
@@ -172,11 +254,11 @@
           return buffer;
         });
       });
-      ["wind", "fire", "lapping"].forEach(function (name) {
+      ["wind", "fire", "lapping", "rumble"].forEach(function (name) {
         loops[name] = voice(bank[name][0], 0, true);
       });
       // The chapel rings at six, noon and six.
-      [[6, 3], [12, 5], [18, 3]].forEach(function (b) {
+      if (Game.time) [[6, 3], [12, 5], [18, 3]].forEach(function (b) {
         Game.time.at(b[0], function () { for (let i = 0; i < b[1]; i++) tolls.push(time + i * 2.3); });
       });
     }
@@ -282,6 +364,8 @@
     const pond = water ? heard(water, water.radius + 11.5) : { level: 0, side: 0 };
     setLoop("fire", fire.level * 2.2, fire.side);
     setLoop("lapping", pond.level * 0.3, pond.side);
+    const cart = Game.wagons && Game.wagons.rumble(ear), wheels = cart ? heard(cart, 40) : null;
+    setLoop("rumble", cart ? cart.level * (Game.player.riding ? 0.32 : 0.5 * wheels.level) : 0, wheels ? wheels.side : 0);
 
     // Crows by day, an owl after dark, from somewhere around you.
     nextCall -= dt;
@@ -301,7 +385,20 @@
 
   Game.sound = {
     play: play,
+    // Hooves coming down at x, z: `count` of them at once.
+    hoof: function (x, z, trot, count) {
+      const name = Game.world.groundAt(x, z, 0) > 0.5 && Game.world.groundAt(x, z, 1) < 0.55 ? "clop" : "hoofSoft";
+      play(name, (0.22 + trot * 0.12) * Math.min(1.5, count), { x: x, z: z }, 45);
+    },
     update: update,
+    // For dev pages with no world (the model lab): play a sound as it is,
+    // at full volume.
+    preview: function (name, volume) {
+      unlock();
+      if (!ctx) return;
+      master.gain.value = 1;
+      play(name, volume == null ? 0.6 : volume);
+    },
     get muted() { return muted; },
     get state() { return { ctx: ctx, master: master, bank: bank, loops: loops }; }, // for testing
     toggle: function () {

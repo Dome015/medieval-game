@@ -39,6 +39,7 @@
     amber: ["#3a1a08", "#7a3a0e", "#b9661c", "#e09a3c", "#f3cf7c"],
     skin: ["#2a1d16", "#4a3427", "#6e503c", "#8f6c52", "#a98568"],
     ember: ["#1a0805", "#4a1207", "#932c0c", "#d8641a", "#f6b04a"],
+    bay: ["#140e0b", "#22170f", "#332216", "#46301e", "#5a3f28", "#6f5034"],
   };
   Object.keys(RAMPS).forEach(function (name) {
     RAMPS[name] = RAMPS[name].map(function (hex) {
@@ -58,6 +59,11 @@
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     const image = ctx.createImageData(w, h);
+    // options.dither: how strongly shades between two of the ramp's
+    // colours are dithered (default 0.6); low makes flatter patches.
+    // options.blend: no stepping at all, shades in between are mixed
+    // (for faces and figures, where steps read as blotches).
+    const dither = options.dither == null ? 0.6 : options.dither;
     Game.withSeed(Game.hashSeed("tex:" + name), function () {
       const pixel = setup(w, h);
       for (let y = 0; y < h; y++) {
@@ -68,8 +74,13 @@
           // Half-strength dither: breaks up the steps, stays readable.
           const t = Game.clamp(p[1], 0, 1) * (ramp.length - 1);
           const d = (BAYER[(x & 3) + (y & 3) * 4] + 0.5) / 16;
-          const step = Math.min(ramp.length - 1, Math.floor(t + 0.5 + (d - 0.5) * 0.6));
-          const c = ramp[step];
+          let c;
+          if (options.blend) {
+            const lo = Math.min(ramp.length - 2, Math.floor(t)), f = t - lo;
+            c = [0, 1, 2].map(function (j) { return Math.round(ramp[lo][j] + (ramp[lo + 1][j] - ramp[lo][j]) * f); });
+          } else {
+            c = ramp[Math.min(ramp.length - 1, Math.floor(t + 0.5 + (d - 0.5) * dither))];
+          }
           const i = (y * w + x) * 4;
           image.data[i] = c[0];
           image.data[i + 1] = c[1];
@@ -301,6 +312,17 @@
       return ["bark", v];
     };
   });
+  // Alder leaves: a dense, ragged clump of very dark green, a few
+  // gone brown, with holes the sky shows through.
+  Game.defineTexture("alderLeaves", 64, 64, { metres: [2, 2], cutout: true, fit: true }, function (w, h) {
+    const clump = noise(w, h, 5, 5), n = noise(w, h, 24, 24);
+    return function (x, y) {
+      const d = Math.hypot(x - 31.5, (y - 34) * 1.1) / 32;
+      if (d > 0.97 || clump(x, y) * 0.55 + n(x, y) * 0.55 < 0.2 + d * 0.5) return null;
+      const dark = 0.12 + n(x, y + 20) * 0.38 + (1 - y / h) * 0.14;
+      return [n(x + 9, y) > 0.8 ? "rust" : "pine", n(x + 9, y) > 0.8 ? dark * 0.6 : dark];
+    };
+  });
   // Detail that is painted rather than modelled: hoops, battens,
   // spokes, stacked logs.
   Game.defineTexture("barrel", 40, 32, { metres: [1.25, 1] }, function (w, h) {
@@ -487,6 +509,46 @@
   blades("reeds", 32, 48, [1, 1.5], 13, "moss", 0.5, 5, true);
   blades("wheat", 32, 40, [1, 1.25], 24, "straw", 0.6, 5, true);
 
+  // Bracken: fronds arching out from the root, leaflets along each;
+  // half of them already dead and brown.
+  Game.defineTexture("fern", 48, 32, { metres: [1.5, 1], cutout: true, fit: true, wind: true }, function (w, h) {
+    const b = buffer(w, h);
+    for (let i = 0; i < 15; i++) {
+      const side = i % 2 ? 1 : -1, reach = rand(6, 22), rise = rand(12, 29), dead = Game.rng() < 0.45;
+      const ramp = dead ? "straw" : "moss", tone = rand(-0.1, 0.12) - (dead ? 0.08 : 0);
+      for (let t = 0; t <= 1; t += 0.03) {
+        const x = w / 2 + side * reach * t + rand(-0.4, 0.4), y = h - 1 - rise * Math.sin(t * 2.2) * (1 - t * 0.25);
+        b.set(x, y, [ramp, 0.3 + tone]);
+        const leaf = Math.round((1 - t * 0.8) * 4.5);
+        for (let k = 1; k <= leaf; k++) { // leaflets hang off both sides
+          b.set(x - side * k * 0.3, y + k, [ramp, 0.5 + tone - k * 0.06]);
+          b.set(x + side * k * 0.4, y - k * 0.6 + 1, [ramp, 0.42 + tone]);
+        }
+      }
+    }
+    return function (x, y) { return b.get(x, y); };
+  });
+  // Dead weeds: thistle and dock gone to seed, tall dry stalks with a
+  // few dark seed heads and a ragged leaf or two.
+  Game.defineTexture("weeds", 32, 40, { metres: [1, 1.25], cutout: true, fit: true, wind: true }, function (w, h) {
+    const b = buffer(w, h);
+    for (let i = 0; i < 7; i++) {
+      const x = rand(4, w - 5), top = rand(0.45, 1) * (h - 4), l = rand(-4, 4), tone = rand(-0.1, 0.1);
+      const tx = Game.clamp(x + l, 2, w - 3), ty = h - top;
+      b.line(x, h - 1, tx, ty, function (t) { return ["straw", 0.22 + t * 0.35 + tone]; });
+      if (Game.rng() < 0.7) { // a seed head
+        for (let k = 0; k < 4; k++) b.set(tx + (k % 2) - 0.5, ty - 1 + (k >> 1), ["bark", 0.25 + k * 0.05]);
+      } else { // dock: a spike of rusty seeds
+        for (let k = 0; k < 6; k++) b.set(tx + (k % 2), ty + k, ["rust", 0.45 + (k % 3) * 0.1]);
+      }
+      if (Game.rng() < 0.6) { // a hanging dead leaf
+        const ly = h - top * rand(0.2, 0.5);
+        for (let k = 0; k < 3; k++) b.set(x + 1 + k, ly + k * 0.7, ["straw", 0.3 - k * 0.04]);
+      }
+    }
+    return function (x, y) { return b.get(x, y); };
+  });
+
   Game.defineTexture("ivy", 64, 64, { metres: [2, 2], cutout: true, fit: true }, function (w, h) {
     const clump = noise(w, h, 7, 6), n = noise(w, h, 24, 24);
     return function (x, y) {
@@ -535,6 +597,206 @@
   });
   Game.defineTexture("dark", 8, 8, { metres: [1, 1] }, function () {
     return function () { return ["soot", 0]; };
+  });
+
+  // ---- Horse and wagon (js/models/horse.js, wagon.js) --------------
+  // Coat: a dark bay, the hair running along the body.
+  Game.defineTexture("coat", 64, 64, { metres: [2, 2] }, function (w, h) {
+    const big = noise(w, h, 3, 4), hair = noise(w, h, 32, 4);
+    return function (x, y) {
+      return ["bay", 0.55 + (big(x, y) - 0.5) * 0.45 + (hair(x, y) - 0.5) * 0.35];
+    };
+  });
+  // Mane and tail: strands, nearly black.
+  // ---- People ------------------------------------------------------
+  // Weathered skin, blotchy from sun and cold.
+  Game.defineTexture("skin", 16, 16, { metres: [0.3, 0.3] }, function (w, h) {
+    const a = noise(w, h, 4, 4), b = noise(w, h, 8, 8);
+    return function (x, y) { return ["skin", 0.5 + (a(x, y) - 0.5) * 0.35 + (b(x, y) - 0.5) * 0.2]; };
+  });
+  // Faces, painted on the front of a plain head, 16 x 16 from brow to
+  // chin. `beard`: grey and full; otherwise a few days' stubble.
+  function face(beard) {
+    return function (w, h) {
+      const n = noise(w, h, 8, 8);
+      return function (x, y) {
+        const v = n(x, y), side = Math.min(x, w - 1 - x);
+        if (y >= 4 && y <= 5 && side >= 3 && side <= 5) return ["soot", y === 4 ? 0.9 : 0.4]; // eyes in shadow
+        if (y === 3 && side >= 2 && side <= 6) return [beard ? "pale" : "bark", beard ? 0.7 : 0.25]; // brows
+        if (y >= 6 && y <= 10 && side === 7) return ["skin", 0.62]; // the ridge of the nose
+        if (y >= 6 && y <= 10 && side === 6) return ["skin", 0.3];
+        if (beard && y >= 9) return y === 11 && side >= 5 ? ["soot", 0.5] : ["pale", 0.35 + v * 0.45];
+        if (y === 12 && side >= 5) return ["skin", 0.12]; // mouth
+        if (!beard && y >= 10 && side < 7 && v > 0.45) return ["bark", 0.3]; // stubble
+        return ["skin", 0.42 + (v - 0.5) * 0.25 - (side < 2 ? 0.12 : 0)];
+      };
+    };
+  }
+  Game.defineTexture("face", 16, 16, { metres: [0.15, 0.15], fit: true }, face(false));
+  Game.defineTexture("faceOld", 16, 16, { metres: [0.15, 0.15], fit: true }, face(true));
+  // Undyed wool, felted and dirty: tunics and hose.
+  Game.defineTexture("wool", 32, 32, { metres: [0.8, 0.8] }, function (w, h) {
+    const a = noise(w, h, 5, 5), b = noise(w, h, 16, 16);
+    return function (x, y) {
+      const weave = (x + y) % 3 === 0 ? -0.08 : 0;
+      return ["earth", 0.32 + weave + (a(x, y) - 0.5) * 0.35 + (b(x, y) - 0.5) * 0.25 - (y < 5 ? 0.12 : 0)];
+    };
+  });
+  // Coarse linen for a smock: pale once, grey-brown now.
+  Game.defineTexture("linen", 32, 32, { metres: [0.8, 0.8] }, function (w, h) {
+    const a = noise(w, h, 4, 6), b = noise(w, h, 16, 16);
+    return function (x, y) {
+      return ["pale", 0.38 + (x % 2 ? -0.05 : 0) + (a(x, y) - 0.5) * 0.4 + (b(x, y) - 0.5) * 0.2 - (y < 7 ? 0.15 : 0)];
+    };
+  });
+  // A hood and shoulder cape of dark russet wool.
+  Game.defineTexture("hood", 32, 32, { metres: [0.8, 0.8] }, function (w, h) {
+    const a = noise(w, h, 5, 5), b = noise(w, h, 16, 16);
+    return function (x, y) { return ["rust", 0.42 + ((x + y) % 3 === 0 ? -0.1 : 0) + (a(x, y) - 0.5) * 0.4 + (b(x, y) - 0.5) * 0.25]; };
+  });
+  // Worn leather: boots, belts, a jerkin.
+  Game.defineTexture("leather", 16, 16, { metres: [0.4, 0.4] }, function (w, h) {
+    const a = noise(w, h, 4, 4), b = noise(w, h, 8, 8);
+    return function (x, y) { return ["wood", 0.22 + (a(x, y) - 0.5) * 0.3 + (b(x, y) > 0.75 ? 0.15 : 0)]; };
+  });
+  // A plaited straw hat, sun-bleached and frayed.
+  Game.defineTexture("strawHat", 32, 16, { metres: [0.5, 0.25] }, function (w, h) {
+    const a = noise(w, h, 6, 3);
+    return function (x, y) {
+      const plait = ((x >> 1) + y) % 4 < 2 ? 0.1 : -0.06;
+      return ["straw", 0.5 + plait + (a(x, y) - 0.5) * 0.35 - (y % 4 === 0 ? 0.15 : 0)];
+    };
+  });
+  // Wool in the dull plant dyes a peasant could get: walnut brown,
+  // a weld-and-woad green gone grey, madder faded to a brick russet.
+  function dyedWool(ramp, base) {
+    return function (w, h) {
+      const a = noise(w, h, 5, 5), b = noise(w, h, 16, 16);
+      return function (x, y) {
+        const weave = (x + y) % 3 === 0 ? -0.07 : (x - y + 64) % 3 === 0 ? 0.04 : 0;
+        const wear = a(x, y) - 0.5;
+        return [ramp, base + weave + wear * 0.35 + (b(x, y) - 0.5) * 0.22 - (y < 6 ? 0.1 : 0)];
+      };
+    };
+  }
+  Game.defineTexture("woolBrown", 32, 32, { metres: [0.7, 0.7] }, dyedWool("earth", 0.3));
+  Game.defineTexture("woolGreen", 32, 32, { metres: [0.7, 0.7] }, dyedWool("moss", 0.55));
+  Game.defineTexture("woolRusset", 32, 32, { metres: [0.7, 0.7] }, dyedWool("rust", 0.36));
+  // Dark wool hose.
+  Game.defineTexture("hose", 32, 32, { metres: [0.6, 0.6] }, function (w, h) {
+    const a = noise(w, h, 4, 8);
+    return function (x, y) { return ["bark", 0.25 + ((x + y) % 3 === 0 ? -0.1 : 0) + (a(x, y) - 0.5) * 0.3]; };
+  });
+  // A linen coif: the cleanest thing he owns, which is not saying much.
+  Game.defineTexture("coif", 16, 16, { metres: [0.3, 0.3] }, function (w, h) {
+    const a = noise(w, h, 4, 4);
+    return function (x, y) { return ["pale", 0.62 + (a(x, y) - 0.5) * 0.35 - (x === 7 ? 0.15 : 0)]; }; // a seam over the crown
+  });
+  // Linen strips wound round the shins.
+  Game.defineTexture("wraps", 16, 16, { metres: [0.25, 0.25] }, function (w, h) {
+    const a = noise(w, h, 4, 4);
+    return function (x, y) { return ["pale", ((x + y * 2) % 8 < 1 ? 0.12 : 0.4) + (a(x, y) - 0.5) * 0.3]; };
+  });
+  // A whole head wrapped round a rounded shape: the face is in the
+  // middle of the front (u = 0.75 on a loft), hair behind and on top.
+  // Rows from the top: crown 0-4, brow 9, eyes 10-11, nose to 15,
+  // mouth 18, chin 23. `hair` and `beard` are ramps, or null.
+  function head(hair, beard, hairTone) {
+    return function (w, h) {
+      const n = noise(w, h, 12, 6), m = noise(w, h, 24, 12);
+      return function (x, y) {
+        let dx = x - w * 0.75;
+        if (dx > w / 2) dx -= w;
+        if (dx < -w / 2) dx += w;
+        const side = Math.abs(dx), v = n(x, y), skin = 0.45 + (v - 0.5) * 0.2;
+        // Hair: over the top, and all round behind the ears.
+        if (hair && (y < 7 - (side < 6 ? 2 : 0) || (side > 10 && y < 17))) {
+          return [hair, hairTone + (m(x, y) - 0.5) * 0.4 - (x % 3 === 0 ? 0.1 : 0)];
+        }
+        if (side > 10) return ["skin", skin - 0.1];
+        if (y === 9 && side >= 1 && side <= 5) return [beard || "bark", beard ? 0.55 : 0.18]; // brows
+        if (y === 10 && side >= 2 && side <= 5) return ["skin", 0.22]; // the shadow under them
+        if (y === 11 && side >= 2 && side <= 4) return side === 3 ? ["soot", 0.3] : ["pale", 0.5]; // eyes
+        if (y >= 11 && y <= 15 && side === 0) return ["skin", 0.62 - (y === 15 ? 0.3 : 0)]; // nose
+        if (y >= 12 && y <= 15 && side === 1) return ["skin", 0.3];
+        if (y >= 12 && y <= 15 && side >= 5 && side <= 7) return ["skin", skin - 0.12]; // hollow cheeks
+        if (beard && y >= 16 && side <= 9) {
+          if (y === 18 && side <= 2) return ["soot", 0.6];
+          return [beard, 0.45 + (m(x, y) - 0.5) * 0.5 - (side > 7 ? 0.15 : 0)];
+        }
+        if (y === 18 && side <= 2) return ["skin", 0.1]; // mouth
+        if (y === 19 && side <= 2) return ["skin", 0.55];
+        if (y >= 17 && side <= 8 && m(x, y) > 0.62) return ["skin", skin - 0.14]; // stubble
+        return ["skin", skin];
+      };
+    };
+  }
+  Game.defineTexture("headYoung", 48, 24, { metres: [0.6, 0.3], fit: true }, head("bark", null, 0.2));
+  Game.defineTexture("headOld", 48, 24, { metres: [0.6, 0.3], fit: true }, head("pale", "pale", 0.45));
+  // Grey hair, thinning.
+  Game.defineTexture("hairGrey", 16, 16, { metres: [0.2, 0.2] }, function (w, h) {
+    const strand = [], along = noise(w, h, 4, 4);
+    for (let x = 0; x < w; x++) strand.push(rand(0.2, 0.7));
+    return function (x, y) { return ["pale", strand[x] * 0.7 + (along(x, y) - 0.5) * 0.3]; };
+  });
+
+  Game.defineTexture("mane", 16, 32, { metres: [0.5, 1] }, function (w, h) {
+    const strand = [], along = noise(w, h, 4, 6);
+    for (let x = 0; x < w; x++) strand.push(rand(0.1, 0.6));
+    return function (x, y) {
+      const v = strand[x] + (along(x, y) - 0.5) * 0.4;
+      return [v > 0.45 ? "bay" : "soot", v > 0.45 ? v - 0.2 : v * 2];
+    };
+  });
+  // Lower leg to the ground, whole: black skin at the top, pale dirty
+  // feathers over the fetlock, then the hoof. Row 0 is the ground.
+  Game.defineTexture("hoof", 8, 24, { metres: [0.3, 0.6], fit: true }, function (w, h) {
+    const edge = [];
+    for (let x = 0; x < w; x++) edge.push(Math.round(rand(9, 13)));
+    return function (x, y) {
+      if (y < 3) return ["soot", 0.45 + ((x + y) & 1) * 0.3];          // hoof
+      if (y < edge[x]) return ["straw", 0.25 + rand(0, 0.35) - (y < 5 ? 0.15 : 0)]; // feathers, muddy
+      return ["soot", 0.55 + rand(-0.2, 0.2)];
+    };
+  });
+  // Harness: worn leather straps, stitched along both edges.
+  Game.defineTexture("harness", 16, 16, { metres: [0.5, 0.5] }, function (w, h) {
+    const n = noise(w, h, 4, 4);
+    return function (x, y) {
+      if ((y === 1 || y === h - 2) && x % 3 === 0) return ["straw", 0.25];
+      if (x === 7 && y === 7) return ["iron", 0.9];
+      return ["mud", 0.32 + (n(x, y) - 0.5) * 0.4];
+    };
+  });
+  // A rein: a narrow strap of the same dark leather, darker at its
+  // edges, worn unevenly along its length.
+  Game.defineTexture("rein", 4, 32, { metres: [0.025, 0.4] }, function (w, h) {
+    const n = noise(w, h, 2, 8);
+    return function (x, y) {
+      const edge = x === 0 || x === w - 1;
+      return ["mud", (edge ? 0.14 : 0.28) + (n(x, y) - 0.5) * 0.3 - (y % 11 === 0 ? 0.08 : 0)];
+    };
+  });
+  // The wagon's cover: old canvas, patched and stained from below.
+  Game.defineTexture("canvas", 64, 64, { metres: [2, 2] }, function (w, h) {
+    const a = noise(w, h, 4, 4), b = noise(w, h, 12, 12), stain = noise(w, h, 5, 3);
+    const patches = [];
+    for (let i = 0; i < 3; i++) {
+      patches.push({ x: Math.floor(rand(4, 44)), y: Math.floor(rand(4, 44)), w: Math.floor(rand(8, 16)), h: Math.floor(rand(7, 14)), t: rand(-0.2, 0.15) });
+    }
+    return function (x, y) {
+      let v = 0.62 + ((x + y) & 1) * 0.05 + (a(x, y) - 0.5) * 0.4 + (b(x, y) - 0.5) * 0.15;
+      if (x % 32 === 0) return ["cloth", 0.25 + (y % 4 < 2 ? 0.15 : 0)]; // seams
+      for (const p of patches) {
+        if (x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) {
+          const rim = x === p.x || y === p.y || x === p.x + p.w - 1 || y === p.y + p.h - 1;
+          v += p.t + (rim && (x + y) % 2 ? -0.25 : 0);
+        }
+      }
+      const dirt = Game.clamp((y / h - 0.55) * 2.5, 0, 1) * stain(x, y);
+      if (dirt > 0.45) return ["mud", 0.75 - dirt * 0.4];
+      return ["cloth", v - dirt * 0.3];
+    };
   });
 
   // ---- Doors, windows, signs: one picture per object ---------------
@@ -607,8 +869,9 @@
     };
   });
   // For things held close to the eye (js/held.js): finer grained.
-  // The arm is three plain blocks, so fingers, knuckles and shadows are
-  // painted on. One picture per face: "Top" has the far end at row 0,
+  // The fist is a plain block, so fingers and knuckles are painted on;
+  // the skin is a young carter's: some colour to it, not wrinkled.
+  // One picture per face: "Top" has the far end at row 0,
   // "Side" has the far end at x = 0.
   const shade = function (v) { return ["skin", v]; };
   // A right hand, palm down: the four fingers go over the handle and
@@ -618,49 +881,52 @@
     const n = noise(w, h, 5, 5), knuckles = [9, 8, 9, 11];
     return function (x, y) {
       const i = x / 5 | 0, gap = x % 5 === 4 && i < 3, k = y - knuckles[i];
-      const grime = (n(x, y) - 0.5) * 0.18;
-      if (k < 0) return shade((gap ? 0.16 : FINGER[Math.min(x % 5, 3)]) - (k === -6 && !gap ? 0.26 : 0) + grime);
-      if (k < 2) return shade((gap ? 0.4 : 1) + grime * 0.4);
-      if (k === 2) return shade(0.5 + grime);
-      return shade(0.7 - (gap ? 0.12 : 0) + grime); // back of the hand
+      const grime = (n(x, y) - 0.5) * 0.12;
+      if (k < 0) return shade((gap ? 0.3 : 0.7 + FINGER[Math.min(x % 5, 3)] * 0.28) - (k === -6 && !gap ? 0.16 : 0) + grime);
+      if (k < 2) return shade((gap ? 0.6 : 0.95) + grime);
+      if (k === 2) return shade(0.72 + grime);
+      return shade(0.8 - (gap ? 0.04 : 0) + grime); // back of the hand: smooth
     };
   });
   Game.defineTexture("fistFront", 20, 12, { metres: [0.104, 0.062], fit: true }, function () {
-    return function (x, y) { return shade(FINGER[(19 - x) % 5] - (y === 5 ? 0.26 : 0) - y * 0.03); };
+    return function (x, y) { return shade(0.62 + FINGER[(19 - x) % 5] * 0.3 - (y === 5 ? 0.12 : 0) - y * 0.02); };
   });
-  Game.defineTexture("fistThumb", 20, 12, { metres: [0.11, 0.062], fit: true }, function (w, h) {
+  // `holding`: the hole a handle goes through, in front of the thumb;
+  // "fistThumbShut" is the same thumb on an empty fist.
+  const fistThumb = function (holding) { return function (w, h) {
     const n = noise(w, h, 5, 4);
     return function (x, y) {
-      const grime = (n(x, y) - 0.5) * 0.16, d = Math.abs(y - 8) + Math.max(0, 9 - x) * 0.7;
-      // The hole the handle goes through, in front of the thumb.
-      if (x > 2 && x < 7 && y > 4 && y < 10) return shade(0);
+      const grime = (n(x, y) - 0.5) * 0.11, d = Math.abs(y - 8) + Math.max(0, 9 - x) * 0.7;
+      if (holding && x > 2 && x < 7 && y > 4 && y < 10) return shade(0);
       if (x > 3 && d < 2.8) { // the thumb, nail first
-        return x < 11 && y < 8 ? ["pale", 0.5] : shade(0.88 - (y - 7) * 0.1 - (x === 14 ? 0.24 : 0) + grime);
+        return x < 11 && y < 8 ? ["pale", 0.55] : shade(0.9 - (y - 7) * 0.06 - (x === 14 ? 0.1 : 0) + grime);
       }
-      if (x > 2 && x < 17 && d < 4) return shade(0.14);
-      return shade(0.8 - y * 0.05 - (x === 4 && y < 5 ? 0.24 : 0) + grime); // first finger
+      if (x > 2 && x < 17 && d < 4) return shade(0.4);
+      return shade(0.84 - y * 0.03 - (x === 4 && y < 5 ? 0.1 : 0) + grime); // first finger
     };
-  });
+  }; };
+  Game.defineTexture("fistThumb", 20, 12, { metres: [0.11, 0.062], fit: true }, fistThumb(true));
+  Game.defineTexture("fistThumbShut", 20, 12, { metres: [0.11, 0.062], fit: true }, fistThumb(false));
   Game.defineTexture("fistUnder", 20, 20, { metres: [0.104, 0.11], fit: true }, function () {
     return function (x, y) { // row 0 is the wrist; fingertips tucked in
-      if (y < 7) return shade(0.42);
-      return shade(y === 7 ? 0.1 : FINGER[x % 5] * 0.6);
+      if (y < 7) return shade(0.6);
+      return shade(y === 7 ? 0.35 : 0.45 + FINGER[x % 5] * 0.25);
     };
   });
   Game.defineTexture("fistOuter", 20, 12, { metres: [0.11, 0.062], fit: true }, function (w, h) {
     const n = noise(w, h, 5, 4);
-    return function (x, y) { return shade(0.66 - y * 0.035 + (n(x, y) - 0.5) * 0.25); };
+    return function (x, y) { return shade(0.76 - y * 0.025 + (n(x, y) - 0.5) * 0.14); };
   });
   Game.defineTexture("wristTop", 12, 16, { metres: [0.07, 0.12], fit: true }, function (w, h) {
     const n = noise(w, h, 4, 5);
     return function (x, y) { // darkest under the cuff
-      return shade(0.7 - (x === 4 || x === 8 ? 0.1 : 0) - Math.max(0, y - 10) * 0.1 + (n(x, y) - 0.5) * 0.2);
+      return shade(0.78 - Math.max(0, y - 11) * 0.07 + (n(x, y) - 0.5) * 0.13);
     };
   });
   Game.defineTexture("wristSide", 16, 12, { metres: [0.12, 0.07], fit: true }, function (w, h) {
     const n = noise(w, h, 5, 4);
     return function (x, y) {
-      return shade(0.76 - y * 0.05 - Math.max(0, x - 10) * 0.08 + (n(x, y) - 0.5) * 0.2);
+      return shade(0.78 - y * 0.03 - Math.max(0, x - 11) * 0.06 + (n(x, y) - 0.5) * 0.13);
     };
   });
   // Rough cloth: along = pixels from the cuff, across = towards the underside.

@@ -98,4 +98,90 @@
       site.mark("mud", 0, 0, 0.5, 0.5, { soft: 1.2, strength: 0.6, round: true });
     },
   });
+
+  // A dead tree: bleached grey, its top snapped off, a few crooked
+  // limbs left, one of them broken short. A twig or two still on it.
+  Game.defineModel("deadTree", {
+    label: "Dead tree", category: "Nature", tree: true, // a flat picture from afar
+    labRadius: 11, labTargetY: 2.8,
+    build: function (b, site) {
+      const size = Game.rand(0.85, 1.2), h = Game.rand(5.2, 7) * size;
+      b.grime = { from: 0, to: 2, dark: 0.7 };
+      b.tinted(0.85, function () {
+        const lean = V(Game.rand(-0.12, 0.12), 1, Game.rand(-0.12, 0.12)).normalize();
+        const mid = lean.clone().multiplyScalar(h * 0.5), top = mid.clone().add(V(Game.rand(-0.4, 0.4), h * 0.5, Game.rand(-0.4, 0.4)));
+        b.tube("bark", V(0, -0.2, 0), mid, 0.32 * size, 0.22 * size, 5);
+        b.tube("bark", mid.clone().addScaledVector(lean, -0.1), top, 0.22 * size, 0.09 * size, 4);
+        // The snapped top: a short jagged spike.
+        b.tube("bark", top, top.clone().add(V(Game.rand(-0.1, 0.1), 0.5, Game.rand(-0.1, 0.1))), 0.09 * size, 0.01, 3);
+        const limbs = 4, turn = Game.rng() * 6.28;
+        for (let i = 0; i < limbs; i++) {
+          const a = turn + (i / limbs) * 6.28 + Game.rand(-0.4, 0.4), k = Game.rand(0.35, 0.85);
+          const from = V(0, -0.2, 0).lerp(top, k);
+          const len = (i === 0 ? 0.8 : Game.rand(1.4, 2.6)) * size * (1.2 - k * 0.5); // the first broken short
+          const elbow = from.clone().add(V(Math.sin(a) * len * 0.55, len * Game.rand(0.1, 0.45), Math.cos(a) * len * 0.55));
+          const end = elbow.clone().add(V(Math.sin(a + 0.5) * len * 0.5, len * Game.rand(0.2, 0.6), Math.cos(a + 0.5) * len * 0.5));
+          b.tube("bark", from, elbow, 0.1 * size, 0.06 * size, 3);
+          if (i > 0) {
+            b.tube("bark", elbow, end, 0.065 * size, 0.035 * size, 3);
+            if (i < 3) b.at(end.x, end.y - 0.45, end.z, Game.rng() * 3, function () { b.cards("twigs", 1 * size, 1 * size, 0, 0, 0, 1, 0); });
+          }
+        }
+      });
+      // Roots gripping the soil.
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * 6.28 + Game.rand(-0.3, 0.3), r = Game.rand(0.6, 0.85) * size;
+        b.tube("bark", V(0, 0.45 * size, 0), V(Math.sin(a) * r, -0.2, Math.cos(a) * r), 0.18 * size, 0.05, 3);
+      }
+      site.blockCircle(0, 0, 0.35 * size);
+      site.mark("mud", 0, 0, 0.5, 0.5, { soft: 1, strength: 0.6, round: true });
+    },
+  });
+
+  // An alder, as they grow along wet ground: black, fissured bark, a
+  // crooked trunk leaning off true, and a ragged crown of dark leaf
+  // clumps with sky showing through.
+  Game.defineModel("alder", {
+    label: "Alder", category: "Nature", tree: true, // a flat picture from afar
+    labRadius: 12, labTargetY: 3.6,
+    build: function (b, site) {
+      const size = Game.rand(0.85, 1.2), h = Game.rand(6.5, 8.5) * size;
+      b.grime = { from: 0, to: 2.5, dark: 0.6 };
+      const lean = Game.rng() * 6.28, tilt = Game.rand(0.08, 0.2);
+      // The trunk in three crooked lengths.
+      const points = [V(0, -0.2, 0)];
+      for (let k = 1; k <= 3; k++) {
+        const t = k / 3, sway = Game.rand(-0.35, 0.35);
+        points.push(V(Math.sin(lean) * tilt * h * t + Math.cos(lean) * sway, h * t * 0.92, Math.cos(lean) * tilt * h * t - Math.sin(lean) * sway));
+      }
+      const r = 0.26 * size;
+      b.tinted(0.62, function () {
+        b.tube("bark", points[0], points[1], r, r * 0.78, 5);
+        b.tube("bark", points[1], points[2], r * 0.78, r * 0.5, 5);
+        b.tube("bark", points[2], points[3], r * 0.5, 0.04, 4);
+        // Limbs reaching out and up, each ending in a clump.
+        const limbs = 5, turn = Game.rng() * 6.28;
+        for (let i = 0; i < limbs; i++) {
+          const a = turn + (i / limbs) * 6.28 + Game.rand(-0.4, 0.4), k = 0.4 + i * 0.11;
+          const from = points[1].clone().lerp(points[3], (k - 0.33) * 1.5);
+          const len = Game.rand(1.3, 2) * size * (1.15 - k * 0.4);
+          const end = from.clone().add(V(Math.sin(a) * len, len * Game.rand(0.35, 0.7), Math.cos(a) * len));
+          b.tube("bark", from, end, 0.09 * size, 0.035 * size, 3);
+          const c = Game.rand(2.7, 3.4) * size;
+          b.at(end.x, end.y - c * 0.5, end.z, Game.rng() * 3, function () { b.cards("alderLeaves", c, c, 0, 0, 0, 2, 0); });
+        }
+        // One more clump on the top.
+        const c = Game.rand(2.8, 3.4) * size, top = points[3];
+        b.at(top.x, top.y - c * 0.5, top.z, Game.rng() * 3, function () { b.cards("alderLeaves", c, c, 0, 0, 0, 2, 0); });
+        // Roots gripping the soil.
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * 6.28 + Game.rand(-0.3, 0.3), rr = Game.rand(0.55, 0.8) * size;
+          b.tube("bark", V(0, 0.4 * size, 0), V(Math.sin(a) * rr, -0.2, Math.cos(a) * rr), 0.16 * size, 0.05, 3);
+        }
+      });
+      site.blockCircle(0, 0, 0.32 * size);
+      site.mark("shade", 0, 0, 0.6, 0.6, { soft: 1.3, strength: 0.5, round: true });
+      site.mark("mud", 0, 0, 0.5, 0.5, { soft: 1.1, strength: 0.6, round: true });
+    },
+  });
 })();

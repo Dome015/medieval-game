@@ -1,7 +1,9 @@
 // ------------------------------------------------------------------
 // Scenery: placed objects, melted together. A graphics card draws one
 // big mesh much faster than a thousand small ones, so everything in a
-// square that shares a texture becomes a single mesh. Every corner
+// square becomes a few meshes: all textures sit in one atlas (see
+// Game.atlas), and only the side rule (one side, or both for cutouts)
+// and, far off, windows and doors keep meshes apart. Every corner
 // still knows which object it belongs to, so objects fade in and out
 // with distance one by one.
 //
@@ -85,7 +87,7 @@
     baked.root.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
   }
 
-  // Collects objects, then melts them into one mesh per texture.
+  // Collects objects by texture, then melts them into a few meshes.
   // Places are kept relative to x, z: exact however large the map is.
   function Pot(x, z) {
     this.x = x;
@@ -97,15 +99,26 @@
       (this.parts[tex] = this.parts[tex] || []).push({ set: sets[tex], home: [x, z, from, to] });
     }, this);
   };
+  // All textures of a kind go into one mesh, over the atlas: a square
+  // is drawn in two or three draws, however many textures it uses.
   Pot.prototype.pour = function* (group, far) {
-    for (const tex of Object.keys(this.parts)) {
-      const list = this.parts[tex];
+    const classes = {}, index = Game.atlas().index;
+    Object.keys(this.parts).forEach(function (tex) {
+      const kind = Game.atlasClass(tex, far);
+      (classes[kind] = classes[kind] || []).push(tex);
+    });
+    for (const kind of Object.keys(classes)) {
+      const list = [];
+      classes[kind].forEach(function (tex) {
+        this.parts[tex].forEach(function (part) { list.push({ set: part.set, home: part.home, tex: index[tex] }); });
+      }, this);
       const n = list.reduce(function (sum, part) { return sum + part.set.p.length / 3; }, 0);
       const p = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Float32Array(n * 2);
-      const c = new Uint8Array(n * 4), home = new Float32Array(n * 4);
+      const c = new Uint8Array(n * 4), home = new Float32Array(n * 4), which = new Uint8Array(n);
       let o = 0, worked = 0;
       for (const part of list) {
         const s = part.set, count = s.p.length / 3;
+        which.fill(part.tex, o, o + count);
         for (let i = 0; i < count; i++, o++) {
           p[o * 3] = s.p[i * 3] - this.x; p[o * 3 + 1] = s.p[i * 3 + 1]; p[o * 3 + 2] = s.p[i * 3 + 2] - this.z;
           nor[o * 4] = s.n[i * 3] * 127; nor[o * 4 + 1] = s.n[i * 3 + 1] * 127; nor[o * 4 + 2] = s.n[i * 3 + 2] * 127;
@@ -122,8 +135,9 @@
       geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
       geo.setAttribute("color", new THREE.BufferAttribute(c, 4, true));
       geo.setAttribute("home", new THREE.BufferAttribute(home, 4));
+      geo.setAttribute("tex", new THREE.BufferAttribute(which, 1));
       geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, Game.material(tex, far ? FAR : NEAR));
+      const mesh = new THREE.Mesh(geo, Game.atlasMaterial(kind, far ? FAR : NEAR));
       mesh.position.set(this.x, 0, this.z);
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();

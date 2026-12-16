@@ -4,7 +4,8 @@
 // maps in the ordinary format (docs/map-format.md): whatever is fast
 // here is fast for hand-made land too.
 //
-//   index.html?map=test-wide        8 x 8 km, 40 villages, woods, lakes
+//   index.html?map=test-wide        8 x 8 km, 40 villages, woods, lakes,
+//                                   ruins and shrines in between
 //   index.html?map=test-forest      4 x 4 km of forest, thin to packed
 //   index.html?map=test-town        400 houses wall to wall
 //   index.html?map=test-crowd       2,000 walkers in the open
@@ -70,19 +71,48 @@
     });
   }
 
-  // A small village round a green.
+  function hovel(x, z, rotY) {
+    return object("hovel", x, z, rotY, { w: Game.rand(3.8, 5.2), d: Game.rand(3.2, 4.2), lit: Game.rng() < 0.5 });
+  }
+  // Points round a ring, with a size each: for plants.
+  function ring(n, r0, r1, s0, s1) {
+    const at = [];
+    for (let i = 0; i < n; i++) {
+      const a = Game.rng() * Math.PI * 2, r = Game.rand(r0, r1);
+      at.push([round(Math.sin(a) * r), round(Math.cos(a) * r), round(Game.rand(s0, s1))]);
+    }
+    return at;
+  }
+
+  // A small village round a green: houses and poorer hovels, now and
+  // then one burnt out; graves by the chapel, hay by the barn, a shrine
+  // where the road comes in, stumps where the wood was cut back, and
+  // dead weeds wherever nobody treads.
   function village(houses) {
     const objects = [object("well", 0, 0)];
     for (let i = 0; i < houses; i++) {
       const a = i / houses * Math.PI * 2 + Game.rand(-0.1, 0.1), r = Game.rand(17, 24) + (i % 2) * 11;
-      const x = Math.sin(a) * r, z = Math.cos(a) * r;
-      objects.push(house(x, z, a + Math.PI));
+      const x = Math.sin(a) * r, z = Math.cos(a) * r, pick = Game.rng();
+      objects.push(pick < 0.6 ? house(x, z, a + Math.PI) : pick < 0.9 ? hovel(x, z, a + Math.PI) : object("ruin", x, z, a + Math.PI));
       if (Game.rng() < 0.5) objects.push(object(Game.pick(["barrel", "crate", "firewood"]), x * 0.8 + 2, z * 0.8 + 2, Game.rng() * 6));
     }
     objects.push(object("stall", 9, 4, -1.2), object("cart", -7, 6, 0.7), object("chapel", 0, -48, 0), object("barn", 46, 12, -1.5));
+    objects.push(object("graves", -9, -43, 0.1, { count: Math.round(Game.rand(3, 7)) }),
+      object("graves", 9, -44, -0.1, { count: Math.round(Game.rand(2, 5)) }));
+    objects.push(object("haystack", 41, 20, 0), object("haystack", 51, 21, 0));
+    objects.push(object("shrine", 4, 58, Math.PI));
+    for (let i = 0; i < 6; i++) {
+      const a = Game.rng() * Math.PI * 2, r = Game.rand(56, 70);
+      objects.push(object("stump", Math.sin(a) * r, Math.cos(a) * r, Game.rng() * 6));
+    }
     return {
       version: 2, name: "Village", spawn: { x: 0, z: 9, yaw: 0 }, objects: objects,
       paint: [{ kind: "dirt", x: 0, z: 0, hw: 11, hd: 11, soft: 6, strength: 0.9, round: true }],
+      plants: [
+        { kind: "weeds", at: ring(28, 12, 15, 0.7, 1.1).concat(ring(30, 52, 75, 0.7, 1.2)) },
+        { kind: "alder", at: ring(2, 60, 72, 0.9, 1.1) },
+        { kind: "deadTree", at: ring(1, 58, 70, 1, 1) },
+      ],
     };
   }
 
@@ -95,7 +125,8 @@
       for (let j = 0; j < down; j++) {
         const z = (j - (down - 1) / 2) * bz;
         [-1, 1].forEach(function (side) {
-          objects.push(house(x + side * 6.5, z, -side * Math.PI / 2));
+          const pick = Game.rng(), hx = x + side * 6.5, turn = -side * Math.PI / 2;
+          objects.push(pick < 0.8 ? house(hx, z, turn) : pick < 0.95 ? hovel(hx, z, turn) : object("ruin", hx, z, turn));
         });
         if (j % 3 === 0) objects.push(object(Game.pick(["barrel", "crate", "firewood", "stall", "cart"]), x + Game.rand(-2, 2), z + 4.4, Game.rng() * 6));
       }
@@ -103,7 +134,10 @@
     return { version: 2, name: "Town", spawn: { x: 0, z: 0, yaw: 0 }, objects: objects, paths: paths };
   }
 
-  const FOREST = { pine: 6, broadleaf: 2, bush: 2 };
+  const FOREST = { pine: 6, broadleaf: 2, bush: 2, alder: 1, deadTree: 1 };
+  // Other kinds of wood for the wide maps: an alder carr, and a dead
+  // wood of snags among the firs.
+  const GROVE = { alder: 5, pine: 1, bush: 2 }, DEAD = { deadTree: 4, pine: 3, bush: 1 };
   const CLEAR = 4000; // metres of view
 
   // Villages in a loose grid, a road from each to the next, woods and
@@ -119,9 +153,15 @@
       flats.push({ x: x, z: z, radius: 75, y: hills(x, z, extra.height) });
       locations.push({ id: "village-" + i, x: x, z: z, content: village(Math.round(Game.rand(8, 18))) });
     }
+    const shrines = [];
     for (let i = 1; i < locations.length; i++) {
-      const a = locations[i - 1], b = locations[i], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-      paths.push({ kind: "road", width: 4, points: [[a.x, a.z], [mx + Game.rand(-90, 90), mz + Game.rand(-90, 90)], [b.x, b.z]] });
+      const a = locations[i - 1], b = locations[i], mx = (a.x + b.x) / 2 + Game.rand(-90, 90), mz = (a.z + b.z) / 2 + Game.rand(-90, 90);
+      paths.push({ kind: "road", width: 4, points: [[a.x, a.z], [mx, mz], [b.x, b.z]] });
+      // Halfway along every other road, a shrine at the roadside.
+      if (i % 2) {
+        const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+        shrines.push(object("shrine", mx - dz / l * 4.5, mz + dx / l * 4.5, Math.atan2(-dz, dx)));
+      }
     }
     const waters = [], slowAreas = [];
     for (let i = 0; i < lakes; i++) {
@@ -132,17 +172,44 @@
       waters.push({ x: x, z: z, radius: round(r), y: round(y - 0.5) });
       slowAreas.push({ x: x, z: z, radius: round(r), factor: 0.5 });
     }
-    const areas = [];
+    const areas = [], plants = [{ kind: "fern", at: [] }, { kind: "weeds", at: [] }, { kind: "deadTree", at: [] }, { kind: "alder", at: [] }];
+    const objects = [];
     for (let i = 0; i < woods; i++) {
+      const x = Math.round(Game.rand(-0.48, 0.48) * size), z = Math.round(Game.rand(-0.48, 0.48) * size);
+      const radius = Math.round(Game.rand(60, 220)), kind = Game.rng();
       areas.push({
-        x: Math.round(Game.rand(-0.48, 0.48) * size), z: Math.round(Game.rand(-0.48, 0.48) * size),
-        radius: Math.round(Game.rand(60, 220)), density: Game.pick([1, 2, 3, 5]), edge: 20, seed: i + 1, mix: FOREST,
+        x: x, z: z, radius: radius, density: Game.pick([1, 2, 3, 5]), edge: 20, seed: i + 1,
+        mix: kind < 0.7 ? FOREST : kind < 0.85 ? GROVE : DEAD,
+        // A village in the way is cleared, its fields and graves too.
+        gaps: flats.filter(function (f) { return Math.hypot(f.x - x, f.z - z) < radius + f.radius; })
+          .map(function (f) { return { x: f.x, z: f.z, radius: f.radius * 0.95 }; }),
       });
+      // Bracken along the edge, and stumps where it was cut back.
+      ring(30, radius * 0.75, radius * 1.05, 0.7, 1.3).forEach(function (p) { plants[0].at.push([p[0] + x, p[1] + z, p[2]]); });
+      for (let k = 0; k < 4; k++) {
+        const a = Game.rng() * Math.PI * 2, r = radius * Game.rand(1.02, 1.15);
+        objects.push(object("stump", x + Math.sin(a) * r, z + Math.cos(a) * r, Game.rng() * 6));
+      }
+    }
+    // Out in the open country: ruins of farms nobody came back to, with
+    // weeds and a dead tree or an alder or two grown up round them.
+    const ruins = [];
+    for (let i = 0; i < places; i++) {
+      const x = Game.rand(-0.45, 0.45) * size, z = Game.rand(-0.45, 0.45) * size;
+      if (flats.some(function (f) { return Math.hypot(f.x - x, f.z - z) < f.radius * 1.8 + 30; })) continue;
+      if (areas.some(function (w) { return Math.hypot(w.x - x, w.z - z) < w.radius + 25; })) continue;
+      if (extra.keepOut && Math.hypot(x, z) < extra.keepOut * 1.8) continue; // the hill, its town and forests
+      ruins.push(object("ruin", x, z, Game.rng() * 6, { w: Game.rand(5, 8), d: Game.rand(4, 6) }));
+      ring(14, 5, 12, 0.8, 1.3).forEach(function (p) { plants[1].at.push([p[0] + x, p[1] + z, p[2]]); });
+      plants[Game.rng() < 0.5 ? 2 : 3].at.push([round(x + Game.rand(-9, 9)), round(z + Game.rand(7, 11)), 1]);
     }
     const start = locations[Math.floor(locations.length / 2)];
     return Object.assign({
       version: 2, name: name, start: start.id, locations: locations.concat(extra.locations || []), paths: paths,
       woods: areas.concat(extra.woods || []), waters: waters, slowAreas: slowAreas,
+      objects: objects.concat(shrines, ruins), plants: plants,
+      // A horse and wagon by the spawn, to drive off down the roads.
+      wagons: [{ x: start.x + 3, z: start.z + 4, rotY: Math.PI }],
       ground: makeGround(size, extra.height, flats.concat(extra.flats || []), paths, extra.raise),
       test: extra.test || {
         stops: [

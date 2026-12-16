@@ -20,6 +20,12 @@
   let paused = false;
   let camera = null;
   let canvas = null;
+  // On a wagon's bench: { eye(), heading() } (js/wagon.js). The view
+  // turns with the wagon; `climb` eases the eyes up onto the bench.
+  let riding = null;
+  let rideHeading = 0;
+  let climb = 1;
+  const climbFrom = new THREE.Vector3();
 
   // Touch state
   let joystickId = null;
@@ -70,7 +76,8 @@
   function resolveCollisions() {
     const radius = 0.38;
     for (let pass = 0; pass < 2; pass++) {
-      for (const collider of Game.world.collidersNear(position.x, position.z)) {
+      const near = Game.world.collidersNear(position.x, position.z);
+      for (const collider of Game.wagons ? near.concat(Game.wagons.colliders()) : near) {
         if (collider.type === "circle") {
           const dx = position.x - collider.x;
           const dz = position.z - collider.z;
@@ -116,6 +123,36 @@
       return paused;
     },
     position: position,
+    get riding() {
+      return !!riding;
+    },
+    // Keys and touch as a driver's wishes: forward -1..1, steer -1..1
+    // (to the right), fast.
+    get input() {
+      let forward = 0, steer = 0;
+      if (started && !paused) {
+        if (keys.KeyW || keys.ArrowUp) forward += 1;
+        if (keys.KeyS || keys.ArrowDown) forward -= 1;
+        if (keys.KeyD || keys.ArrowRight) steer += 1;
+        if (keys.KeyA || keys.ArrowLeft) steer -= 1;
+        forward = Game.clamp(forward - joystickVector.y, -1, 1);
+        steer = Game.clamp(steer + joystickVector.x, -1, 1);
+      }
+      return { forward: forward, steer: steer, fast: !!(keys.ShiftLeft || keys.ShiftRight) };
+    },
+    // Sit on a wagon (seat), or get down from it onto x, z (seat null).
+    ride: function (seat, x, z) {
+      riding = seat;
+      velocity.set(0, 0, 0);
+      if (seat) {
+        rideHeading = seat.heading();
+        climb = 0;
+        climbFrom.set(position.x, eyeY, position.z);
+      } else {
+        position.set(x, 0, z);
+        resolveCollisions();
+      }
+    },
     // The walking wobble, -1..1: once side to side for every two steps,
     // down on each footfall, zero when standing. The view and the arm
     // both move to it.
@@ -187,6 +224,7 @@
 
       window.addEventListener("keydown", function (e) {
         keys[e.code] = true;
+        if (e.code === "KeyE" && !e.repeat && started && !paused && Game.wagons) Game.wagons.use();
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
           e.preventDefault();
         }
@@ -279,6 +317,23 @@
     },
 
     update: function (dt) {
+      if (riding) {
+        // Carried along: the view turns as the wagon turns.
+        const heading = riding.heading();
+        yaw += Math.atan2(Math.sin(heading - rideHeading), Math.cos(heading - rideHeading));
+        rideHeading = heading;
+        climb = Math.min(1, climb + dt / 0.45);
+        const eye = riding.eye(), k = Game.smoothstep(0, 1, climb);
+        position.set(Game.lerp(climbFrom.x, eye.x, k), 0, Game.lerp(climbFrom.z, eye.z, k));
+        eyeY = Game.lerp(climbFrom.y, eye.y, k);
+        bobStrength = 0;
+        camera.position.set(position.x, eyeY, position.z);
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+        camera.rotation.z = 0;
+        return;
+      }
       let forwardInput = 0;
       let rightInput = 0;
       if (started) {

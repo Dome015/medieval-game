@@ -40,7 +40,8 @@ near the player (`js/world/core.js`). You never deal with squares.
   a location counts from that point, so moving it moves the lot.
 - `ground` — heights of the whole map, usually 8 m apart.
 - A map may also have `paths`, `waters`, `woods`, `paint`, `plants`,
-  `birds`, `slowAreas` and `objects`, for what lies between locations.
+  `birds`, `slowAreas`, `wagons` and `objects`, for what lies between
+  locations.
 
 ### Ground
 
@@ -85,7 +86,8 @@ game draws smooth curves through them.
   a polygon (`points`).
   - `density` — trees per 100 m²: 1 is thin, 4 an ordinary wood, 10
     thick, 20 barely walkable.
-  - `mix` — model types and their shares.
+  - `mix` — tree types and their shares: `pine`, `broadleaf`, `alder`,
+    `deadTree`, `bush`.
   - `edge` — metres over which it thins out (default 6).
   - `gaps` — clearings: `[{ x, z, radius }]`.
   - `seed` — another seed, another arrangement.
@@ -94,9 +96,13 @@ game draws smooth curves through them.
   `x`, `z`, half sizes `hw`, `hd`, `rotY`, `soft` (rim in metres),
   `strength` (0–1) and `round`.
 - `plants` — flat plants one by one: `{ kind, at: [[x, z, size], …] }`.
-  Kinds: `reeds`, `pine`, `broadleaf`, `tuft`, `strawTuft`. Ordinary grass needs no
-  data; it grows wherever the ground is free.
+  Kinds: `reeds`, `fern`, `weeds`, `tuft`, `strawTuft`; or a single tree
+  or bush: `pine`, `broadleaf`, `alder`, `deadTree`, `bush`. Ordinary
+  grass needs no data; it grows wherever the ground is free.
 - `birds` — circling crows: `x`, `z`, `count`, `radius`, `height`.
+- `wagons` — horse and wagon teams the player can drive: `x`, `z` (the
+  middle of the wagon) and `rotY` (0 faces +z, like objects). A map
+  may have them too.
 - `slowAreas` — circles where walking is slower: `x`, `z`, `radius`, and
   `factor` (0.55 = wading). Slow ground is always marked like this,
   never guessed from the terrain.

@@ -33,6 +33,7 @@
   Game.map = map;
 
   Game.world.build(scene, map, screen.renderer);
+  Game.wagons.build(scene);
   Game.player.init(camera, canvas);
   Game.time.init();
   Game.palette.init();
@@ -154,12 +155,14 @@
 
   const clock = new THREE.Clock();
   const clockLabel = document.getElementById("clock");
+  const promptLabel = document.getElementById("prompt");
   // One step of time drives everything. Paused, there are no steps:
   // the same still picture is drawn until play goes on.
   function step(dt) {
     // Fixed substeps: walking speed and collision don't depend on the
     // frame rate.
     for (let left = dt; left > 0; left -= 1 / 60) {
+      Game.wagons.update(Math.min(left, 1 / 60));
       Game.player.update(Math.min(left, 1 / 60));
     }
     Game.time.update(dt, Game.player.started);
@@ -170,14 +173,19 @@
   function animate() {
     requestAnimationFrame(animate);
     if (Game.takeover) { Game.takeover(); return; } // dev/speed-run.js drives
+    Game.debug.begin();
     const dt = Math.min(clock.getDelta(), 0.25);
     if (!Game.player.paused) step(dt);
     if (Game.player.started) {
       clockLabel.classList.remove("hidden");
       Game.pixelText(clockLabel, Game.time.label());
     }
+    const hint = Game.player.started && !Game.player.paused && Game.wagons.canUse;
+    promptLabel.classList.toggle("hidden", !hint);
+    if (hint) Game.pixelText(promptLabel, "E  Drive the cart");
     Game.sound.update(dt, camera);
     screen.render(scene, camera, Game.held);
+    Game.debug.end();
     if (screenshotWanted) saveScreenshot();
     window.__gameReady = true;
   }

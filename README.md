@@ -10,12 +10,19 @@ through a full day and night. Plain HTML, CSS and JavaScript.
 **Just open `index.html`** in a browser — double-clicking the file
 works, no server or internet needed (Three.js is vendored in `lib/`).
 
+**Open `maps.html`** for links to everything else the same way: the
+test maps (and their speed runs), the editor and the model lab.
+
 If you'd rather serve it (closer to how it will eventually ship):
 
 ```sh
-python3 -m http.server 8000
-# then visit http://localhost:8000
+python3 dev/serve.py
+# then visit http://localhost:8123
 ```
+
+`dev/serve.py` is Python's plain web server, except that it tells the
+browser never to keep old copies of files: with the plain one, a page
+reloaded after an edit can run a mix of old and new scripts.
 
 ## Controls
 
@@ -24,7 +31,8 @@ python3 -m http.server 8000
 | Click | Enter the world (pointer lock) |
 | WASD / arrows | Walk |
 | Mouse | Look |
-| Shift | Run |
+| Shift | Run (or trot faster, on the wagon) |
+| E | Climb onto the wagon's bench / get down |
 | Esc | Pause — the world, the clock and the sound all stop |
 | Enter | Command palette — jump time of day, teleport, tune fog/resolution |
 | 1 / 2 / 3 | Picture height: about 240 (default) / 360 / 480 lines |
@@ -32,6 +40,7 @@ python3 -m http.server 8000
 | P | Save a screenshot (PNG, without the on-screen text) |
 | M | Sound on / off |
 | F | Fullscreen on / off (Esc twice quickly also leaves it) |
+| I or F3 | Debug readout, top left: FPS, frame times, draws, memory, position, loaded squares and tiles, building jobs. Stays on over reloads |
 | Touch | Left thumb joystick, right thumb drag to look |
 
 ## What's in the scene
@@ -45,6 +54,11 @@ python3 -m http.server 8000
 - Landmarks to walk to: ruined tower, standing stones, wheat field with
   scarecrow, woodcutter camp with campfire, pond with dock and rowboat
 - A well, hay cart, barrels, crates, firewood, a signpost
+- Your horse and covered wagon, on the road ahead of the spawn. Walk up
+  to it and press **E** to take the bench: W to go (it walks, then
+  trots), S to stop and back up, A/D to turn, Shift to go faster, E to
+  get down. Left alone, the horse grazes and wanders a little. Your
+  lantern goes onto the wagon's hook while you drive.
 - Full daylight cycle (10 min/day by default): bleak grey dawn/dusk, moody
   afternoon, dusk, a near-black night; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
@@ -122,8 +136,13 @@ js/world/sky.js      clouds, moon, stars, crows
 js/world/effects.js  smoke, fire, lamplight, boats
 js/maps/prototype/   the bundled map and its village (see docs/map-format.md)
 js/ui.js             pixel font and on-screen messages
+js/debug.js          the debug readout (I or F3)
 js/sound.js          every sound, generated at 11 kHz / 8 bits; ambience
 js/held.js           what the player holds: arm, hand and item
+js/rig.js            models with moving parts, and animation helpers
+js/models/horse.js   the cart horse and its gaits (a rig)
+js/models/wagon.js   the wagon: wheels, turning front axle, shafts (a rig)
+js/wagon.js          driving the wagon; the horse left to itself
 js/player.js         first-person controls, collision, touch
 js/time.js           time of day: sky, fog and light colours
 js/palette.js        command palette (Enter)
@@ -131,6 +150,7 @@ js/main.js           start-up and game loop
 js/editor.js         editor logic (automation: docs/editor-api.md)
 dev/model-lab.html   one model, or every texture, on its own
 dev/speed.html       very large test maps, to walk in or to time
+dev/serve.py         the dev web server, with no browser caching
 dev/speed-run.mjs    times all of them from the command line
 lib/three.min.js     Three.js r158 (vendored, MIT)
 ```
@@ -190,6 +210,22 @@ one module with a clear responsibility.
 
 `dev/model-lab.html?model=pine` shows one model on its own, drawn as in
 the game, with its triangle count. `?model=textures` shows every texture.
+`?model=rig-horse` and `?model=rig-wagon` show models with moving
+parts, posed by their own code; see `docs/rigs.md`.
+
+In the lab, drag to turn the view, use the wheel (or pinch) to zoom,
+and right-drag (or Shift-drag) to move it. The buttons, or keys, stop
+the spinning (Space), pause the animation (K) and step it one frame at
+a time (`,` and `.`). R resets the view. **Copy view link** (C) copies
+a link that opens exactly the current view, paused moment included,
+which makes it easy to report a problem precisely. For the horse and
+the wagon, a second row of buttons (or keys 1–6, G, X, U, O, L) sets the
+pace without reloading: stand, back, walk, slow trot, trot, fast trot.
+It can also graze, go round a circle, or run in slow motion. **Hit**
+(X, horse only) shows how the horse reacts to a blow, from the left
+and then the right; **Rear up** (U) has it rise on its hind legs and
+scream. The game doesn't use either yet. The pace
+eases from one to the next, so the change of gait shows too.
 
 | Option | Effect |
 |---|---|
@@ -197,6 +233,13 @@ the game, with its triangle count. `?model=textures` shows every texture.
 | `&angle=0.7` | fixed camera instead of orbiting |
 | `&zoom=0.5` `&up=0.6` | closer, higher |
 | `&lines=480` | finer picture, to check joints and gaps |
+| `&up=0.3` `&zoom=1` `&target=x,y,z` | camera height, distance, and a shift of where it looks |
+| `&still` | start without spinning |
+| `&speed=1.2` | rigs: walk at that many m/s (the horse trots from 2.7) |
+| `&circle=8` | rigs: go round a circle, the camera along (else on the spot) |
+| `&phase=0.3` | rigs: stop the stride at that point of the cycle |
+| `&slow=0.25` | rigs: slow motion |
+| `&graze=1` `&look=0.5` `&steer=0.4` | horse head down / turned; wagon front axle turned |
 
 To add a model, call `Game.defineModel` in a file under `js/models/` and
 list the file in `index.html`, `editor.html` and `dev/model-lab.html`.

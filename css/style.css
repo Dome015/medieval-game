@@ -34,7 +34,11 @@ canvas { image-rendering: pixelated; }
 }
 body.playing #crosshair { display: block; }
 
-#hud, #clock, #toast { position: fixed; pointer-events: none; color: var(--bone); }
+#hud, #clock, #toast, #prompt { position: fixed; pointer-events: none; color: var(--bone); }
+/* Below the clock's row, so the two never meet in a narrow window. */
+#debug { position: fixed; left: calc(var(--ui) * 4); top: calc(var(--ui) * 16); pointer-events: none; color: var(--bone);
+  display: flex; flex-direction: column; background: #0b0a0a99; padding: calc(var(--ui) * 2) calc(var(--ui) * 2) calc(var(--ui) * 1); }
+#prompt { left: 50%; top: calc(50% + var(--ui) * 10); transform: translateX(-50%); }
 #hud { left: calc(var(--ui) * 5); bottom: calc(var(--ui) * 3); transition: opacity 1s steps(5); }
 #hud.faded { opacity: 0; }
 #clock { right: calc(var(--ui) * 4); top: calc(var(--ui) * 4); color: var(--dim); }

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The Road to the Village: maps and tools</title>
+  <style>
+    body { margin: 0; padding: 32px 40px; background: #141512; color: #cfc4a6; font: 15px/1.5 "Courier New", monospace; }
+    h1 { margin: 0 0 4px; font-size: 22px; color: #e0d2a8; }
+    h2 { margin: 28px 0 8px; font-size: 15px; color: #8f8670; text-transform: uppercase; letter-spacing: 2px; }
+    p { margin: 0 0 8px; color: #8f8670; max-width: 760px; }
+    table { border-collapse: collapse; }
+    td { padding: 3px 18px 3px 0; vertical-align: top; }
+    td:first-child, td:last-child { white-space: nowrap; }
+    a { color: #e09a3c; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .small { color: #8f8670; }
+  </style>
+</head>
+<body>
+  <!-- Every page here works opened straight from disk (file://): no
+       server needed. The test maps are made by dev/test-maps.js. -->
+  <h1>The Road to the Village</h1>
+  <p>Maps and tools, opened straight from the files. Bookmark this page.</p>
+
+  <h2>Play</h2>
+  <table>
+    <tr><td><a href="index.html">The village</a></td><td>the game as it is</td></tr>
+  </table>
+
+  <h2>Test maps</h2>
+  <table>
+    <tr><td><a href="index.html?map=test-wide">Wide</a></td><td>8 × 8 km: 40 villages, woods, lakes, ruins and shrines in between</td><td><a class="small" href="index.html?map=test-wide&amp;speedrun">speed run</a></td></tr>
+    <tr><td><a href="index.html?map=test-forest">Forest</a></td><td>4 × 4 km of forest, thin to packed</td><td><a class="small" href="index.html?map=test-forest&amp;speedrun">speed run</a></td></tr>
+    <tr><td><a href="index.html?map=test-town">Town</a></td><td>400 houses wall to wall</td><td><a class="small" href="index.html?map=test-town&amp;speedrun">speed run</a></td></tr>
+    <tr><td><a href="index.html?map=test-crowd">Crowd</a></td><td>2,000 walkers in the open</td><td><a class="small" href="index.html?map=test-crowd&amp;speedrun">speed run</a></td></tr>
+    <tr><td><a href="index.html?map=test-everything">Everything</a></td><td>all of it around one hilltop</td><td><a class="small" href="index.html?map=test-everything&amp;speedrun">speed run</a></td></tr>
+    <tr><td><a href="index.html">The village</a></td><td>the real map</td><td><a class="small" href="index.html?speedrun">speed run</a></td></tr>
+  </table>
+  <p class="small">A speed run plays the map by itself and shows its times when it is done. Close other windows that are drawing first.</p>
+
+  <h2>Tools</h2>
+  <table>
+    <tr><td><a href="editor.html">Editor</a></td><td>place and move things on a map</td></tr>
+    <tr><td><a href="dev/model-lab.html">Model lab</a></td><td>one model at a time, turning; the links along its bottom pick another</td></tr>
+    <tr><td><a href="dev/model-lab.html?model=textures">Textures</a></td><td>every texture side by side</td></tr>
+  </table>
+
+  <h2>New in the lab</h2>
+  <table>
+    <tr><td><a href="dev/model-lab.html?model=hovel&amp;count=3">Hovel</a></td><td><a href="dev/model-lab.html?model=ruin&amp;count=3">Ruin</a></td><td><a href="dev/model-lab.html?model=shrine">Shrine</a></td><td><a href="dev/model-lab.html?model=graves">Graves</a></td></tr>
+    <tr><td><a href="dev/model-lab.html?model=haystack">Haystack</a></td><td><a href="dev/model-lab.html?model=stump&amp;count=3">Stump</a></td><td><a href="dev/model-lab.html?model=deadTree&amp;count=3">Dead tree</a></td><td><a href="dev/model-lab.html?model=alder&amp;count=3">Alder</a></td></tr>
+    <tr><td><a href="dev/model-lab.html?model=rig-horse">Horse</a></td><td><a href="dev/model-lab.html?model=rig-wagon">Wagon</a></td><td></td><td></td></tr>
+  </table>
+</body>
+</html>

@@ -7,7 +7,7 @@
 (function () {
   "use strict";
 
-  const KINDS = { pine: 4, broadleaf: 3, bush: 3 }; // how many of each
+  const KINDS = { pine: 4, broadleaf: 3, bush: 3, alder: 3, deadTree: 3 }; // how many of each
   const CELL = 64, SHARP = 4; // pixels per picture; drawn this much finer first
   const LEVELS = 5;           // shrunken copies, down to 4 pixels
   const BUSH_REACH = 260;
@@ -46,6 +46,28 @@
         });
       }
     });
+  }
+
+  // A shape's parts in one geometry over the atlas, so that a shape is
+  // one draw, whatever textures it has.
+  function merged(shape) {
+    if (shape.merged) return shape.merged;
+    const index = Game.atlas().index, lists = { position: [], normal: [], uv: [], color: [] }, which = [];
+    shape.meshes.forEach(function (m) {
+      Object.keys(lists).forEach(function (k) { lists[k].push(m.geometry.attributes[k].array); });
+      for (let i = 0; i < m.geometry.attributes.position.count; i++) which.push(index[m.texture]);
+    });
+    const geo = new THREE.BufferGeometry();
+    Object.keys(lists).forEach(function (k) {
+      const size = k === "uv" ? 2 : 3, n = lists[k].reduce(function (sum, a) { return sum + a.length; }, 0);
+      const all = new Float32Array(n);
+      let o = 0;
+      lists[k].forEach(function (a) { all.set(a, o); o += a.length; });
+      geo.setAttribute(k, new THREE.BufferAttribute(all, size));
+    });
+    geo.setAttribute("tex", new THREE.BufferAttribute(new Uint8Array(which), 1));
+    geo.computeBoundingSphere();
+    return (shape.merged = geo);
   }
 
   function shapeOf(tree) {
@@ -199,9 +221,9 @@
     return mesh;
   }
 
-  // Real models for the trees of one square, one draw per shape and
-  // texture in each piece of 32 m: small pieces, as these are by far
-  // the most work to draw. A generator.
+  // Real models for the trees of one square, one draw per shape in
+  // each piece of 32 m: small pieces, as these are by far the most
+  // work to draw. A generator.
   const PIECE = 32;
   function* models(list, group) {
     const groups = {};
@@ -219,15 +241,12 @@
         m.compose(at.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.rotY), size.setScalar(t.scale)).toArray(matrices, i * 16);
         if (i % 64 === 63) yield;
       }
-      const shared = new THREE.InstancedBufferAttribute(matrices, 16);
-      g.shape.meshes.forEach(function (part) {
-        const mesh = new THREE.InstancedMesh(part.geometry, Game.material(part.texture, { reach: g.full }), 1);
-        mesh.instanceMatrix = shared;
-        mesh.count = trees.length;
-        mesh.computeBoundingSphere();
-        mesh.userData.range = { x: g.x, z: g.z, size: PIECE, to: g.full };
-        group.add(mesh);
-      });
+      const mesh = new THREE.InstancedMesh(merged(g.shape), Game.atlasMaterial("tree", { reach: g.full }), 1);
+      mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
+      mesh.count = trees.length;
+      mesh.computeBoundingSphere();
+      mesh.userData.range = { x: g.x, z: g.z, size: PIECE, to: g.full };
+      group.add(mesh);
       yield;
     }
   }
@@ -235,6 +254,7 @@
   Game.trees = {
     KINDS: KINDS,
     shapeOf: shapeOf,
+    merged: merged,
     pictures: pictures,
     models: models,
     init: function (renderer) {

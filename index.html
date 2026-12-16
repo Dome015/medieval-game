@@ -12,6 +12,7 @@
 
   <div id="hud" class="hidden" data-px="1">WASD walk · Shift run · Enter commands</div>
   <div id="clock" class="hidden" data-px="1"></div>
+  <div id="prompt" class="hidden" data-px="1"></div>
 
   <div id="palette" class="hidden">
     <div id="palette-box">
@@ -33,7 +34,7 @@
       <button id="fullscreen-btn" type="button" data-px="1">Fullscreen</button>
     </div>
     <div id="controls">
-      <p data-px="1">WASD walk · Mouse look · Shift run · F fullscreen</p>
+      <p data-px="1">WASD walk · Mouse look · Shift run · E drive the cart · F fullscreen</p>
       <p data-px="1">Enter commands · P screenshot · M sound · 1/2/3 resolution · +/- fog</p>
     </div>
   </div>
@@ -46,6 +47,7 @@
   <script src="js/render.js"></script>
   <script src="js/textures.js"></script>
   <script src="js/builder.js"></script>
+  <script src="js/rig.js"></script>
   <script src="js/models/registry.js"></script>
   <script src="js/world/land.js"></script>
   <script src="js/world/sky.js"></script>
@@ -58,6 +60,7 @@
   <script src="js/world/core.js"></script>
   <script src="js/models/kit.js"></script>
   <script src="js/models/house.js"></script>
+  <script src="js/models/hovel.js"></script>
   <script src="js/models/barn.js"></script>
   <script src="js/models/chapel.js"></script>
   <script src="js/models/tower.js"></script>
@@ -67,15 +70,20 @@
   <script src="js/models/dock.js"></script>
   <script src="js/models/field.js"></script>
   <script src="js/models/props.js"></script>
+  <script src="js/models/yard.js"></script>
   <script src="js/models/fence.js"></script>
   <script src="js/models/tree.js"></script>
   <script src="js/models/rocks.js"></script>
+  <script src="js/models/horse.js"></script>
+  <script src="js/models/wagon.js"></script>
+  <script src="js/models/farmer.js"></script>
   <script src="js/maps/prototype/map.js"></script>
   <script src="js/maps/prototype/village.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/held.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/wagon.js"></script>
   <script src="js/time.js"></script>
   <script src="js/palette.js"></script>
   <script>
@@ -86,6 +94,7 @@
       if (q.has("speedrun")) document.write('<script src="dev/speed-run.js"><\/script>');
     })();
   </script>
+  <script src="js/debug.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

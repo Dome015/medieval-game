@@ -30,36 +30,15 @@
     },
   });
 
-  // A twelve-sided wheel in the x/y plane. The two faces are painted
-  // cutouts; the rim and the spokes are solid in between.
-  function wheel(b, r) {
-    const N = 12, z = 0.045, out = r * 0.985, inn = r * 0.75;
-    b.quad("wheel", V(-r, -r, z), V(r, -r, z), V(r, r, z), V(-r, r, z));
-    b.quad("wheel", V(r, -r, -z), V(-r, -r, -z), V(-r, r, -z), V(r, r, -z));
-    const p = function (i, d, s) {
-      const a = i / N * Math.PI * 2;
-      return V(Math.cos(a) * d, Math.sin(a) * d, s);
-    };
-    for (let i = 0; i < N; i++) {
-      b.quad("iron", p(i, out, z), p(i, out, -z), p(i + 1, out, -z), p(i + 1, out, z));
-      b.quad("beam", p(i, inn, -z), p(i, inn, z), p(i + 1, inn, z), p(i + 1, inn, -z));
-    }
-    for (let i = 0; i < 4; i++) {
-      b.at(0, 0, 0, { z: i / 4 * Math.PI }, function () {
-        b.box("beam", inn * 2, 0.07, z * 2, 0, -0.035, 0, { open: "front back left right" });
-      });
-    }
-    b.box("iron", 0.2, 0.2, 0.26, 0, -0.1, 0);
-  }
-
   Game.defineModel("cart", {
     label: "Hay cart", category: "Props",
     labRadius: 9, labTargetY: 0.9,
+    rest: [[0.98, 0, 0.2], [-0.98, 0, 0.2], [0.5, 0.17, 3.2], [-0.5, 0.17, 3.2]], // wheels, shaft ends
     build: function (b, site) {
       b.grime = { from: 0, to: 1, dark: 0.65 };
       const r = 0.66;
       [-1, 1].forEach(function (s) {
-        b.at(s * 0.98, r - 0.06, 0.2, Math.PI / 2, function () { wheel(b, r); });
+        b.at(s * 0.98, r - 0.06, 0.2, Math.PI / 2, function () { kit.wheel(b, r); });
       });
       // Bed tipped forward onto its shafts.
       b.at(0, r - 0.06, 0.2, { x: 0.13 }, function () {
@@ -108,6 +87,7 @@
   Game.defineModel("barrel", {
     label: "Barrel", category: "Props",
     labRadius: 5, labTargetY: 0.5,
+    rest: [[0.3, 0, 0], [-0.3, 0, 0], [0, 0, 0.3], [0, 0, -0.3]], maxTilt: 0.3,
     build: function (b, site) {
       b.grime = { from: 0, to: 0.9, dark: 0.6 };
       b.at(0, 0, 0, Game.rng() * 6, function () {
@@ -121,6 +101,7 @@
   Game.defineModel("crate", {
     label: "Crate", category: "Props",
     labRadius: 5, labTargetY: 0.5,
+    rest: [[0.4, 0, 0.4], [-0.4, 0, 0.4], [0.4, 0, -0.4], [-0.4, 0, -0.4]], maxTilt: 0.3,
     build: function (b, site) {
       b.grime = { from: 0, to: 0.9, dark: 0.6 };
       b.box("crate", 0.82, 0.82, 0.82, 0, -0.04, 0);

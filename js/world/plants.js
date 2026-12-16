@@ -11,6 +11,8 @@
     tuft: ["tuft", 1, 0.75, 62],
     strawTuft: ["strawTuft", 1, 0.75, 62],
     reeds: ["reeds", 1, 1.5, 90],
+    fern: ["fern", 1.5, 1, 62],
+    weeds: ["weeds", 1, 1.25, 70],
   };
   const shapes = {};
   function shape(kind) {
