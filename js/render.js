@@ -28,6 +28,7 @@
     uFogColor: { value: new THREE.Color(0.6, 0.58, 0.5) },
     uFogNear: { value: 90 },
     uFogFar: { value: 260 },
+    uFogSoft: { value: 0 },   // how evenly it thickens; js/weather.js
     uFogMost: { value: 0.9 }, // how much the fog hides at most; js/weather.js
     uGlow: { value: 0.4 }, // how much lit windows outshine daylight
     // The inside of solid things (people, animals) is drawn as their
@@ -76,7 +77,7 @@
   // Lanterns and fires, per pixel so big flat walls catch them too.
   const LIGHT_FRAGMENT = [
     "uniform vec4 uLightPos[" + MAX_LIGHTS + "]; uniform vec3 uLightColor[" + MAX_LIGHTS + "];",
-    "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar; uniform float uFogMost;",
+    "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar; uniform float uFogMost; uniform float uFogSoft;",
     "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
     "vec3 lamps() {",
     "  vec3 sum = vec3(0.0);",
@@ -95,7 +96,7 @@
     "  float f = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
     // On a clear day never total: distant hills stay a shade darker
     // than the sky. In thick fog they are gone.
-    "  return (1.0 - (1.0 - f) * (1.0 - f)) * uFogMost;",
+    "  return mix(1.0 - (1.0 - f) * (1.0 - f), f * f * (3.0 - 2.0 * f), uFogSoft) * uFogMost;",
     "}",
   ].join("\n");
   Game.glsl = {

@@ -30,10 +30,12 @@
   // cool:   how far the high sky turns a cold, pale steel colour
   // pale:   how much colour the sunlight loses: a clear day here is
   //         still a cold one, never golden
+  // soft:   0: the fog comes on quickly, then slowly reaches its most;
+  //         1: it thickens evenly all the way out
   const KINDS = {
-    sunny: { see: 2600, clear: 90, most: 0.8, sun: 1.3, light: 1.06, grey: 0, dark: 1.06, clouds: 0.6, haze: 0, rain: 0, cool: 0.55, pale: 0.4 },
-    fog: { see: 70, clear: 4, most: 1, sun: 0.22, light: 0.96, grey: 0.55, dark: 0.98, clouds: 1, haze: 0.85, rain: 0, cool: 0, pale: 0 },
-    rain: { see: 55, clear: 3, most: 1, sun: 0.1, light: 0.72, grey: 0.6, dark: 0.74, clouds: 1, haze: 0.75, rain: 1, cool: 0, pale: 0 },
+    sunny: { see: 2600, clear: 90, most: 0.8, sun: 1.3, light: 1.06, grey: 0, dark: 1.06, clouds: 0.6, haze: 0, rain: 0, cool: 0.55, pale: 0.4, soft: 0 },
+    fog: { see: 120, clear: 6, most: 1, sun: 0.22, light: 0.96, grey: 0.55, dark: 0.98, clouds: 1, haze: 0.85, rain: 0, cool: 0, pale: 0, soft: 1 },
+    rain: { see: 95, clear: 5, most: 1, sun: 0.1, light: 0.72, grey: 0.6, dark: 0.74, clouds: 1, haze: 0.75, rain: 1, cool: 0, pale: 0, soft: 1 },
   };
   const BLEND = 5; // seconds to go from one weather to the next
 
@@ -136,6 +138,7 @@
     U.uFogNear.value = now.clear * Game.lerp(1, 0.5, night);
     U.uFogFar.value = now.see * Game.lerp(1, 0.8, night);
     U.uFogMost.value = now.most;
+    U.uFogSoft.value = now.soft;
   }
 
   Game.weather = {
