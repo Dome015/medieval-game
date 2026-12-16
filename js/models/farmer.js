@@ -358,16 +358,16 @@
     labAct: "Work",
     build: function (r) {
       r.part("hips", null, J.hips, function (b) {
-        b.loft("watSkirt", SKIRT, SIDES, { fit: true, start: "dark", end: "dark", turn: TURN });
+        b.loft("watSkirt", SKIRT, SIDES, { fit: true, start: true, end: true, turn: TURN });
         // A pouch on his belt at the right hip.
         b.at(-0.16, HIP + 0.06, 0.13, { y: -0.75, z: 0.12 }, function () {
           b.loft("watPouch", [R(0, 0.03, 0, 0.05, 0.022), R(0, -0.04, 0.006, 0.058, 0.03), R(0, -0.1, 0, 0.042, 0.022)], 6, { fit: true, start: true, end: true });
         });
       });
       r.part("torso", "hips", J.torso, function (b) {
-        b.loft("watTorso", TORSO, SIDES, { fit: true, start: "dark", end: "dark", turn: TURN });
+        b.loft("watTorso", TORSO, SIDES, { fit: true, start: true, end: true, turn: TURN });
         // The neck: from inside the body up inside the head.
-        b.loft("watSkin", [H(0, 0.5, 0.0, 0.06, 0.058), H(0, 0.59, 0.014, 0.068, 0.066), H(0, 0.635, 0.022, 0.05, 0.05), H(0, 0.68, 0.03, 0.04, 0.04)], 6, { fit: true, start: "dark", end: "dark" });
+        b.loft("watSkin", [H(0, 0.5, 0.0, 0.06, 0.058), H(0, 0.59, 0.014, 0.068, 0.066), H(0, 0.635, 0.022, 0.05, 0.05), H(0, 0.68, 0.03, 0.04, 0.04)], 6, { fit: true, start: true, end: true });
       });
       r.part("head", "torso", J.head, function (b) {
         // The head, and on it the straw hat: a flat brim, a straight crown.
@@ -383,10 +383,10 @@
       [["L", 1], ["R", -1]].forEach(function (e) {
         const n = e[0], s = e[1];
         r.part("arm" + n, "torso", at3(J.shoulder, s), function (b) {
-          b.loft("watUpper", mirror(UPPER, s), 6, { fit: true, start: "dark", end: "dark", side: [0, 0, 1] });
+          b.loft("watUpper", mirror(UPPER, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
         });
         r.part("fore" + n, "arm" + n, at3(J.elbow, s), function (b) {
-          b.loft("watFore", mirror(FORE, s), 6, { fit: true, start: "dark", end: "dark", side: [0, 0, 1] });
+          b.loft("watFore", mirror(FORE, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
         });
         // The hand turns at the wrist: the fist, and a stub of wrist from
         // up inside the forearm's end, so no gap opens as it bends.
@@ -394,7 +394,7 @@
           b.loft("watSkin", mirror([
             H(0.299, 0.0, 0.02, 0.03, 0.02),
             H(0.3, -0.05, 0.024, 0.031, 0.021),
-          ], s), 6, { start: "dark", end: "dark" });
+          ], s), 6, { start: true, end: true });
           // The fist: wrist end up, the back of the hand out, the thumb
           // forward; its pictures (the player's paler hand) darkened.
           b.at(s * FIST[0], FIST[1], FIST[2], { x: -Math.PI / 2, y: -s * Math.PI / 2 }, function () {
@@ -402,10 +402,10 @@
           });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
-          b.loft("watThigh", mirror(THIGH, s), 6, { fit: true, start: "dark", end: "dark" });
+          b.loft("watThigh", mirror(THIGH, s), 6, { fit: true, start: true, end: true });
         });
         r.part("shin" + n, "thigh" + n, at3(J.knee, s), function (b) {
-          b.loft("watShin", mirror(SHIN, s), 6, { fit: true, start: "dark", end: "dark" });
+          b.loft("watShin", mirror(SHIN, s), 6, { fit: true, start: true, end: true });
         });
         r.part("foot" + n, "shin" + n, at3(J.ankle, s), function (b) {
           const x = s * 0.1; // a turnshoe, round the bottom of the leg
@@ -470,7 +470,22 @@
     const run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1), duty = Game.lerp(0.62, 0.36, run);
     const before = s.phase;
     s.t += dt;
-    s.phase += cadence(v) * dt;
+    // A foot on the ground is where its step says it should be by now, or
+    // the step is hurried along until it is: setting off, the foot he
+    // stood on came down when he wasn't moving, and would otherwise be
+    // dragged far behind him before its heel even began to lift, his
+    // legs splayed, his hips sinking and the skirt pushed out.
+    let hurry = 0;
+    if (s.feet && moving > 0) {
+      const stride = strideAt(v), lands = STEP_AT + stride * duty / 2;
+      s.feet.forEach(function (f, i) {
+        const u = A.wrap(s.phase + i * 0.5);
+        if (f.down && u < duty) hurry = Math.max(hurry, Game.clamp((lands - stride * u - f.flat - 0.02) / 0.04, 0, 1));
+      });
+    }
+    // (Not while he is still leaving off hoeing: the swing of the hoe
+    // coming down to rest goes with the step, and mustn't be rushed.)
+    s.phase += cadence(v) * dt * (1 + 2.5 * hurry * (1 - s.work));
     // Hoeing: he takes it up at a steady pace and leaves it quickly (he
     // may be running away). Whenever he isn't at it, the stroke settles
     // back to the blade in the soil, so the hoe never has to turn the

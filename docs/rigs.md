@@ -62,7 +62,8 @@ People and animals bend, so their seams must not open. Rules:
   the trunk, a neck inside the head, a leg down inside the shoe),
   never flush with it.
 - **Cap every loft end**, even ones meant to be hidden inside another
-  piece (`start` / `end`, `"dark"` will do): when the side count or a
+  piece (`start` / `end`, with the piece's own picture, `true`, never
+  a dark one, which shows as a black spot): when the side count or a
   size changes, a hidden end can poke out, and a capped one is still
   a closed surface.
 - **Paint thin things on** (belts, hems, garters, seams) rather than

@@ -98,7 +98,7 @@
           { at: [0, 1.74, 1.2], w: 0.087, h: 0.11 },
           { at: [0, 1.64, 1.33], w: 0.072, h: 0.083 },
           { at: [0, 1.575, 1.425], w: 0.068, h: 0.073 }, // muzzle
-        ], 6, { start: true, end: "dark" }); // closed both ends: a nod never shows a hole
+        ], 6, { start: true, end: true }); // closed both ends: a nod never shows a hole
         b.loft("harness", [ // noseband
           { at: [0, 1.665, 1.31], w: 0.08, h: 0.097 },
           { at: [0, 1.635, 1.345], w: 0.078, h: 0.093 },
@@ -165,7 +165,7 @@
             { at: [x, foot + 0.17, z + 0.008], w: 0.052, h: 0.062 }, // fetlock
             { at: [x, foot + 0.075, z + 0.022], w: 0.07, h: 0.078 }, // feathers over the hoof
             { at: [x, foot, z + 0.03], w: 0.08, h: 0.09 },           // hoof
-          ], 6, { fit: true, end: "dark" });
+          ], 6, { fit: true, end: true });
         });
       });
     },

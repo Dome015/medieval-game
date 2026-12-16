@@ -32,7 +32,7 @@
     uFogMost: { value: 0.9 }, // how much the fog hides at most; js/weather.js
     uGlow: { value: 0.4 }, // how much lit windows outshine daylight
     // The inside of solid things (people, animals) is drawn as their
-    // own surface in shade, so a slit at a joint shows cloth, not the
+    // own surface, lit the same, so a slit at a joint shows cloth, not the
     // sky. uHoles 1 paints it flat uInside instead: the model lab's
     // magenta, for finding such holes (?holes, key V).
     uInside: { value: new THREE.Color(1, 0, 1) },
@@ -223,13 +223,12 @@
     "  vec3 light = capped(vLight + lamps());",
     "  float fog = fogAmount();",
     "  #ifdef SOLID",
-    // Seen from inside. Also the sliver along an outline where the
-    // pixel snapping turns an edge-on face round: it must look like
-    // the surface, or every outline gets a dark rim.
-    "    if (!gl_FrontFacing) {",
-    "      if (uHoles > 0.5) { gl_FragColor = vec4(uInside, 1.0); return; }",
-    "      light *= 0.8;",
-    "    }",
+    // Seen from inside: lit as the surface itself, so a gap at a joint
+    // shows only more of the same cloth, never a dark spot. Also the
+    // sliver along an outline where the pixel snapping turns an
+    // edge-on face round: it must look like the surface, or every
+    // outline gets a dark rim.
+    "    if (!gl_FrontFacing && uHoles > 0.5) { gl_FragColor = vec4(uInside, 1.0); return; }",
     "  #endif",
     "  if (glows) {",
     // Only the warm pixels shine; stone and iron around them do not.
@@ -241,7 +240,7 @@
   ].join("\n");
 
   // options: { cutout, glow, wind }
-  //   solid: drawn on both sides, the inside as the surface in shade,
+  //   solid: drawn on both sides, the inside as the surface itself,
   //          so a gap between two parts never shows what is behind them
   //   homes: every vertex knows its object's centre and range (merged
   //          scenery, js/world/scenery.js)

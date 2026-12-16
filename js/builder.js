@@ -351,7 +351,7 @@
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(set.n, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(set.uv, 2));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(set.c, 3));
-      // Solid builders (rigs, and models that ask) show a dark inside
+      // Solid builders (rigs, and models that ask) show their own inside
       // through any gap; see Game.makeMaterial.
       const mesh = new THREE.Mesh(geo, Game.material(tex, this.solid ? { solid: true } : undefined));
       mesh.userData.texture = tex;
