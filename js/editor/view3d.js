@@ -6,7 +6,8 @@
 //   Game.view3d.target      { x, z }: the point the camera looks at
 //   Game.view3d.pick(px, py) -> [x, z] on the ground under the mouse, or null
 //   Game.view3d.orbit(dx, dy), pan(dx, dy), zoom(k)
-//   Game.view3d.render(overlay)  overlay: { brush, lasso }
+//   Game.view3d.render(overlay)  overlay: { brush, lasso, line, selected }
+//   Game.view3d.refresh(box)     what stands on the map changed there
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -86,7 +87,7 @@
   }
 
   // ---- Marks on the ground: brush ring, notes, lasso -------------------
-  let ring = null, lassoLine = null;
+  let ring = null, lassoLine = null, drawLine = null, selLine = null, selKey = null;
   const noteLines = new THREE.Group();
   const LIFT = 0.6;
   function draped(points, closed, color, width) {
@@ -133,8 +134,19 @@
   const labels = document.getElementById("labels3d");
   function updateLabels() {
     labels.innerHTML = "";
-    if (!Game.editor.notesShown) return;
     const v = new THREE.Vector3();
+    // People: their names, where they will stand.
+    (G.map.people || []).forEach(function (p) {
+      v.set(p.x, G.heightAt(p.x, p.z) + 2, p.z).project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
+      const el = document.createElement("div");
+      el.className = "label3d person";
+      el.textContent = p.name;
+      el.style.left = ((v.x + 1) / 2 * W) + "px";
+      el.style.top = ((1 - v.y) / 2 * H) + "px";
+      labels.appendChild(el);
+    });
+    if (!Game.editor.notesShown) return;
     Game.notes.list.forEach(function (n) {
       if (!n.thread.length) return;
       const c = Game.notes.centreOf(n);
@@ -163,7 +175,22 @@
     dispose(ring); ring = null;
     if (overlay && overlay.brush) { ring = draped(circle(overlay.brush.x, overlay.brush.z, overlay.brush.size), true, 0xffffff); scene.add(ring); }
     dispose(lassoLine); lassoLine = null;
-    if (overlay && overlay.lasso && overlay.lasso.length > 1) { lassoLine = draped(overlay.lasso, false, Game.notes.COLORS.you); scene.add(lassoLine); }
+    if (overlay && overlay.lasso && overlay.lasso.length > 1) { lassoLine = draped(overlay.lasso, false, overlay.lassoColor || Game.notes.COLORS.you); scene.add(lassoLine); }
+    dispose(drawLine); drawLine = null;
+    if (overlay && overlay.line && overlay.line.points.length > 1) { drawLine = draped(overlay.line.points, !!overlay.line.closed, 0xffffff); scene.add(drawLine); }
+    // The selected thing: its outline (kept while it doesn't change).
+    const sel = overlay && overlay.selected, key = sel ? JSON.stringify(sel.item) + Math.round(orbit.dist / 10) : "";
+    if (key !== selKey) {
+      selKey = key;
+      dispose(selLine); selLine = null;
+      if (sel) {
+        const it = sel.item;
+        const pts = it.points ? (it.kind === "lake" || it.points.length < 3 ? it.points : Game.land.smoothLine(it.points))
+          : circle(it.x, it.z, sel.kind === "person" ? 1.5 : 5);
+        selLine = draped(pts, !it.points || it.kind === "lake", 0xffffff);
+        scene.add(selLine);
+      }
+    }
     renderer.render(scene, camera);
     updateLabels();
   }
@@ -183,6 +210,14 @@
       target.z -= (-dx * s + dy * c) * k;
     },
     zoom: function (k) { orbit.dist = Math.max(6, Math.min(7000, orbit.dist * k)); },
+    get started() { return started; },
+    // What stands on the map changed in a box of metres (null: all).
+    refresh: function (box) {
+      if (!started) return;
+      const b = box || [-1e5, -1e5, 1e5, 1e5];
+      Game.world.refresh(b[0], b[1], b[2], b[3]);
+      selKey = null; // draw the outline again
+    },
     // Ground changed: reshape the tiles (and regrow grass when finished).
     changed: function (box, finished) {
       if (!started) return;

@@ -15,5 +15,11 @@ Game.defineMap("world", {
   "regions": [],
   "paths": [],
   "waters": [],
-  "objects": []
+  "objects": [],
+  "people": [],
+  "mixes": [
+    {
+      "pine": 1
+    }
+  ]
 });

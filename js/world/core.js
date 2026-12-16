@@ -209,15 +209,57 @@
   Game.ground.marksNear = function (x, z, size) { return around(x, z, size, "marks"); };
   Game.ground.canPaint = function (tile) { return squaresReady(tile.x, tile.z, tile.size); };
 
+  // Ponds, lakes and rivers: flat sheets of water. A lake reaches a
+  // little past its outline and a river past its banks, so the shore is
+  // where the ground comes up through the water.
+  let waterGroup = null;
   function addWaters() {
+    if (waterGroup) disposeGroup(waterGroup);
+    waterGroup = new THREE.Group();
     land.waters.forEach(function (w) {
       const b = new Game.Builder();
       b.grime = null;
-      b.lathe("water", [[w.radius + 1, -0.01], [w.radius + 1, 0]],
-        Math.max(14, Math.round(w.radius * 1.2)), { cap: "water" });
-      const disc = new THREE.Group();
-      disc.position.set(w.x, w.y, w.z);
-      scene.add(b.finish(disc));
+      const group = new THREE.Group();
+      if (w.kind === "pond") {
+        b.lathe("water", [[w.radius + 1, -0.01], [w.radius + 1, 0]],
+          Math.max(14, Math.round(w.radius * 1.2)), { cap: "water" });
+        group.position.set(w.x, w.y, w.z);
+      } else if (w.kind === "lake") {
+        const outline = grow(w.points, 1.5);
+        const contour = outline.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+        THREE.ShapeUtils.triangulateShape(contour, []).forEach(function (t) {
+          up(b, [outline[t[0]], outline[t[1]], outline[t[2]]].map(function (p) { return new THREE.Vector3(p[0], w.y, p[1]); }));
+        });
+      } else if (w.kind === "river") {
+        const half = w.width / 2 + 1.5, line = w.line;
+        const side = function (k, s) {
+          const a = line[Math.max(0, k - 1)], c = line[Math.min(line.length - 1, k + 1)];
+          const dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1;
+          return new THREE.Vector3(line[k][0] - dz / l * half * s, w.heights[k], line[k][1] + dx / l * half * s);
+        };
+        for (let k = 0; k + 1 < line.length; k++) {
+          const a = side(k, 1), b2 = side(k, -1), c = side(k + 1, 1), d = side(k + 1, -1);
+          up(b, [a, b2, c]);
+          up(b, [b2, d, c]);
+        }
+      }
+      waterGroup.add(b.finish(group));
+    });
+    scene.add(waterGroup);
+  }
+  function up(b, t) { // a triangle facing the sky
+    const n = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0]));
+    if (n.y < 0) b.tri("water", t[0], t[2], t[1], { up: true });
+    else b.tri("water", t[0], t[1], t[2], { up: true });
+  }
+  function grow(points, by) { // an outline moved outwards
+    let area = 0;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) area += (points[j][0] - points[i][0]) * (points[j][1] + points[i][1]);
+    const s = area > 0 ? 1 : -1;
+    return points.map(function (p, i) {
+      const a = points[(i + points.length - 1) % points.length], c = points[(i + 1) % points.length];
+      const dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      return [p[0] + dz / l * by * s, p[1] - dx / l * by * s];
     });
   }
 
@@ -272,14 +314,6 @@
     return near.list;
   }
 
-  function nearestWater(x, z) {
-    let best = null, distance = Infinity;
-    land.waters.forEach(function (w) {
-      const d = Math.hypot(x - w.x, z - w.z) - w.radius;
-      if (d < distance) { distance = d; best = w; }
-    });
-    return best;
-  }
 
   // Run fn on every light, emitter, boat... there is right now.
   function each(kind, fn) {
@@ -293,7 +327,8 @@
     heightAt: land.heightAt,
     groundAt: Game.ground.read,
     collidersNear: collidersNear,
-    nearestWater: nearestWater,
+    nearestWater: land.nearestWater,
+    waterAt: land.waterAt,
     each: each,
     loaded: loaded,
     night: 0, // 0 day .. 1 night, set by js/time.js
@@ -334,6 +369,24 @@
         if (s.detailJob) { s.detailJob.cancel(); s.detailJob = null; }
         dropDetail(s);
       });
+    },
+
+    // For the editor: what stands on the map changed between x0, z0 and
+    // x1, z1 (objects, roads, water, forest). Call Game.land.refile first
+    // when the map's lists changed. Squares there are built again, and
+    // the ground tiles painted and dressed again.
+    refresh: function (x0, z0, x1, z1) {
+      loaded.forEach(function (s) {
+        if (s.x > x1 + STAINS || s.z > z1 + STAINS || s.x + SQUARE < x0 - STAINS || s.z + SQUARE < z0 - STAINS) return;
+        if (s.job) s.job.cancel();
+        dropDetail(s);
+        disposeGroup(s.group);
+        loaded.delete(s.key);
+      });
+      near.at = null;
+      Game.ground.refresh(x0 - STAINS, z0 - STAINS, x1 + STAINS, z1 + STAINS);
+      addWaters();
+      updateSquares();
     },
 
     // For the game: open a map and show it.

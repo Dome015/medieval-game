@@ -124,7 +124,8 @@ js/maps/world/notes.json          notes, for the editor only
 ```json
 { "version": 3, "name": "world", "size": 8192, "cell": 4, "region": 1024,
   "step": 0.05, "spawn": { "x": 0, "z": 0, "yaw": 0 },
-  "regions": ["3_2", "3_3"], "paths": [], "waters": [], "objects": [] }
+  "regions": ["3_2", "3_3"], "paths": [], "waters": [], "objects": [],
+  "people": [], "mixes": [{ "pine": 1 }] }
 ```
 
 - `size` — metres across; the map runs from `-size/2` to `size/2`.
@@ -135,8 +136,19 @@ js/maps/world/notes.json          notes, for the editor only
   the west, row `j` from the north, both from 0. A region without a file
   is flat at height 0.
 - A region holds `heights`: its 256 × 256 heights, row by row, as 16-bit
-  integers in base64.
-- Everything else (`paths`, `waters`, `objects`, ...) is as above.
+  integers in base64. Where trees were painted it also holds `forest`
+  (trees per 100 m² in tenths, a byte per cell) and `mix` (a byte per cell:
+  which of `mixes` grows there), both in base64.
+- `mixes` — the mixes of tree kinds the forest brushes painted, e.g.
+  `{ "pine": 0.6, "broadleaf": 0.4 }`; the first is plain pine.
+- `waters` — besides round ponds, lakes `{ "id", "kind": "lake",
+  "points": [[x, z], ...], "y" }` (`y`: the water level) and rivers
+  `{ "id", "kind": "river", "points", "width", "levels" }` (a water level
+  for every point; between points it runs along a smooth curve).
+- `paths` — `{ "id", "kind": "road" | "track", "width", "points" }`.
+- `objects` — as above, with an `id` like `"o3"`.
+- `people` — `{ "id", "x", "z", "rotY", "name" }`: where people will be.
+  The game does nothing with them yet.
 
 The game joins the regions into one height grid when it opens the map
 (`Game.joinRegions`), and draws smooth curves through it. Play it with

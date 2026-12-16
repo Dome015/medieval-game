@@ -90,6 +90,19 @@
     if (v > 0) { velocity.x -= ux * v; velocity.z -= uz * v; }
   }
 
+  // Water deeper than this can't be walked into: no swimming (yet).
+  function tooDeep(x, z) {
+    const w = Game.world.waterAt(x, z);
+    return !!w && w.y - Game.world.heightAt(x, z) > 1.1;
+  }
+  function keepOutOfDeepWater(fromX, fromZ) {
+    if (!tooDeep(position.x, position.z) || tooDeep(fromX, fromZ)) return;
+    // Slide along the shore if one of the two ways is dry.
+    if (!tooDeep(position.x, fromZ)) { position.z = fromZ; velocity.z = 0; }
+    else if (!tooDeep(fromX, position.z)) { position.x = fromX; velocity.x = 0; }
+    else { position.x = fromX; position.z = fromZ; velocity.x = velocity.z = 0; }
+  }
+
   function resolveCollisions() {
     const radius = 0.38;
     for (let pass = 0; pass < 2; pass++) {
@@ -379,6 +392,12 @@
           speed *= area.factor != null ? area.factor : 0.55;
         }
       }
+      // Wading through a lake or river (old ponds have slow areas).
+      const wading = Game.world.waterAt(position.x, position.z);
+      if (wading && wading.water.kind !== "pond") {
+        const depth = wading.y - Game.world.heightAt(position.x, position.z);
+        if (depth > 0.15) speed *= Math.max(0.45, 1 - depth * 0.6);
+      }
 
       const sinYaw = Math.sin(yaw);
       const cosYaw = Math.cos(yaw);
@@ -392,6 +411,7 @@
       const beforeX = position.x, beforeZ = position.z;
       position.addScaledVector(velocity, dt);
       holdOnSteepGround(beforeX, beforeZ);
+      keepOutOfDeepWater(beforeX, beforeZ);
       resolveCollisions();
 
       // Head-bob and smooth eye height over the terrain.

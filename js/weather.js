@@ -189,8 +189,8 @@
       const r = Math.sqrt(Game.rng()) * NEAR, an = Game.rng() * Math.PI * 2;
       const x = camera.position.x + Math.cos(an) * r, z = camera.position.z + Math.sin(an) * r;
       let y = Game.world.heightAt(x, z);
-      const pond = Game.world.nearestWater(x, z);
-      if (pond && Math.hypot(x - pond.x, z - pond.z) < pond.radius) y = Math.max(y, pond.y);
+      const pond = Game.world.waterAt(x, z);
+      if (pond) y = Math.max(y, pond.y);
       const when = t - Game.rng() * Math.min(LIFE, t - lastSplash);
       for (let v = 0; v < per; v++) {
         a[(i * per + v) * 3] = x; a[(i * per + v) * 3 + 1] = y; a[(i * per + v) * 3 + 2] = z;

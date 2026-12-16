@@ -338,7 +338,11 @@
       uniforms: Object.assign({
         uNoise: { value: edgeNoise() },
         uGrass: { value: Game.textures.grass }, uDirt: { value: Game.textures.dirt },
-        uMud: { value: Game.textures.mud },
+        uMud: { value: Game.textures.mud }, uRock: { value: Game.textures.rock },
+        // Bare rock from a little below the steepest walkable slope, so
+        // rock always means: you can't climb this.
+        uSteep: { value: new THREE.Vector2(
+          Math.cos((Game.CONFIG.maxSlope - 7) * Math.PI / 180), Math.cos((Game.CONFIG.maxSlope + 1) * Math.PI / 180)) },
         uGround: { value: null }, uTile: { value: new THREE.Vector4() }, // x, z, size, pixels
         uBend: { value: new THREE.Vector2() }, uFocus: { value: focus },
       }, U),
@@ -363,7 +367,7 @@
       fragmentShader: [
         "uniform sampler2D uGround; uniform vec4 uTile;",
         "uniform sampler2D uNoise;",
-        "uniform sampler2D uGrass; uniform sampler2D uDirt; uniform sampler2D uMud;",
+        "uniform sampler2D uGrass; uniform sampler2D uDirt; uniform sampler2D uMud; uniform sampler2D uRock; uniform vec2 uSteep;",
         g.lightFragment,
         "varying vec3 vLight;",
         // Broad patches, so the repeating texture never reads as tiles.
@@ -382,7 +386,12 @@
         "  vec3 c = texture2D(uGrass, uv, -0.6).rgb;",
         "  c = mix(c, texture2D(uDirt, uv, -0.6).rgb, step(n, map.r));",
         "  c = mix(c, texture2D(uMud, uv, -0.6).rgb, step(n, map.g));",
-        "  c = mix(c, vec3(0.075, 0.095, 0.07), map.a * 0.9 * smoothstep(110.0, 420.0, vDist));",
+        // Steep ground is rock, the picture laid on whichever side faces it.
+        "  vec3 nn = normalize(vNormal2);",
+        "  float rock = smoothstep(uSteep.x, uSteep.y, nn.y);",
+        "  vec2 ruv = (abs(nn.x) > abs(nn.z) ? vWorld.zy : vWorld.xy) / 3.0;",
+        "  c = mix(c, texture2D(uRock, ruv, -0.6).rgb * vec3(0.86, 0.84, 0.8), step(n * 0.8 + 0.1, rock));",
+        "  c = mix(c, vec3(0.075, 0.095, 0.07), map.a * 0.9 * smoothstep(110.0, 420.0, vDist) * (1.0 - rock));",
         // Shadows under things fade before the level that has them ends.
         "  float shade = map.b * 0.85 * (1.0 - smoothstep(50.0, 90.0, vDist));",
         "  vec3 light = vLight * (1.0 - shade) + lamps();",
@@ -576,6 +585,29 @@
         const m = tile.cell * 3;
         if (!tile.ready || tile.x > x1 + m || tile.z > z1 + m || tile.x + tile.size < x0 - m || tile.z + tile.size < z0 - m) return;
         for (const _ of shape(tile)) { /* all at once */ }
+      });
+    },
+
+    // For the editor: what stands on the map changed in this box. The
+    // finest tiles are built again (after the squares they need); the
+    // others are painted and dressed again on the spot.
+    refresh: function (x0, z0, x1, z1) {
+      const list = [];
+      tiles.forEach(function (tile) {
+        if (tile.x > x1 || tile.z > z1 || tile.x + tile.size < x0 || tile.z + tile.size < z0) return;
+        list.push(tile);
+      });
+      list.forEach(function (tile) {
+        if (tile.level === 0) { if (!tile.gone) drop(tile); return; }
+        if (!tile.ready) return;
+        for (const _ of paint(tile)) { /* all at once */ }
+        const shown = tile.mesh.visible;
+        tile.extras.removeFromParent();
+        Game.ground.undress(tile);
+        tile.extras = new THREE.Group();
+        for (const _ of Game.ground.dress(tile)) { /* all at once */ }
+        tile.extras.visible = shown;
+        scene.add(tile.extras);
       });
     },
 

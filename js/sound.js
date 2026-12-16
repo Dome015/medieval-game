@@ -325,9 +325,9 @@
   let steps = 0, nextCall = 6, time = 0, tolls = [], quietSince = 0;
 
   function footstep() {
-    const p = Game.player.position, pond = Game.world.nearestWater(p.x, p.z);
+    const p = Game.player.position, pond = Game.world.waterAt(p.x, p.z);
     let name = "grass";
-    if (pond && Math.hypot(p.x - pond.x, p.z - pond.z) < pond.radius - 0.4) name = "water";
+    if (pond && pond.edge > 0.4 && Game.world.heightAt(p.x, p.z) < pond.y) name = "water";
     else if (Game.world.groundAt(p.x, p.z, 1) > 0.55) name = "mud";
     else if (Game.world.groundAt(p.x, p.z, 0) > 0.5) name = "dirt";
     play(name, { grass: 0.2, dirt: 0.34, mud: 0.36, water: 0.4 }[name]);
@@ -372,7 +372,7 @@
     const rain = Game.weather ? Game.weather.rain : 0;
     setLoop("wind", (0.025 + 0.05 * gust) * (1 + rain * 0.8), Math.sin(time * 0.11) * 0.4);
     setLoop("rain", rain * 0.16);
-    const fire = nearestFire(), water = Game.world.nearestWater(ear.x, ear.z);
+    const fire = nearestFire(), water = Game.world.nearestWater(ear.x, ear.z, 16);
     const pond = water ? heard(water, water.radius + 11.5) : { level: 0, side: 0 };
     setLoop("fire", fire.level * 2.2, fire.side);
     setLoop("lapping", pond.level * 0.3, pond.side);

@@ -24,16 +24,59 @@
 
   <div id="tools" class="panel">
     <div class="group">Notes</div>
-    <button data-tool="note" title="Draw around an area, or click a spot, to leave a note">Note <kbd>1</kbd></button>
+    <div class="grid">
+      <button data-tool="note" title="Draw around an area, or click a spot, to leave a note">Note <kbd>1</kbd></button>
+    </div>
     <div class="group">Ground</div>
-    <button data-tool="raise" title="Raise the ground">Raise <kbd>2</kbd></button>
-    <button data-tool="lower" title="Lower the ground">Lower <kbd>3</kbd></button>
-    <button data-tool="smooth" title="Smooth bumps away">Smooth <kbd>4</kbd></button>
-    <button data-tool="flatten" title="Bring the ground to the height where the stroke starts">Flatten <kbd>5</kbd></button>
-    <button data-tool="mountain" title="Raise rugged mountains">Mountain <kbd>6</kbd></button>
-    <div id="brush">
+    <div class="grid">
+      <button data-tool="raise" title="Raise the ground">Raise <kbd>2</kbd></button>
+      <button data-tool="lower" title="Lower the ground">Lower <kbd>3</kbd></button>
+      <button data-tool="smooth" title="Smooth bumps away">Smooth <kbd>4</kbd></button>
+      <button data-tool="flatten" title="Bring the ground to the height where the stroke starts">Flatten <kbd>5</kbd></button>
+      <button data-tool="mountain" title="Raise rugged mountains">Mountain <kbd>6</kbd></button>
+    </div>
+    <div class="group">Trees</div>
+    <div class="grid">
+      <button data-tool="forest" title="Paint forest">Forest <kbd>7</kbd></button>
+      <button data-tool="thick" title="Paint thick forest">Thick <kbd>8</kbd></button>
+      <button data-tool="clear" title="Clear trees away">Clear <kbd>9</kbd></button>
+    </div>
+    <div class="group">Ways and water</div>
+    <div class="grid">
+      <button data-tool="road" title="Draw roads and tracks">Road <kbd>R</kbd></button>
+      <button data-tool="river" title="Draw a river; it digs its bed">River <kbd>V</kbd></button>
+      <button data-tool="lake" title="Draw a lake; it digs its bed">Lake <kbd>L</kbd></button>
+    </div>
+    <div class="group">Things</div>
+    <div class="grid">
+      <button data-tool="object" title="Place buildings, props and single trees">Object <kbd>O</kbd></button>
+      <button data-tool="person" title="Mark where a person (NPC) will be">Person <kbd>N</kbd></button>
+    </div>
+
+    <div id="brush" class="options">
       <label>Size <span id="size-value"></span><input id="size" type="range" min="0" max="100"></label>
       <label>Strength <span id="strength-value"></span><input id="strength" type="range" min="1" max="100"></label>
+    </div>
+    <div id="mix" class="options">
+      <div class="sub">Trees in the mix</div>
+      <div id="mix-kinds"></div>
+    </div>
+    <div id="road-options" class="options">
+      <div class="row"><button id="road-kind-road" class="toggle">Road</button><button id="road-kind-track" class="toggle">Track</button></div>
+      <label>Width <span id="road-width-value"></span><input id="road-width" type="range" min="15" max="80"></label>
+    </div>
+    <div id="river-options" class="options">
+      <label>Width <span id="river-width-value"></span><input id="river-width" type="range" min="3" max="40"></label>
+    </div>
+    <div id="object-options" class="options">
+      <select id="object-type"></select>
+    </div>
+    <div id="person-options" class="options">
+      <input id="person-name" type="text" placeholder="Name" maxlength="40">
+    </div>
+    <div id="selection" class="options">
+      <div class="sub" id="selection-name"></div>
+      <div class="row"><button id="btn-turn-left" title="Turn (Q)">⟲</button><button id="btn-turn-right" title="Turn (E)">⟳</button><button id="btn-delete-thing" class="danger" title="Delete (Del)">Delete</button></div>
     </div>
   </div>
 
@@ -102,6 +145,7 @@
   <script>Game.writeRegionTags("world");</script>
   <script src="js/editor/files.js"></script>
   <script src="js/editor/ground.js"></script>
+  <script src="js/editor/content.js"></script>
   <script src="js/editor/notes.js"></script>
   <script src="js/editor/view.js"></script>
   <script src="js/editor/view3d.js"></script>

@@ -69,8 +69,24 @@
   // One history for everything the editor changes, ground and notes
   // alike: each step knows how to undo and redo itself.
   const undos = [], redos = [];
+  let gathering = null;
   Game.history = {
-    push: function (step) { undos.push(step); redos.length = 0; if (undos.length > 100) undos.shift(); },
+    push: function (step) {
+      if (gathering) { gathering.push(step); return; }
+      undos.push(step); redos.length = 0; if (undos.length > 100) undos.shift();
+    },
+    // Everything pushed while fn runs becomes one step.
+    group: function (label, fn) {
+      const list = [], outer = gathering;
+      gathering = list;
+      try { fn(); } finally { gathering = outer; }
+      if (!list.length) return;
+      Game.history.push({
+        label: label,
+        undo: function () { list.slice().reverse().forEach(function (s) { s.undo(); }); },
+        redo: function () { list.forEach(function (s) { s.redo(); }); },
+      });
+    },
     undo: function () { const s = undos.pop(); if (!s) return null; s.undo(); redos.push(s); return s.label; },
     redo: function () { const s = redos.pop(); if (!s) return null; s.redo(); undos.push(s); return s.label; },
     get canUndo() { return undos.length > 0; },

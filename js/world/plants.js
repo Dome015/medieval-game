@@ -69,6 +69,7 @@
     const rng = Game.makeRng(Math.imul(ix, 7919) ^ Math.imul(iz, 104729) ^ 4021);
     const rand = function (a, b) { return a + rng() * (b - a); };
     const blocked = raster(colliders, x0, z0);
+    const steepGrass = Math.tan((Game.CONFIG.maxSlope - 5) * Math.PI / 180);
     yield;
     const tufts = [], straw = [], count = Math.round(Game.CONFIG.grassPer100m2 * SQUARE * SQUARE / 100);
     for (let i = 0; i < count * 4 && tufts.length + straw.length < count; i++) {
@@ -79,6 +80,7 @@
       if (patch < rand(-1.1, 0.9)) continue;
       if (Game.ground.read(x, z, 0) > 0.25 || Game.ground.read(x, z, 1) > 0.25) continue;
       if (blocked(x, z)) continue;
+      if (Game.land.steepness(x, z) > steepGrass) continue; // bare rock
       (rng() < 0.72 ? tufts : straw).push({ x: x, z: z, s: rand(0.45, 0.95), tone: rand(0.8, 1.05) });
     }
     const listed = { tuft: tufts, strawTuft: straw };

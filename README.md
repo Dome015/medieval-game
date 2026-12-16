@@ -153,7 +153,7 @@ js/weather.js        weather: sight distance, light, clouds, rain
 js/time.js           time of day: sky, fog and light colours
 js/palette.js        command palette (Enter)
 js/main.js           start-up and game loop
-js/editor/           the world editor: files and undo, ground, notes, map view, 3D view
+js/editor/           the world editor: files and undo, ground and trees, roads, water and things, notes, map view, 3D view
 js/editor.js         the village editor (automation: docs/village-editor-api.md)
 dev/model-lab.html   one model, or every texture, on its own
 dev/speed.html       very large test maps, to walk in or to time
@@ -178,12 +178,16 @@ project, and picks up changes made by others (Claude) on its own.
   or the world as the game draws it, from a bird's eye down to the
   ground. Every tool works in both.
 - **Ground brushes:** Raise, Lower, Smooth, Flatten, Mountain. `[` `]`
-  size, a strength slider. Red on the map: too steep to walk up (38°),
-  for natural walls and the edge of the world.
+  size, a strength slider. Red on the map: too steep to walk up or drive
+  (38°), for natural walls and the edge of the world; bare rock in the game.
+- **Trees:** Forest, Thick forest and Clear brushes, with any mix of pine,
+  broadleaf, alder, dead trees and bushes.
+- **Roads, rivers and lakes** of any shape; rivers and lakes dig their
+  own beds. **Objects** (buildings, props, single trees) and **people**
+  (markers for the NPCs to come).
 - **Notes:** draw around an area or click a spot, and write. Yours are
   yellow, Claude's blue; ask Claude in the chat to act on them.
-- **Undo / Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) for the ground and the
-  notes alike.
+- **Undo / Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) for everything.
 - **Play here** (P) opens the game on the spot.
 
 All of it, and how Claude works with it, is in `docs/editor.md`.

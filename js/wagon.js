@@ -20,6 +20,7 @@
 
   const A = Game.anim, cfg = Game.CONFIG;
   const MAX_TURN = 0.6;   // radians the front axle can turn under the bed
+  const STEEPEST = Math.tan(cfg.maxSlope * Math.PI / 180); // no climbing past this
   const MIDDLE = 1.0;     // the wagon's middle, ahead of the rear axle
   const REACH = 2.2;      // how close you have to be to climb on
 
@@ -51,8 +52,8 @@
     const l = Game.land.limits;
     sum += Math.max(0, l[0] - x + r) + Math.max(0, x + r - l[2]) + Math.max(0, l[1] - z + r) + Math.max(0, z + r - l[3]);
     // The horse won't walk into deep water.
-    const pond = Game.world.nearestWater(x, z);
-    if (pond && Math.hypot(x - pond.x, z - pond.z) < pond.radius && Game.world.heightAt(x, z) < pond.y - 0.35) sum += 0.5;
+    const pond = Game.world.waterAt(x, z);
+    if (pond && Game.world.heightAt(x, z) < pond.y - 0.35) sum += 0.5;
     return sum;
   }
 
@@ -139,6 +140,7 @@
       // The horse turns only while it walks.
       const turning = -input.steer * Math.min(1, Math.abs(this.speed) / 1.2) * Math.min(1, 0.55 + 0.1 * Math.abs(this.speed));
       const before = { x: this.x, z: this.z, heading: this.heading, pull: this.pull };
+      Object.defineProperty(before, "lead", { value: this.horseAt, enumerable: false }); // not copied back
       const avoid = this.driven ? null : { x: Game.player.position.x, z: Game.player.position.z, r: 0.4 };
       const stuck = this.blocked(avoid);
 
@@ -154,8 +156,18 @@
       if (Math.abs(d) < 1e-6) { this.heading = before.heading; this.x = before.x; this.z = before.z; }
       this.pull = this.heading + Game.clamp(wrapAngle(this.pull - this.heading), -MAX_TURN, MAX_TURN);
 
+      // Ground too steep to walk up stops the horse as it stops you
+      // (cfg.maxSlope): whichever end leads must not climb it.
+      const leadBefore = this.speed >= 0 ? before.lead : [before.x, before.z];
+      const lead = this.speed >= 0 ? this.horseAt : [this.x, this.z];
+      const tooSteep = leadBefore && Game.land.steepness(lead[0], lead[1]) > STEEPEST &&
+        Game.world.heightAt(lead[0], lead[1]) > Game.world.heightAt(leadBefore[0], leadBefore[1]) + 1e-4;
+      if (tooSteep) {
+        Object.assign(this, before);
+        this.speed = 0;
+      }
       // Walked into something: stay where we were, and stop.
-      if (this.blocked(avoid) > stuck + 1e-3) {
+      else if (this.blocked(avoid) > stuck + 1e-3) {
         Object.assign(this, before);
         if (Math.abs(this.speed) > 1.5 && Game.sound) Game.sound.play("thud", 0.5, { x: this.x, z: this.z });
         this.speed = 0;

@@ -7,7 +7,10 @@
 //   Game.view.camera          { x, z, scale } (scale: pixels a metre)
 //   Game.view.toWorld(px, py) / toScreen(x, z)
 //   Game.view.update(box)     reshade grid points i0, j0 .. i1, j1
-//   Game.view.draw(overlay)   overlay: { brush, lasso }
+//   Game.view.draw(overlay)   overlay: { brush, lasso, line, selected }
+//
+// Forest darkens the ground in the colour of its trees; water, roads,
+// objects and people are drawn over it.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -30,6 +33,19 @@
     const a = STOPS[k], b = STOPS[k + 1], t = Math.max(0, Math.min(1, (h - a[0]) / (b[0] - a[0])));
     return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
   }
+  // Forest: the colour of its mix of trees, as dark as it is dense.
+  const TREE_COLOURS = { pine: [30, 48, 38], broadleaf: [62, 76, 38], alder: [46, 66, 42], deadTree: [84, 76, 64], bush: [64, 74, 44] };
+  const mixColours = [];
+  function mixColour(m) {
+    if (mixColours[m]) return mixColours[m];
+    const mix = (G.map.mixes || [])[m] || { pine: 1 };
+    let r = 0, g = 0, b = 0, total = 0;
+    Object.keys(mix).forEach(function (k) {
+      const c = TREE_COLOURS[k] || TREE_COLOURS.pine, w = mix[k];
+      r += c[0] * w; g += c[1] * w; b += c[2] * w; total += w;
+    });
+    return (mixColours[m] = [r / total, g / total, b / total]);
+  }
   const steepTan = function () { return Math.tan(Game.CONFIG.maxSlope * Math.PI / 180); };
 
   function update(box) {
@@ -47,6 +63,11 @@
           k *= Math.floor(h / 50) !== Math.floor(e / 50) || Math.floor(h / 50) !== Math.floor(s / 50) ? 0.72 : 0.86;
         }
         let r = c[0] * k, g = c[1] * k, bl = c[2] * k;
+        const f = G.forest[j * N + i];
+        if (f) {
+          const t = Math.min(0.85, 0.25 + f / 200), m = mixColour(G.mix[j * N + i]), lit = 0.75 + k * 0.25;
+          r = r * (1 - t) + m[0] * lit * t; g = g * (1 - t) + m[1] * lit * t; bl = bl * (1 - t) + m[2] * lit * t;
+        }
         if (showSteep && Math.hypot(gx, gz) > tan) { r = r * 0.45 + 180 * 0.55; g = g * 0.45 + 62 * 0.55; bl = bl * 0.45 + 48 * 0.55; }
         const o = (j * N + i) * 4;
         px[o] = r; px[o + 1] = g; px[o + 2] = bl; px[o + 3] = 255;
@@ -103,8 +124,18 @@
     ctx.beginPath(); ctx.moveTo(sp[0], sp[1] - 7); ctx.lineTo(sp[0] + 5, sp[1] + 5); ctx.lineTo(sp[0] - 5, sp[1] + 5); ctx.closePath();
     ctx.stroke(); ctx.fill();
 
+    drawContent(overlay || {});
     if (Game.editor.notesShown) drawNotes();
 
+    if (overlay && overlay.line && overlay.line.points.length) {
+      const l = overlay.line;
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      l.points.forEach(function (p, i) { const s = toScreen(p[0], p[1]); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
+      if (l.closed) ctx.closePath();
+      ctx.stroke(); ctx.setLineDash([]);
+      l.points.forEach(function (p) { const s = toScreen(p[0], p[1]); ctx.fillStyle = "#fff"; ctx.fillRect(s[0] - 2, s[1] - 2, 4, 4); });
+    }
     if (overlay && overlay.lasso && overlay.lasso.length > 1) {
       ctx.strokeStyle = Game.notes.COLORS.you; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -118,6 +149,81 @@
       ctx.beginPath(); ctx.arc(c[0], c[1], r + 1, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = "rgba(255,255,255,0.9)";
       ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  // ---- What stands on the map ----------------------------------------
+  const WATER = "rgba(64, 84, 92, 0.9)";
+  function path(points, closed) {
+    ctx.beginPath();
+    points.forEach(function (p, i) { const s = toScreen(p[0], p[1]); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
+    if (closed) ctx.closePath();
+  }
+  function smooth(points) { return points.length > 2 ? Game.land.smoothLine(points) : points; }
+  const smoothed = new WeakMap(); // points -> smooth line, worked out once
+  function line(points) {
+    let l = smoothed.get(points);
+    if (!l) smoothed.set(points, l = smooth(points));
+    return l;
+  }
+  function drawContent(overlay) {
+    const map = G.map, k = camera.scale, sel = overlay.selected && overlay.selected.item;
+    ctx.lineJoin = ctx.lineCap = "round";
+    (map.waters || []).forEach(function (w) {
+      if (w.kind === "lake") {
+        path(w.points, true);
+        ctx.fillStyle = WATER; ctx.fill();
+        ctx.strokeStyle = "rgba(20, 28, 30, 0.6)"; ctx.lineWidth = 1; ctx.stroke();
+      } else if (w.kind === "river") {
+        path(line(w.points));
+        ctx.strokeStyle = WATER; ctx.lineWidth = Math.max(2, w.width * k); ctx.stroke();
+      }
+    });
+    (map.paths || []).forEach(function (p) {
+      path(line(p.points));
+      ctx.strokeStyle = p.kind === "road" ? "rgba(146, 122, 88, 0.95)" : "rgba(160, 140, 104, 0.85)";
+      ctx.lineWidth = Math.max(p.kind === "road" ? 2 : 1.2, p.width * k);
+      ctx.stroke();
+    });
+    (map.objects || []).forEach(function (o) {
+      const s = toScreen(o.x, o.z), def = Game.models[o.type], r = Math.max(2.5, (def && def.tree ? 2 : 4) * k);
+      ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(-(o.rotY || 0));
+      ctx.fillStyle = def && def.tree ? "rgba(28, 44, 34, 0.95)" : "rgba(40, 34, 28, 0.95)";
+      ctx.strokeStyle = "rgba(230, 222, 200, 0.85)"; ctx.lineWidth = 1;
+      ctx.fillRect(-r, -r, r * 2, r * 2); ctx.strokeRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+      if (k > 1.5 && def) label(def.label || o.type, s[0], s[1] + r + 9, "rgba(240,236,224,0.85)");
+    });
+    (map.people || []).forEach(function (p) {
+      const s = toScreen(p.x, p.z);
+      ctx.fillStyle = "#d9b38c"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(s[0], s[1], 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (k > 0.4) label(p.name, s[0], s[1] - 12, "#f0e2cf");
+    });
+    if (sel) drawSelected(overlay.selected);
+  }
+  function label(text, x, y, color) {
+    ctx.font = "11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    const w = ctx.measureText(text).width + 8;
+    ctx.fillRect(x - w / 2, y - 8, w, 16);
+    ctx.fillStyle = color; ctx.fillText(text, x, y + 0.5);
+  }
+  function drawSelected(sel) {
+    const it = sel.item;
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    if (it.points) {
+      path(sel.kind === "water" && it.kind === "lake" ? it.points : line(it.points), it.kind === "lake");
+      ctx.stroke(); ctx.setLineDash([]);
+      // Handles on the points (roads can be reshaped by them).
+      it.points.forEach(function (p) {
+        const s = toScreen(p[0], p[1]);
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1;
+        ctx.fillRect(s[0] - 3.5, s[1] - 3.5, 7, 7); ctx.strokeRect(s[0] - 3.5, s[1] - 3.5, 7, 7);
+      });
+    } else {
+      const s = toScreen(it.x, it.z);
+      ctx.beginPath(); ctx.arc(s[0], s[1], Math.max(10, 8 * camera.scale), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     }
   }
 
@@ -163,6 +269,7 @@
     get width() { return W; }, get height() { return H; },
     toWorld: toWorld, toScreen: toScreen, fit: fit,
     update: update, draw: draw,
+    mixesChanged: function () { mixColours.length = 0; },
     get showSteep() { return showSteep; },
     set showSteep(v) { showSteep = v; update(null); },
   };
