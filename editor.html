@@ -3,74 +3,67 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>World Editor — The Road to the Village</title>
-  <link rel="stylesheet" href="css/editor.css">
+  <title>World Editor</title>
+  <link rel="stylesheet" href="css/world-editor.css">
 </head>
 <body>
-  <div id="toolbar" class="panel">
-    <span id="title">World Editor</span>
-    <input id="map-name" type="text" title="Map name">
-    <button id="btn-new" title="Start an empty map">New</button>
-    <button id="btn-load" title="Load a map JSON file">Load…</button>
-    <input id="file-load" type="file" accept=".json,application/json" hidden>
-    <button id="btn-save" title="Download the map as JSON">Save JSON</button>
-    <button id="btn-reset" title="Discard edits, reload the bundled prototype map">Reset</button>
-    <span class="sep"></span>
-    <button id="btn-undo" title="Ctrl+Z">Undo</button>
-    <button id="btn-redo" title="Ctrl+Y">Redo</button>
-    <span class="sep"></span>
-    <button id="btn-grid" class="toggle on" title="G">Grid</button>
-    <button id="btn-snap" class="toggle on" title="Snap placement/movement to 0.5 m and rotation to 15°">Snap</button>
-    <button id="btn-spawn" title="Set the player spawn to the selected object (or camera target)">Set spawn</button>
-    <button id="btn-paths" class="toggle" title="Edit dirt paths: drag their points, draw new ones">✎ Paths</button>
-    <span class="sep"></span>
-    <button id="btn-playtest" class="primary" title="Open the game with this map">▶ Playtest</button>
-    <span id="status"></span>
+  <canvas id="map"></canvas>
+  <canvas id="view3d" hidden></canvas>
+  <div id="labels3d"></div>
+
+  <div id="top" class="panel">
+    <span id="map-title">World</span>
+    <span id="save-state" class="dim"></span>
+    <button id="btn-mode" title="Switch between the flat map and the 3D view (Tab)">3D view</button>
+    <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="btn-redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+    <button id="btn-steep" class="toggle on" title="Show ground too steep to walk up (T)">Steep</button>
+    <button id="btn-notes-shown" class="toggle on" title="Show notes on the map (H)">Notes</button>
+    <button id="btn-play" title="Open the game at the middle of the view (P)">Play here</button>
   </div>
 
-  <div id="palette" class="panel">
-    <input id="palette-search" type="text" placeholder="Search models…">
-    <div id="palette-list"></div>
-    <div id="palette-hint">Click a model, then the ground. Shift repeats.</div>
-  </div>
-
-  <div id="inspector" class="panel hidden">
-    <div id="inspector-empty">Nothing selected.<br><br>Click an object to select it.<br>Drag it to move it.</div>
-    <div id="inspector-path" hidden>
-      <div id="path-title">Paths</div>
-      <div id="path-info"></div>
-      <label>Width <input id="path-width" type="number" step="0.2" min="0.8" max="6"></label>
-      <div class="insp-buttons">
-        <button id="btn-path-new" title="Draw a new path: click points on the ground, Enter to finish">New path</button>
-        <button id="btn-path-del-point" title="Delete the selected point (Alt-click a point also works)">Del point</button>
-        <button id="btn-path-delete" class="danger" title="Delete the whole selected path">Delete</button>
-      </div>
-      <div id="path-hint">Drag a point to reshape its path.<br>
-      Double-click a path to add a point there.<br>
-      Alt-click a point (or Del) removes it.<br>
-      New path: click points, Enter/right-click to finish.</div>
+  <div id="tools" class="panel">
+    <div class="group">Notes</div>
+    <button data-tool="note" title="Draw around an area, or click a spot, to leave a note">Note <kbd>1</kbd></button>
+    <div class="group">Ground</div>
+    <button data-tool="raise" title="Raise the ground">Raise <kbd>2</kbd></button>
+    <button data-tool="lower" title="Lower the ground">Lower <kbd>3</kbd></button>
+    <button data-tool="smooth" title="Smooth bumps away">Smooth <kbd>4</kbd></button>
+    <button data-tool="flatten" title="Bring the ground to the height where the stroke starts">Flatten <kbd>5</kbd></button>
+    <button data-tool="mountain" title="Raise rugged mountains">Mountain <kbd>6</kbd></button>
+    <div id="brush">
+      <label>Size <span id="size-value"></span><input id="size" type="range" min="0" max="100"></label>
+      <label>Strength <span id="strength-value"></span><input id="strength" type="range" min="1" max="100"></label>
     </div>
-    <div id="inspector-body" hidden>
-      <div id="insp-title"></div>
-      <label>X <input id="insp-x" type="number" step="0.1"></label>
-      <label>Z <input id="insp-z" type="number" step="0.1"></label>
-      <label>Rotation° <input id="insp-rot" type="number" step="5"></label>
-      <label>Scale <input id="insp-scale" type="number" step="0.05" min="0.1" max="5"></label>
-      <div id="insp-fields"></div>
-      <div class="insp-buttons">
-        <button id="btn-duplicate" title="Ctrl+D">Duplicate</button>
-        <button id="btn-reroll" title="New random variation (crookedness, colours)">Re-roll</button>
-        <button id="btn-delete" class="danger" title="Delete">Delete</button>
+  </div>
+
+  <div id="notes" class="panel">
+    <div class="head">
+      <span>Notes</span>
+      <span class="filters">
+        <button id="filter-open" class="toggle on">Open</button>
+        <button id="filter-all" class="toggle">All</button>
+      </span>
+    </div>
+    <div id="note-list"></div>
+    <div id="note-thread" hidden>
+      <div id="thread-head">
+        <button id="btn-back" title="Back to the list">‹</button>
+        <span id="thread-title"></span>
+      </div>
+      <div id="thread-messages"></div>
+      <textarea id="reply" rows="3" placeholder="Write here… (Ctrl+Enter sends)"></textarea>
+      <div class="row">
+        <button id="btn-send" class="primary">Send</button>
+        <button id="btn-done"></button>
+        <button id="btn-delete-note" class="danger">Delete</button>
       </div>
     </div>
   </div>
 
-  <canvas id="view"></canvas>
-  <div id="help" class="panel">
-    <strong>WASD</strong> pan · <strong>wheel</strong> zoom · <strong>right-drag</strong> orbit ·
-    <strong>drag</strong> move · <strong>Q/E</strong> rotate · <strong>[ ]</strong> scale ·
-    <strong>Ctrl+D</strong> duplicate · <strong>Del</strong> delete · <strong>Ctrl+Z</strong> undo
-  </div>
+  <div id="readout" class="panel dim"></div>
+  <div id="hint" class="panel dim"></div>
+  <div id="toast" class="panel" hidden></div>
 
   <script src="lib/three.min.js"></script>
   <script src="js/config.js"></script>
@@ -78,6 +71,7 @@
   <script src="js/render.js"></script>
   <script src="js/textures.js"></script>
   <script src="js/builder.js"></script>
+  <script src="js/rig.js"></script>
   <script src="js/models/registry.js"></script>
   <script src="js/world/land.js"></script>
   <script src="js/world/sky.js"></script>
@@ -104,8 +98,13 @@
   <script src="js/models/fence.js"></script>
   <script src="js/models/tree.js"></script>
   <script src="js/models/rocks.js"></script>
-  <script src="js/maps/prototype/map.js"></script>
-  <script src="js/maps/prototype/village.js"></script>
-  <script src="js/editor.js"></script>
+  <script src="js/maps/world/map.js"></script>
+  <script>Game.writeRegionTags("world");</script>
+  <script src="js/editor/files.js"></script>
+  <script src="js/editor/ground.js"></script>
+  <script src="js/editor/notes.js"></script>
+  <script src="js/editor/view.js"></script>
+  <script src="js/editor/view3d.js"></script>
+  <script src="js/editor/main.js"></script>
 </body>
 </html>

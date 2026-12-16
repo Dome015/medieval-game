@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>World Editor — The Road to the Village</title>
+  <link rel="stylesheet" href="css/editor.css">
+</head>
+<body>
+  <div id="toolbar" class="panel">
+    <span id="title">World Editor</span>
+    <input id="map-name" type="text" title="Map name">
+    <button id="btn-new" title="Start an empty map">New</button>
+    <button id="btn-load" title="Load a map JSON file">Load…</button>
+    <input id="file-load" type="file" accept=".json,application/json" hidden>
+    <button id="btn-save" title="Download the map as JSON">Save JSON</button>
+    <button id="btn-reset" title="Discard edits, reload the bundled prototype map">Reset</button>
+    <span class="sep"></span>
+    <button id="btn-undo" title="Ctrl+Z">Undo</button>
+    <button id="btn-redo" title="Ctrl+Y">Redo</button>
+    <span class="sep"></span>
+    <button id="btn-grid" class="toggle on" title="G">Grid</button>
+    <button id="btn-snap" class="toggle on" title="Snap placement/movement to 0.5 m and rotation to 15°">Snap</button>
+    <button id="btn-spawn" title="Set the player spawn to the selected object (or camera target)">Set spawn</button>
+    <button id="btn-paths" class="toggle" title="Edit dirt paths: drag their points, draw new ones">✎ Paths</button>
+    <span class="sep"></span>
+    <button id="btn-playtest" class="primary" title="Open the game with this map">▶ Playtest</button>
+    <span id="status"></span>
+  </div>
+
+  <div id="palette" class="panel">
+    <input id="palette-search" type="text" placeholder="Search models…">
+    <div id="palette-list"></div>
+    <div id="palette-hint">Click a model, then the ground. Shift repeats.</div>
+  </div>
+
+  <div id="inspector" class="panel hidden">
+    <div id="inspector-empty">Nothing selected.<br><br>Click an object to select it.<br>Drag it to move it.</div>
+    <div id="inspector-path" hidden>
+      <div id="path-title">Paths</div>
+      <div id="path-info"></div>
+      <label>Width <input id="path-width" type="number" step="0.2" min="0.8" max="6"></label>
+      <div class="insp-buttons">
+        <button id="btn-path-new" title="Draw a new path: click points on the ground, Enter to finish">New path</button>
+        <button id="btn-path-del-point" title="Delete the selected point (Alt-click a point also works)">Del point</button>
+        <button id="btn-path-delete" class="danger" title="Delete the whole selected path">Delete</button>
+      </div>
+      <div id="path-hint">Drag a point to reshape its path.<br>
+      Double-click a path to add a point there.<br>
+      Alt-click a point (or Del) removes it.<br>
+      New path: click points, Enter/right-click to finish.</div>
+    </div>
+    <div id="inspector-body" hidden>
+      <div id="insp-title"></div>
+      <label>X <input id="insp-x" type="number" step="0.1"></label>
+      <label>Z <input id="insp-z" type="number" step="0.1"></label>
+      <label>Rotation° <input id="insp-rot" type="number" step="5"></label>
+      <label>Scale <input id="insp-scale" type="number" step="0.05" min="0.1" max="5"></label>
+      <div id="insp-fields"></div>
+      <div class="insp-buttons">
+        <button id="btn-duplicate" title="Ctrl+D">Duplicate</button>
+        <button id="btn-reroll" title="New random variation (crookedness, colours)">Re-roll</button>
+        <button id="btn-delete" class="danger" title="Delete">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="view"></canvas>
+  <div id="help" class="panel">
+    <strong>WASD</strong> pan · <strong>wheel</strong> zoom · <strong>right-drag</strong> orbit ·
+    <strong>drag</strong> move · <strong>Q/E</strong> rotate · <strong>[ ]</strong> scale ·
+    <strong>Ctrl+D</strong> duplicate · <strong>Del</strong> delete · <strong>Ctrl+Z</strong> undo
+  </div>
+
+  <script src="lib/three.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/builder.js"></script>
+  <script src="js/models/registry.js"></script>
+  <script src="js/world/land.js"></script>
+  <script src="js/world/sky.js"></script>
+  <script src="js/world/jobs.js"></script>
+  <script src="js/world/ground.js"></script>
+  <script src="js/world/scenery.js"></script>
+  <script src="js/world/trees.js"></script>
+  <script src="js/world/plants.js"></script>
+  <script src="js/world/effects.js"></script>
+  <script src="js/world/core.js"></script>
+  <script src="js/models/kit.js"></script>
+  <script src="js/models/house.js"></script>
+  <script src="js/models/hovel.js"></script>
+  <script src="js/models/barn.js"></script>
+  <script src="js/models/chapel.js"></script>
+  <script src="js/models/tower.js"></script>
+  <script src="js/models/stones.js"></script>
+  <script src="js/models/camp.js"></script>
+  <script src="js/models/stall.js"></script>
+  <script src="js/models/dock.js"></script>
+  <script src="js/models/field.js"></script>
+  <script src="js/models/props.js"></script>
+  <script src="js/models/yard.js"></script>
+  <script src="js/models/fence.js"></script>
+  <script src="js/models/tree.js"></script>
+  <script src="js/models/rocks.js"></script>
+  <script src="js/maps/prototype/map.js"></script>
+  <script src="js/maps/prototype/village.js"></script>
+  <script src="js/editor.js"></script>
+</body>
+</html>

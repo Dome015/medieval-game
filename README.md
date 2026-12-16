@@ -11,7 +11,7 @@ through a full day and night. Plain HTML, CSS and JavaScript.
 works, no server or internet needed (Three.js is vendored in `lib/`).
 
 **Open `maps.html`** for links to everything else the same way: the
-test maps (and their speed runs), the editor and the model lab.
+test maps (and their speed runs), the editors and the model lab.
 
 If you'd rather serve it (closer to how it will eventually ship):
 
@@ -120,8 +120,9 @@ A map passes when no frame takes over 8 ms. Results so far are in
 
 ```
 index.html           the game
-editor.html          the world editor
-css/                 style.css (game), editor.css (editor)
+editor.html          the world editor (needs dev/serve.py; docs/editor.md)
+village-editor.html  the older editor of the prototype village
+css/                 style.css (game), world-editor.css, editor.css (village editor)
 js/config.js         tuning knobs: speeds, weather, resolution, colour
 js/core.js           seeded random numbers, small maths helpers
 js/render.js         material shader, low-res screen, final colour pass
@@ -152,17 +153,44 @@ js/weather.js        weather: sight distance, light, clouds, rain
 js/time.js           time of day: sky, fog and light colours
 js/palette.js        command palette (Enter)
 js/main.js           start-up and game loop
-js/editor.js         editor logic (automation: docs/editor-api.md)
+js/editor/           the world editor: files and undo, ground, notes, map view, 3D view
+js/editor.js         the village editor (automation: docs/village-editor-api.md)
 dev/model-lab.html   one model, or every texture, on its own
 dev/speed.html       very large test maps, to walk in or to time
-dev/serve.py         the dev web server, with no browser caching
+dev/serve.py         the local helper: serves the game, saves the editor's maps
 dev/speed-run.mjs    times all of them from the command line
 lib/three.min.js     Three.js r158 (vendored, MIT)
 ```
 
 ## World editor
 
-Open **`editor.html`** to handcraft the map. The world is data: every
+The real map of the game is `js/maps/world/`: 8 × 8 km, shaped in
+**`editor.html`**. Start the local helper, then open the editor:
+
+```bash
+python3 dev/serve.py
+```
+
+and go to <http://localhost:8123/editor.html>. It saves straight into the
+project, and picks up changes made by others (Claude) on its own.
+
+- **Map view** and **3D view** (Tab): a relief map with contour lines,
+  or the world as the game draws it, from a bird's eye down to the
+  ground. Every tool works in both.
+- **Ground brushes:** Raise, Lower, Smooth, Flatten, Mountain. `[` `]`
+  size, a strength slider. Red on the map: too steep to walk up (38°),
+  for natural walls and the edge of the world.
+- **Notes:** draw around an area or click a spot, and write. Yours are
+  yellow, Claude's blue; ask Claude in the chat to act on them.
+- **Undo / Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) for the ground and the
+  notes alike.
+- **Play here** (P) opens the game on the spot.
+
+All of it, and how Claude works with it, is in `docs/editor.md`.
+
+## Village editor
+
+Open **`village-editor.html`** to edit the prototype village. Every
 placed object is `{type, x, z, rotY, scale, seed, params}` in a JSON
 map file (format: `docs/map-format.md`). The bundled prototype map
 (138 objects) loads by default.

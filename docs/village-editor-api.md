@@ -1,6 +1,6 @@
 # Editor automation API
 
-`editor.html` exposes `window.__editor` once the first frame has rendered
+`village-editor.html` (the older editor of the prototype village) exposes `window.__editor` once the first frame has rendered
 (`window.__editorReady === true`). Everything the mouse can do is available
 here, so maps can be built, inspected and saved by a script or an AI assistant
 without clicking. The API works from DevTools, browser automation, or any

@@ -25,6 +25,49 @@
     Game.locations[mapName + "/" + id] = location;
   };
 
+  // ---- Regions (format 3) -------------------------------------------
+  // A very large map keeps its ground in square regions (1 km), each in
+  // a file of its own, so a file stays small and only the regions that
+  // were ever shaped exist at all. Opening the map joins them into one
+  // height grid; a missing region is flat at height 0.
+  Game.regions = {}; // "map/i_j" -> { heights, forest }
+  Game.defineRegion = function (mapName, key, region) { Game.regions[mapName + "/" + key] = region; };
+  // <script> tags for a map's region files, written while the page is
+  // still loading (index.html), so it also works from file://.
+  Game.writeRegionTags = function (mapName) {
+    const map = Game.maps[mapName];
+    (map && map.regions || []).forEach(function (key) {
+      document.write('<script src="js/maps/' + mapName + '/regions/' + key + '.js"><\/script>');
+    });
+  };
+  Game.unpack = function (text, Type) {
+    const raw = atob(text), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return new Type(bytes.buffer);
+  };
+  // The whole map's height grid and forest grid, from its regions.
+  //   map: { size, cell, region, step, regions: ["i_j", ...] }
+  Game.joinRegions = function (map) {
+    const across = map.size / map.cell, per = map.region / map.cell, half = map.size / 2;
+    const heights = new Int16Array(across * across), forest = new Uint8Array(across * across);
+    (map.regions || []).forEach(function (key) {
+      const r = Game.regions[map.name + "/" + key];
+      if (!r) return;
+      const ij = key.split("_").map(Number);
+      const h = r.heights ? Game.unpack(r.heights, Int16Array) : null;
+      const f = r.forest ? Game.unpack(r.forest, Uint8Array) : null;
+      for (let row = 0; row < per; row++) {
+        const o = (ij[1] * per + row) * across + ij[0] * per;
+        if (h) heights.set(h.subarray(row * per, row * per + per), o);
+        if (f) forest.set(f.subarray(row * per, row * per + per), o);
+      }
+    });
+    return {
+      ground: { x: -half, z: -half, cell: map.cell, across: across, down: across, step: map.step, data: heights },
+      forest: forest,
+    };
+  };
+
   // Locations saved before format 2 had no ground, water or road of
   // their own: those were part of the engine, and always the village's.
   Game.upgradeLocation = function (saved) {
@@ -201,7 +244,11 @@
 
   function open(map) {
     squares = new Map();
-    land = { map: map, woods: [], waters: [], slowAreas: [], birds: [], wagons: [], base: openGrid(map.ground) };
+    const joined = map.regions ? Game.joinRegions(map) : null;
+    land = {
+      map: map, woods: [], waters: [], slowAreas: [], birds: [], wagons: [],
+      base: openGrid(joined ? joined.ground : map.ground), forest: joined ? joined.forest : null,
+    };
     addContent(map, 0, 0, "");
     land.spawn = Object.assign({ x: 0, z: 0, yaw: 0 }, map.spawn);
     (map.locations || []).forEach(function (place) {
@@ -398,6 +445,7 @@
     smoothLine: smoothLine,
     get map() { return land.map; },
     get base() { return land.base; },
+    get forest() { return land.forest; },
     get waters() { return land.waters; },
     get slowAreas() { return land.slowAreas; },
     get birds() { return land.birds; },

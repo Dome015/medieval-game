@@ -73,6 +73,23 @@
     });
   }
 
+  // Ground steeper than cfg.maxSlope can't be climbed: the uphill part
+  // of a step is taken away, so you slide along the foot of a cliff.
+  // Down and across it you can still go. Maps use this for natural
+  // walls and the edge of the world.
+  const steepest = Math.tan(cfg.maxSlope * Math.PI / 180);
+  function holdOnSteepGround(fromX, fromZ) {
+    const h = Game.world.heightAt, x = position.x, z = position.z, e = 0.5;
+    const gx = (h(x + e, z) - h(x - e, z)) / (2 * e), gz = (h(x, z + e) - h(x, z - e)) / (2 * e);
+    const slope = Math.hypot(gx, gz);
+    if (slope <= steepest) return;
+    const ux = gx / slope, uz = gz / slope;
+    const up = (x - fromX) * ux + (z - fromZ) * uz;
+    if (up > 0) { position.x -= ux * up; position.z -= uz * up; }
+    const v = velocity.x * ux + velocity.z * uz;
+    if (v > 0) { velocity.x -= ux * v; velocity.z -= uz * v; }
+  }
+
   function resolveCollisions() {
     const radius = 0.38;
     for (let pass = 0; pass < 2; pass++) {
@@ -372,7 +389,9 @@
       );
       const blend = 1 - Math.exp(-dt * 9);
       velocity.lerp(targetVelocity, blend);
+      const beforeX = position.x, beforeZ = position.z;
       position.addScaledVector(velocity, dt);
+      holdOnSteepGround(beforeX, beforeZ);
       resolveCollisions();
 
       // Head-bob and smooth eye height over the terrain.

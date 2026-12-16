@@ -144,6 +144,12 @@
     Game.time.setHour(time);
     Game.time.setStopped(true);
   }
+  // &at=x,z[,yaw] starts there: the editor's "play from here".
+  const at = (query.get("at") || "").split(",").map(Number);
+  if (at.length >= 2 && at.every(isFinite)) {
+    Game.player.setView(at[0], at[1], at[2] || 0, -0.03);
+    Game.player.start({ skipPointerLock: true });
+  }
   const view = query.get("view");
   if (view in VIEWS) {
     const v = map.name === "prototype" ? VIEWS[view] : null;

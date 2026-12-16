@@ -569,6 +569,16 @@
       return true;
     },
 
+    // For the editor: the heights changed between x0, z0 and x1, z1;
+    // give the tiles there their new shape at once.
+    reshape: function (x0, z0, x1, z1) {
+      tiles.forEach(function (tile) {
+        const m = tile.cell * 3;
+        if (!tile.ready || tile.x > x1 + m || tile.z > z1 + m || tile.x + tile.size < x0 - m || tile.z + tile.size < z0 - m) return;
+        for (const _ of shape(tile)) { /* all at once */ }
+      });
+    },
+
     // For the editor: paint again where roads or stains have changed.
     repaint: function () {
       tiles.forEach(function (tile) {

@@ -323,6 +323,19 @@
       Game.effects.build(scene);
     },
 
+    // For the editor: the ground changed between x0, z0 and x1, z1.
+    // The tiles take the new shape now; with `all`, the grass and
+    // plants there grow again on it too.
+    reshape: function (x0, z0, x1, z1, all) {
+      Game.ground.reshape(x0, z0, x1, z1);
+      if (!all) return;
+      loaded.forEach(function (s) {
+        if (s.x > x1 + 4 || s.z > z1 + 4 || s.x + SQUARE < x0 - 4 || s.z + SQUARE < z0 - 4) return;
+        if (s.detailJob) { s.detailJob.cancel(); s.detailJob = null; }
+        dropDetail(s);
+      });
+    },
+
     // For the game: open a map and show it.
     build: function (target, map, renderer) {
       land.open(map);

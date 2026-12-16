@@ -1,5 +1,5 @@
 // The village: a location of the prototype map (docs/map-format.md).
-// Edit it with editor.html and save over this file.
+// Edit it with village-editor.html and save over this file.
 Game.defineLocation("prototype", "village", {
   "version": 2,
   "name": "The Road to the Village",

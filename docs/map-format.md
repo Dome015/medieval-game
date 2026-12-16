@@ -109,6 +109,39 @@ game draws smooth curves through them.
 - `ground` — optional fine heights, usually 1 m apart, **added to** the
   map's. Bring them to 0 at the rim so the location blends in.
 
+## Format 3: the world map
+
+`js/maps/world/` is made with `editor.html` (`docs/editor.md`). It is
+8 × 8 km, centred on 0, 0, and keeps its ground in regions of 1 km, each
+in a file of its own:
+
+```
+js/maps/world/map.js              Game.defineMap("world", {...})
+js/maps/world/regions/3_2.js      Game.defineRegion("world", "3_2", {...})
+js/maps/world/notes.json          notes, for the editor only
+```
+
+```json
+{ "version": 3, "name": "world", "size": 8192, "cell": 4, "region": 1024,
+  "step": 0.05, "spawn": { "x": 0, "z": 0, "yaw": 0 },
+  "regions": ["3_2", "3_3"], "paths": [], "waters": [], "objects": [] }
+```
+
+- `size` — metres across; the map runs from `-size/2` to `size/2`.
+- `cell` — metres between heights (4).
+- `region` — metres across a region (1024, so 256 × 256 heights each).
+- `step` — heights are whole numbers of this many metres.
+- `regions` — the regions that have a file, as `"i_j"`: column `i` from
+  the west, row `j` from the north, both from 0. A region without a file
+  is flat at height 0.
+- A region holds `heights`: its 256 × 256 heights, row by row, as 16-bit
+  integers in base64.
+- Everything else (`paths`, `waters`, `objects`, ...) is as above.
+
+The game joins the regions into one height grid when it opens the map
+(`Game.joinRegions`), and draws smooth curves through it. Play it with
+`index.html?map=world`; `&at=x,z` starts at a spot.
+
 ## Older files
 
 Version 1 had no ground, water, main road or `kind`; those were built

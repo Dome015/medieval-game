@@ -1,0 +1,21 @@
+{
+  "notes": [
+    {
+      "id": "n1",
+      "by": "claude",
+      "status": "open",
+      "area": {
+        "x": 0,
+        "z": 0,
+        "radius": 120
+      },
+      "thread": [
+        {
+          "by": "claude",
+          "at": "2026-12-16T23:00:00.000Z",
+          "text": "Welcome to the world map: 8 × 8 km, flat for now. The triangle is where the game starts.\n\nNotes are how we talk about places. Pick Note (1), draw around an area or click a spot, and write. Yellow notes are yours, blue ones mine. Then ask me in the chat to act on them (\"do what the open notes say\"), and I'll answer here with what I did. Mark a note Done when it's settled.\n\nYou can reply to this one to try it out."
+        }
+      ]
+    }
+  ]
+}

@@ -35,7 +35,7 @@
     </div>
     <div id="controls">
       <p data-px="1">WASD walk · Mouse look · Shift run · E drive the cart · F fullscreen</p>
-      <p data-px="1">Enter commands · P screenshot · M sound · 1/2/3 resolution · +/- fog</p>
+      <p data-px="1">Enter commands · P screenshot · M sound · 1/2/3 resolution</p>
     </div>
   </div>
 
@@ -93,8 +93,10 @@
       var q = new URLSearchParams(location.search);
       if (/^test-/.test(q.get("map"))) document.write('<script src="dev/test-maps.js"><\/script>');
       if (q.has("speedrun")) document.write('<script src="dev/speed-run.js"><\/script>');
+      if (q.get("map") === "world") document.write('<script src="js/maps/world/map.js"><\/script>');
     })();
   </script>
+  <script>Game.writeRegionTags("world"); // its ground, if it is being played</script>
   <script src="js/debug.js"></script>
   <script src="js/main.js"></script>
 </body>
