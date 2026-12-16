@@ -16,6 +16,9 @@
 // There is no golden hour and no blue sky: days are the colour of old
 // bone, nights close to black, and only fire is warm.
 //
+// The weather (js/weather.js) then changes the light, the sky and how
+// far you can see.
+//
 // Jump around with the command palette (Enter): "time dawn",
 // "time night", "time 21:30", "wait 3", "time stop", ...
 // ------------------------------------------------------------------
@@ -50,8 +53,7 @@
   let stopped = false; // only the hours; the world still moves
   const daily = [];    // { hour, run }
   let speedMultiplier = 1;
-  let fogOffset = 0;
-  let clearTo = 0; // metres; 0 = the usual fog
+  let clearTo = 0; // metres; 0 = what the weather says
 
   function phaseName(h) {
     if (h < 5) return "night";
@@ -91,16 +93,12 @@
     }
     S.uNight.value = Game.smoothstep(0.35, 1, night);
 
-    U.uFogNear.value = Game.lerp(Game.CONFIG.fogNear, 2, night);
-    U.uFogFar.value = Game.clamp(
-      Game.lerp(Game.CONFIG.fogFar, Game.CONFIG.fogFar * 0.8, night) + fogOffset, 20, 200);
+    Game.weather.apply(night); // sunlight, fog and sky for the weather
     if (clearTo) {
       U.uFogNear.value = clearTo * 0.06;
       U.uFogFar.value = clearTo;
     }
   }
-
-  function fogLabel() { return Math.round(Game.uniforms.uFogFar.value); }
 
   Game.time = {
     get hour() { return hour; },
@@ -119,14 +117,9 @@
     setHour: function (h) { hour = ((h % 24) + 24) % 24; apply(); },
     setStopped: function (value) { stopped = value; },
     setSpeed: function (multiplier) { speedMultiplier = multiplier; },
-    resetFog: function () { fogOffset = 0; apply(); return fogLabel(); },
-    // See as far as this many metres; 0 goes back to the usual fog.
+    // See as far as this many metres, whatever the weather (the test
+    // maps); 0 goes back to the weather.
     setClear: function (metres) { clearTo = metres; apply(); },
-    adjustFog: function (delta) {
-      fogOffset = Game.clamp(fogOffset + delta, -40, 120);
-      apply();
-      return fogLabel();
-    },
     label: function () {
       const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
       return "Day " + day + " · " + String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0") +

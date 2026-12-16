@@ -2,7 +2,7 @@
 
 A small first-person medieval world in the browser, in the style of a
 PS1 game: low resolution, few polygons, hard pixels, a muddy palette
-and fog. A dirt road, a forest, a pond and a half-empty settlement,
+and weather: cold clear days, thick fog, rain. A dirt road, a forest, a pond and a half-empty settlement,
 through a full day and night. Plain HTML, CSS and JavaScript.
 
 ## Run it
@@ -34,9 +34,8 @@ reloaded after an edit can run a mix of old and new scripts.
 | Shift | Run (or trot faster, on the wagon) |
 | E | Climb onto the wagon's bench / get down |
 | Esc | Pause — the world, the clock and the sound all stop |
-| Enter | Command palette — jump time of day, teleport, tune fog/resolution |
+| Enter | Command palette — time of day, weather, teleport, resolution |
 | 1 / 2 / 3 | Picture height: about 240 (default) / 360 / 480 lines |
-| + / − | Fog distance |
 | P | Save a screenshot (PNG, without the on-screen text) |
 | M | Sound on / off |
 | F | Fullscreen on / off (Esc twice quickly also leaves it) |
@@ -63,9 +62,14 @@ reloaded after an edit can run a mix of old and new scripts.
   afternoon, dusk, a near-black night; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
 - Command palette (Enter): `time dawn/dusk/night/21:30`, `wait 3`,
-  `time stop/go/fast`, `fullscreen`, `teleport chapel/camp/tower/...`, fog and resolution tuning
+  `time stop/go/fast`, `weather sunny/fog/rain`, `fullscreen`,
+  `teleport chapel/camp/tower/...`, resolution
+- Weather: sunny (the default; cold and clear, you see for kilometres),
+  fog (grey, about 70 m of sight) and rain (fog plus rain and its
+  sound). It only changes when you ask, and blends over a few
+  seconds. `&weather=rain` in the address starts with it.
 Deliberately **not** in yet: NPCs, dialogue, inventory, quests,
-weather, saving — per the design guide. (Day/night was added early
+weather that changes by itself, saving — per the design guide. (Day/night was added early
 purely to judge the look at different hours.)
 
 ## How the look works
@@ -118,7 +122,7 @@ A map passes when no frame takes over 8 ms. Results so far are in
 index.html           the game
 editor.html          the world editor
 css/                 style.css (game), editor.css (editor)
-js/config.js         tuning knobs: speeds, fog, resolution, colour
+js/config.js         tuning knobs: speeds, weather, resolution, colour
 js/core.js           seeded random numbers, small maths helpers
 js/render.js         material shader, low-res screen, final colour pass
 js/textures.js       every texture, and the colour ramps
@@ -144,6 +148,7 @@ js/models/horse.js   the cart horse and its gaits (a rig)
 js/models/wagon.js   the wagon: wheels, turning front axle, shafts (a rig)
 js/wagon.js          driving the wagon; the horse left to itself
 js/player.js         first-person controls, collision, touch
+js/weather.js        weather: sight distance, light, clouds, rain
 js/time.js           time of day: sky, fog and light colours
 js/palette.js        command palette (Enter)
 js/main.js           start-up and game loop
@@ -191,13 +196,14 @@ one module with a clear responsibility.
 
 ## Tuning the feel
 
-- `js/config.js` — walk/run speed, eye height, fog range, grass and tree
+- `js/config.js` — walk/run speed, eye height, starting weather, grass and tree
   counts, resolution, and the picture itself: `colorLevels`,
   `ditherAmount`, `saturation`, `contrast`, `vignette`, `vertexSnap`.
 - `js/textures.js` — `RAMPS` at the top holds every colour in the world.
 - `js/time.js` — sky, fog and light for each time of day.
-- In game: `1/2/3` for resolution, `+`/`-` for fog distance, so you
-  can A/B the look while standing in the world.
+- `js/weather.js` — sight distance, sunlight and sky for each weather.
+- In game: `1/2/3` for resolution, `weather ...` in the palette, so
+  you can A/B the look while standing in the world.
 - `js/world/core.js` — `heightAt()` shapes the terrain, `roadX()`
   curves the road. Placement lives in the map data / editor; each
   object's `seed` makes its variation identical on every load.

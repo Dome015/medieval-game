@@ -25,9 +25,9 @@ Game.CONFIG = {
   grassPer100m2: 11,      // tufts on open ground
   viewDistance: 6000,     // metres; nothing is drawn past this
 
-  // Atmosphere. Fog always takes the colour of the sky's horizon.
-  fogNear: 6,
-  fogFar: 62,
+  // Weather (js/weather.js): "sunny", "fog" or "rain". How far you can
+  // see, the light and the sky for each are in that file.
+  startWeather: "sunny",
 
   // Daylight cycle. A full day lasts dayLengthSeconds of real time;
   // the command palette (Enter key) can jump to any hour.

@@ -1,10 +1,10 @@
 // ------------------------------------------------------------------
 // Entry point: builds the world and runs the game loop.
-//   1 / 2 / 3  internal resolution      + / -  fog distance
-//   P  save a screenshot                M  sound on / off
-//   F  fullscreen
+//   1 / 2 / 3  internal resolution      P  save a screenshot
+//   M  sound on / off                   F  fullscreen
 // ?view=village (see VIEWS) starts at a fixed spot, &time=21.5 stops
-// the clock at that hour. Handy for quick visual checks.
+// the clock at that hour, &weather=rain sets the weather. Handy for
+// quick visual checks.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -34,6 +34,8 @@
 
   Game.world.build(scene, map, screen.renderer);
   Game.wagons.build(scene);
+  Game.weather.build(scene);
+  Game.weather.set(Game.weather.KINDS.indexOf(query.get("weather")) >= 0 ? query.get("weather") : cfg.startWeather, true);
   Game.player.init(camera, canvas);
   Game.time.init();
   Game.palette.init();
@@ -124,10 +126,6 @@
       Game.sound.toggle();
     } else if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       Game.toggleFullscreen();
-    } else if (e.code === "Equal" || e.code === "NumpadAdd") {
-      Game.toast("Fog distance: " + Game.time.adjustFog(8) + "m");
-    } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
-      Game.toast("Fog distance: " + Game.time.adjustFog(-8) + "m");
     }
   });
 
@@ -165,6 +163,7 @@
       Game.wagons.update(Math.min(left, 1 / 60));
       Game.player.update(Math.min(left, 1 / 60));
     }
+    Game.weather.update(dt, camera);
     Game.time.update(dt, Game.player.started);
     Game.held.update(dt, camera);
     Game.world.update(dt, Game.time.seconds, camera);

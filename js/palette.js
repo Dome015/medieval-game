@@ -29,6 +29,13 @@
     };
   }
 
+  function weatherCommand(name, desc) {
+    return {
+      cmd: "weather " + name, desc: desc,
+      run: function () { Game.weather.set(name); Game.toast("Weather: " + name); },
+    };
+  }
+
   const COMMANDS = [
     timeCommand("dawn", 6.6, "grey first light"),
     timeCommand("morning", 9, "pale overcast morning"),
@@ -113,18 +120,9 @@
       cmd: "resolution 480", desc: "480 lines, finest",
       run: function () { Game.setResolution(2); },
     },
-    {
-      cmd: "fog nearer", desc: "pull the fog in",
-      run: function () { Game.toast("Fog distance: " + Game.time.adjustFog(-8) + "m"); },
-    },
-    {
-      cmd: "fog farther", desc: "push the fog back",
-      run: function () { Game.toast("Fog distance: " + Game.time.adjustFog(8) + "m"); },
-    },
-    {
-      cmd: "fog reset", desc: "fog back to default",
-      run: function () { Game.toast("Fog distance: " + Game.time.resetFog() + "m"); },
-    },
+    weatherCommand("sunny", "clear sky, see for miles"),
+    weatherCommand("fog", "grey and cloudy, thick fog"),
+    weatherCommand("rain", "fog and rain"),
     {
       cmd: "vignette off", desc: "no darkened corners",
       run: function () { Game.screen.material.uniforms.uVignette.value = 0; },

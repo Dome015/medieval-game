@@ -228,6 +228,16 @@
       const wave = Math.pow(0.5 + 0.5 * Math.sin(TAU * t / 2), 3) + 0.5 * Math.pow(0.5 + 0.5 * Math.sin(TAU * t / 1.5 + 2), 4);
       return l1(rnd(), 330 + 260 * wave) * (0.08 + wave);
     })];
+    // Rain: a soft hiss, and drops ticking close by. Sample rate is
+    // low, so the hiss sits in the middle, a bit like radio static.
+    const h1 = band(0.7), h2 = band(2.5);
+    let tick = 0;
+    bank.rain = [loop(6, function (t) {
+      if (Game.rng() < 40 / RATE) tick = Game.rand(0.3, 1);
+      tick *= 0.93;
+      const swell = 0.85 + 0.15 * Math.sin(TAU * t / 3);
+      return h1(rnd(), 1300) * swell + h2(rnd(), 2200 + 600 * Game.rng()) * tick * 0.7;
+    })];
     return bank;
   }
 
@@ -254,7 +264,7 @@
           return buffer;
         });
       });
-      ["wind", "fire", "lapping", "rumble"].forEach(function (name) {
+      ["wind", "fire", "lapping", "rumble", "rain"].forEach(function (name) {
         loops[name] = voice(bank[name][0], 0, true);
       });
       // The chapel rings at six, noon and six.
@@ -359,7 +369,9 @@
     steps = Game.player.steps;
 
     const gust = 0.5 + 0.3 * Math.sin(time * 0.23) + 0.2 * Math.sin(time * 0.61 + 2);
-    setLoop("wind", 0.025 + 0.05 * gust, Math.sin(time * 0.11) * 0.4);
+    const rain = Game.weather ? Game.weather.rain : 0;
+    setLoop("wind", (0.025 + 0.05 * gust) * (1 + rain * 0.8), Math.sin(time * 0.11) * 0.4);
+    setLoop("rain", rain * 0.16);
     const fire = nearestFire(), water = Game.world.nearestWater(ear.x, ear.z);
     const pond = water ? heard(water, water.radius + 11.5) : { level: 0, side: 0 };
     setLoop("fire", fire.level * 2.2, fire.side);
@@ -372,7 +384,7 @@
     if (nextCall <= 0) {
       const dark = Game.world.night > 0.6, a = Math.random() * TAU, d = 10 + Math.random() * 22;
       const at = { x: ear.x + Math.sin(a) * d, z: ear.z + Math.cos(a) * d };
-      play(dark ? "owl" : "caw", dark ? 0.45 : 0.4, at);
+      if (rain < 0.5) play(dark ? "owl" : "caw", dark ? 0.45 : 0.4, at); // birds keep quiet in the rain
       nextCall = dark ? 14 + Math.random() * 22 : 8 + Math.random() * 18;
     }
 
