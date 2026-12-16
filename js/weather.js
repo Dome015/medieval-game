@@ -103,7 +103,7 @@
         "  if (vShow < 0.5) discard;",
         "  float fog = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
         "  vec3 c = mix(uAmbientSky * 1.25 + 0.06, uFogColor, 0.4);",
-        "  gl_FragColor = vec4(c, 0.42 * (1.0 - fog) * smoothstep(0.4, 1.6, vDist));",
+        "  gl_FragColor = vec4(c, 0.3 * (1.0 - fog) * smoothstep(0.4, 1.6, vDist));",
         "}",
       ].join("\n"),
     }));
@@ -118,7 +118,7 @@
   // out, gone in a third of a second. Only near you, where you would
   // see them; each one is put down on the ground (or a pond) when it
   // starts, and the shader does the rest.
-  const SPLASHES = 1100, NEAR = 15, LIFE = 0.32, RAYS = 3;
+  const SPLASHES = 800, NEAR = 15, LIFE = 0.32, RAYS = 3;
   let splashes = null, splashAt = null, splashBorn = null, lastSplash = 0;
   function buildSplashes(scene) {
     const g = new THREE.BufferGeometry(), n = SPLASHES * RAYS * 2;
@@ -153,7 +153,7 @@
         // Each droplet is a short streak along its own path: up and out,
         // then falling back.
         "  float s = clamp(t, 0.0, 1.0) * 0.85 + 0.15 - (1.0 - ray.w) * 0.2;",
-        "  vec3 p = position + vec3(ray.x * 0.3 * s, ray.y * (s - 0.9 * s * s) * 0.55 + 0.02, ray.z * 0.3 * s);",
+        "  vec3 p = position + vec3(ray.x * 0.2 * s, ray.y * (s - 0.9 * s * s) * 0.38 + 0.02, ray.z * 0.2 * s);",
         "  vec4 view = modelViewMatrix * vec4(p, 1.0);",
         "  vDist = length(view.xyz);",
         "  gl_Position = projectionMatrix * view;",
@@ -165,8 +165,8 @@
         "void main() {",
         "  if (vLeft <= 0.0) discard;",
         "  float fog = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
-        "  vec3 c = mix(uAmbientSky * 1.3 + 0.06, uFogColor, 0.3);",
-        "  gl_FragColor = vec4(c, 0.75 * min(1.0, vLeft * 2.5) * (1.0 - fog));",
+        "  vec3 c = mix(uAmbientSky * 1.15 + 0.04, uFogColor, 0.35);",
+        "  gl_FragColor = vec4(c, 0.45 * min(1.0, vLeft * 2.5) * (1.0 - fog));",
         "}",
       ].join("\n"),
     }));
