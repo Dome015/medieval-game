@@ -87,7 +87,7 @@
   }
 
   // ---- Marks on the ground: brush ring, notes, lasso -------------------
-  let ring = null, lassoLine = null, drawLine = null, selLine = null, selKey = null;
+  let ring = null, lassoLine = null, drawLine = null, selLine = null, selKey = null, startLine = null;
   const noteLines = new THREE.Group();
   const LIFT = 0.6;
   function draped(points, closed, color, width) {
@@ -135,6 +135,17 @@
   function updateLabels() {
     labels.innerHTML = "";
     const v = new THREE.Vector3();
+    // The start, and the way you face there.
+    const sp = (overlay3 && overlay3.spawn) || G.map.spawn;
+    v.set(sp.x, G.heightAt(sp.x, sp.z) + 2, sp.z).project(camera);
+    if (v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1) {
+      const el = document.createElement("div");
+      el.className = "label3d start";
+      el.textContent = "Start";
+      el.style.left = ((v.x + 1) / 2 * W) + "px";
+      el.style.top = ((1 - v.y) / 2 * H) + "px";
+      labels.appendChild(el);
+    }
     // People: their names, where they will stand.
     (G.map.people || []).forEach(function (p) {
       v.set(p.x, G.heightAt(p.x, p.z) + 2, p.z).project(camera);
@@ -164,7 +175,9 @@
   }
 
   let last = performance.now();
+  let overlay3 = null;
   function render(overlay) {
+    overlay3 = overlay;
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     place();
@@ -176,6 +189,12 @@
     if (overlay && overlay.brush) { ring = draped(circle(overlay.brush.x, overlay.brush.z, overlay.brush.size), true, 0xffffff); scene.add(ring); }
     dispose(lassoLine); lassoLine = null;
     if (overlay && overlay.lasso && overlay.lasso.length > 1) { lassoLine = draped(overlay.lasso, false, overlay.lassoColor || Game.notes.COLORS.you); scene.add(lassoLine); }
+    // The start: an arrow on the ground, the way you will face.
+    dispose(startLine);
+    const sp = (overlay && overlay.spawn) || G.map.spawn, s = Math.max(2, orbit.dist * 0.025), y = sp.yaw || 0;
+    const fx = -Math.sin(y), fz = -Math.cos(y), at = function (f, r) { return [sp.x + fx * f * s - fz * r * s, sp.z + fz * f * s + fx * r * s]; };
+    startLine = draped([at(1.6, 0), at(-0.8, 0.9), at(-0.3, 0), at(-0.8, -0.9)], true, 0xffffff);
+    scene.add(startLine);
     dispose(drawLine); drawLine = null;
     if (overlay && overlay.line && overlay.line.points.length > 1) { drawLine = draped(overlay.line.points, !!overlay.line.closed, 0xffffff); scene.add(drawLine); }
     // The selected thing: its outline (kept while it doesn't change).

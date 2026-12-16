@@ -54,7 +54,9 @@ plain file, the editor still shows the map but can't save.
   history for everything: ground, trees, roads, water, objects, people and
   notes (a deleted note comes back too). A lake or river and the bed it dug
   are one step.
-- **Play here** (P) opens the game at the middle of the view.
+- **Start** (G): click where the game starts; drag from there the way to face.
+- **Play** (P) saves, then opens the game on this map, from its start, in a new tab
+  (`index.html?map=world`).
 - Contour lines every 10 m, stronger every 50 m; grid lines every 1 km,
   and every 100 m close up.
 
@@ -120,6 +122,7 @@ __editor.addRiver([[900, -600], [700, -200], [600, 100]], 10)
 __editor.addLake([[100, 300], [180, 280], [200, 360], [120, 390]])   // level found by itself
 __editor.addObject("house", 120, 40, 0.3)   // type (see __editor.models()), x, z, turn
 __editor.addPerson(130, 50, "Old Miller")
+__editor.setStart(0, 0, 0)                  // x, z, way to face (0: north)
 __editor.edit("o3", { x: 125, rotY: 1.2 }); __editor.remove("r2")
 __editor.content()                          // paths, waters, objects, people, mixes
 ```

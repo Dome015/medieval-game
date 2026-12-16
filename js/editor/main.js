@@ -6,8 +6,8 @@
 // moves the map; the wheel zooms. Keys: 1 note, 2-6 ground brushes,
 // 7 forest, 8 thick forest, 9 clear trees, R road, V river, L lake,
 // O object, N person; [ and ] brush size; Q E turn, Del removes;
-// Ctrl+Z undo, Ctrl+Shift+Z redo; Tab 3D view; T steep ground,
-// H notes, P play here.
+// G start; Ctrl+Z undo, Ctrl+Shift+Z redo; Tab 3D view; T steep
+// ground, H notes, P play.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -18,8 +18,8 @@
 
   const C = Game.editorContent;
   const TOOLS = ["note", "raise", "lower", "smooth", "flatten", "mountain", "forest", "thick", "clear",
-    "road", "river", "lake", "object", "person"];
-  const KEYS = { KeyR: "road", KeyV: "river", KeyL: "lake", KeyO: "object", KeyN: "person" };
+    "road", "river", "lake", "object", "person", "start"];
+  const KEYS = { KeyR: "road", KeyV: "river", KeyL: "lake", KeyO: "object", KeyN: "person", KeyG: "start" };
   const GROUND = ["raise", "lower", "smooth", "flatten", "mountain"], TREES = ["forest", "thick", "clear"];
   const LINES = ["road", "river", "lake"];
   const HINTS = {
@@ -37,6 +37,7 @@
     lake: "Draw around the lake, or click point by point and press Enter · it digs its bed",
     object: "Click to place · click one to pick it, drag to move, Q E turn, Del removes",
     person: "Click to mark where someone will be · drag to move, Q E turn, Del removes",
+    start: "Click where the game starts · drag from there the way to face",
   };
   const TREE_KINDS = [["pine", "Pine"], ["broadleaf", "Broadleaf"], ["alder", "Alder"], ["deadTree", "Dead"], ["bush", "Bush"]];
   const settings = {
@@ -259,6 +260,7 @@
   let dragging = null; // { kind: "pan" | "turn", x, y, cx, cz }
   let drawing = null;  // { tool, points, held, dragged } a road, river or lake being drawn
   let moving = null;   // { item, x, z, points, index, moved } a thing or a road point being dragged
+  let starting = null; // { x, z, yaw, at: [px, py] } the start being placed
   let space = false;
   const keysHeld = new Set(); // W A S D move the 3D view
 
@@ -274,6 +276,10 @@
     const tool = settings.tool, mpp = metresPerPixel();
     if (tool === "note") {
       lasso = { points: [w], start: [e.clientX, e.clientY], far: false };
+      return;
+    }
+    if (tool === "start") {
+      starting = { x: w[0], z: w[1], yaw: C.map.spawn.yaw || 0, at: [e.clientX, e.clientY] };
       return;
     }
     if (GROUND.indexOf(tool) >= 0 || TREES.indexOf(tool) >= 0) {
@@ -378,6 +384,11 @@
         if (Math.hypot(e.clientX - drawing.downAt[0], e.clientY - drawing.downAt[1]) > 6) drawing.dragged = true;
         if (drawing.dragged && Math.hypot(w[0] - last[0], w[1] - last[1]) / metresPerPixel() > 8) drawing.points.push(w);
       }
+      if (starting) {
+        const s = world();
+        // Dragged away: you will face that way (0 is north, the map's top).
+        if (s && Math.hypot(e.clientX - starting.at[0], e.clientY - starting.at[1]) > 8) starting.yaw = Math.atan2(-(s[0] - starting.x), -(s[1] - starting.z));
+      }
       if (moving && w) {
         moving.moved = true;
         // Shown as it goes; it becomes a change (with undo) when let go.
@@ -411,6 +422,11 @@
       drawing.held = false;
       // A lake drawn around in one drag is finished when let go.
       if (drawing.tool === "lake" && drawing.dragged && drawing.points.length > 5) finishDrawing();
+    }
+    if (starting) {
+      const s = starting;
+      starting = null;
+      C.setSpawn(s.x, s.z, s.yaw);
     }
     if (moving) {
       const m = moving;
@@ -510,10 +526,11 @@
   function redo() { const what = Game.history.redo(); toast(what ? "Redone: " + what : "Nothing to redo"); }
   function toggleSteep() { V.showSteep = !V.showSteep; $("btn-steep").classList.toggle("on", V.showSteep); redraw(); }
   function toggleNotes() { notesShown = !notesShown; $("btn-notes-shown").classList.toggle("on", notesShown); redraw(); }
+  // The map as it is now, from its start, in a new tab.
   function play() {
-    // From the 3D view, you stand where it looks, facing the same way.
-    const at = mode === "3d" ? [D3.target.x, D3.target.z, D3.orbit.yaw] : [V.camera.x, V.camera.z, 0];
-    window.open("index.html?map=world&at=" + Math.round(at[0]) + "," + Math.round(at[1]) + "," + at[2].toFixed(2), "_blank");
+    const go = function () { window.open("index.html?map=world", "_blank"); };
+    if (G.unsaved && Game.files.available) { saved("Saving…"); G.saveAll().then(function () { saved("Saved"); go(); }, go); }
+    else go();
   }
   $("btn-undo").onclick = undo;
   $("btn-redo").onclick = redo;
@@ -548,7 +565,7 @@
       }
       frame.last = now;
       const w = brushOn ? world() : null;
-      D3.render({ brush: w ? { x: w[0], z: w[1], size: settings.size } : null, lasso: lasso && lasso.points, line: line, selected: selected });
+      D3.render({ brush: w ? { x: w[0], z: w[1], size: settings.size } : null, lasso: lasso && lasso.points, line: line, selected: selected, spawn: starting });
       return;
     }
     if (!redrawWanted) return;
@@ -556,7 +573,7 @@
     const w = world();
     V.draw({
       brush: brushOn ? { x: w[0], z: w[1], size: settings.size } : null,
-      lasso: lasso && lasso.points, line: line, selected: selected,
+      lasso: lasso && lasso.points, line: line, selected: selected, spawn: starting,
     });
   }
 
@@ -658,6 +675,7 @@
     addLake: function (points, y) { return C.addLake(points, y); },
     addObject: function (type, x, z, rotY) { return C.addObject(type, x, z, rotY); },
     addPerson: function (x, z, name) { return C.addPerson(x, z, name); },
+    setStart: function (x, z, yaw) { C.setSpawn(x, z, yaw); return Object.assign({}, C.map.spawn); },
     edit: function (id, values) {
       if (id[0] === "r") C.editPath(id, values);
       else if (id[0] === "w") C.editWater(id, values);

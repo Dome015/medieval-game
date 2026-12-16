@@ -119,10 +119,13 @@
     lines(1000, 0.35);
 
     // The spawn.
-    const sp = toScreen(G.map.spawn.x, G.map.spawn.z);
+    // The start: a triangle pointing the way you face.
+    const spawn = (overlay && overlay.spawn) || G.map.spawn, sp = toScreen(spawn.x, spawn.z);
+    ctx.save(); ctx.translate(sp[0], sp[1]); ctx.rotate(-(spawn.yaw || 0));
     ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(sp[0], sp[1] - 7); ctx.lineTo(sp[0] + 5, sp[1] + 5); ctx.lineTo(sp[0] - 5, sp[1] + 5); ctx.closePath();
+    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 6); ctx.lineTo(0, 3); ctx.lineTo(-6, 6); ctx.closePath();
     ctx.stroke(); ctx.fill();
+    ctx.restore();
 
     drawContent(overlay || {});
     if (Game.editor.notesShown) drawNotes();

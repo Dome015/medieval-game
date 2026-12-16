@@ -38,7 +38,7 @@
   function snapshot() {
     // (Not the mixes: they are only ever added, and painted forest may
     // still use one after the step that added it is undone.)
-    return JSON.stringify({ paths: map.paths, waters: map.waters, objects: map.objects, people: map.people });
+    return JSON.stringify({ paths: map.paths, waters: map.waters, objects: map.objects, people: map.people, spawn: map.spawn });
   }
   function applied(box) {
     Game.land.refile();
@@ -249,6 +249,15 @@
     });
   }
 
+  // ---- Where the game starts --------------------------------------------------
+  // yaw: the way you face (0: north, the map's top).
+  function setSpawn(x, z, yaw) {
+    const s = map.spawn;
+    change("start", [Math.min(s.x, x) - 10, Math.min(s.z, z) - 10, Math.max(s.x, x) + 10, Math.max(s.z, z) + 10], function () {
+      map.spawn = { x: round(x), z: round(z), yaw: Math.round((yaw != null ? yaw : s.yaw || 0) * 100) / 100 };
+    });
+  }
+
   // ---- Removing ------------------------------------------------------------
   function remove(id) {
     const lists = { r: map.paths, w: map.waters, o: map.objects, p: map.people }, list = lists[id[0]];
@@ -303,7 +312,7 @@
     addPath: addPath, editPath: editPath,
     addLake: addLake, addRiver: addRiver, editWater: editWater,
     addObject: addObject, addPerson: addPerson, editThing: editThing,
-    remove: remove, hit: hit, mixIndex: mixIndex, find: find,
+    remove: remove, hit: hit, setSpawn: setSpawn, mixIndex: mixIndex, find: find,
     insidePolygon: insidePolygon, toLine: toLine, simplify: simplify, boxOf: boxOf,
     // The map changed on disk (someone else): take its lists in.
     reloaded: function () { ensureIds(); Game.land.refile(); Content.onChange(null); },

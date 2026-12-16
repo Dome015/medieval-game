@@ -188,7 +188,8 @@ project, and picks up changes made by others (Claude) on its own.
 - **Notes:** draw around an area or click a spot, and write. Yours are
   yellow, Claude's blue; ask Claude in the chat to act on them.
 - **Undo / Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) for everything.
-- **Play here** (P) opens the game on the spot.
+- **Start** (G) sets where the game starts; **Play** (P) opens this map
+  in a new tab, from there.
 
 All of it, and how Claude works with it, is in `docs/editor.md`.
 

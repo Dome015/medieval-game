@@ -13,7 +13,7 @@ canvas#view3d { position: fixed; inset: 0; width: 100%; height: 100%; display: b
   pointer-events: auto; cursor: pointer;
 }
 .label3d.done { opacity: 0.55; }
-.label3d.person { width: auto; height: auto; border-radius: 9px; padding: 1px 7px; font-weight: normal; color: #f0e2cf; pointer-events: none; }
+.label3d.person, .label3d.start { width: auto; height: auto; border-radius: 9px; padding: 1px 7px; font-weight: normal; color: #f0e2cf; pointer-events: none; }
 
 .panel {
   position: fixed; background: rgba(0, 0, 0, 0.62); border-radius: 6px; padding: 8px;
