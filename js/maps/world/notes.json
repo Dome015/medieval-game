@@ -1,23 +1,6 @@
 {
   "notes": [
     {
-      "id": "n1",
-      "by": "claude",
-      "status": "done",
-      "area": {
-        "x": 0,
-        "z": 0,
-        "radius": 120
-      },
-      "thread": [
-        {
-          "by": "claude",
-          "at": "2026-12-16T23:00:00.000Z",
-          "text": "Welcome to the world map: 8 × 8 km, flat for now. The triangle is where the game starts.\n\nNotes are how we talk about places. Pick Note (1), draw around an area or click a spot, and write. Yellow notes are yours, blue ones mine. Then ask me in the chat to act on them (\"do what the open notes say\"), and I'll answer here with what I did. Mark a note Done when it's settled.\n\nYou can reply to this one to try it out."
-        }
-      ]
-    },
-    {
       "id": "n2",
       "by": "you",
       "status": "open",
@@ -531,44 +514,11 @@
           "by": "you",
           "at": "2026-12-16T23:31:13.423Z",
           "text": "Yeah less \"black and white\" please"
-        }
-      ]
-    },
-    {
-      "id": "n3",
-      "by": "you",
-      "status": "open",
-      "area": {
-        "points": [
-          [631.8, -525.6],
-          [622.8, -511],
-          [613.8, -504.3],
-          [616, -488.1],
-          [632.7, -484.8],
-          [648.1, -478.9],
-          [669, -478.9],
-          [685, -478.9],
-          [696.7, -481.7],
-          [705.6, -496.1],
-          [706.7, -507.8],
-          [705.6, -519.6],
-          [693.2, -532],
-          [680.3, -538.2],
-          [667.5, -538.2],
-          [655.8, -537],
-          [642.5, -532.6]
-        ]
-      },
-      "thread": [
-        {
-          "by": "you",
-          "at": "2026-12-16T23:24:46.722Z",
-          "text": "a village here"
         },
         {
           "by": "claude",
-          "at": "2026-12-16T23:30:31.558Z",
-          "text": "Done: a small hamlet around a well. Four houses facing it, two hovels, a barn with a haystack and a cart, a small fenced yard, firewood, barrels and crates, a few trees, and a signpost at the west entrance.\n\nI also added two things you didn't ask for (easy to undo or delete):\n- a track from the start of the map through the village and on to the east\n- a wheat field just east of it, and a patch of mixed woods to the north."
+          "at": "2026-12-16T23:37:33.010Z",
+          "text": "Softened: rolling grassy foothills now rise over the last 200 m or so inside your line (15 to 45 m high), and the mountains start from them gently, steepening over their first 40 m, so grass gives way to rock gradually instead of at a sharp line. You can climb the foothills and a little way up the foot (to about 30 m into it), but the wall above still stops you all round."
         }
       ]
     }

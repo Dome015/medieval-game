@@ -8,8 +8,8 @@ Game.defineMap("world", {
   "region": 1024,
   "step": 0.05,
   "spawn": {
-    "x": 0,
-    "z": 0,
+    "x": 650.7,
+    "z": -502.1,
     "yaw": 0
   },
   "regions": [
