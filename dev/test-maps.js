@@ -11,8 +11,9 @@
 //   index.html?map=test-crowd       2,000 walkers in the open
 //   index.html?map=test-everything  all of it around one hilltop
 //
-// Add &speedrun to measure. The weather is always clear: fog must
-// never be what makes the game fast.
+// Add &speedrun to measure. The weather starts sunny, the clearest
+// there is (&weather=fog to change it): fog must never be what makes
+// the game fast.
 //
 // map.test = { stops: [{ name, x, z, yaw }], walkers } is only for
 // the speed run; the game ignores it.
@@ -138,7 +139,6 @@
   // Other kinds of wood for the wide maps: an alder carr, and a dead
   // wood of snags among the firs.
   const GROVE = { alder: 5, pine: 1, bush: 2 }, DEAD = { deadTree: 4, pine: 3, bush: 1 };
-  const CLEAR = 4000; // metres of view
 
   // Villages in a loose grid, a road from each to the next, woods and
   // lakes in between.
@@ -331,7 +331,6 @@
   Game.world.build = function (scene, map, renderer) {
     build(scene, map, renderer);
     if (test.walkers) addWalkers(scene, test.walkers);
-    Game.time.setClear(CLEAR);
   };
   Game.world.update = function (dt, t, camera) {
     if (walkers) moveWalkers(t);
