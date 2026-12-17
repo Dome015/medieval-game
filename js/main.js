@@ -34,6 +34,7 @@
 
   Game.world.build(scene, map, screen.renderer);
   Game.wagons.build(scene);
+  Game.people.build(scene);
   Game.weather.build(scene);
   Game.weather.set(Game.weather.KINDS.indexOf(query.get("weather")) >= 0 ? query.get("weather") : cfg.startWeather, true);
   Game.player.init(camera, canvas);
@@ -167,6 +168,7 @@
     // frame rate.
     for (let left = dt; left > 0; left -= 1 / 60) {
       Game.wagons.update(Math.min(left, 1 / 60));
+      Game.people.update(Math.min(left, 1 / 60));
       Game.player.update(Math.min(left, 1 / 60));
     }
     Game.weather.update(dt, camera);

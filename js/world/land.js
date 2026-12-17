@@ -249,6 +249,7 @@
     (from.slowAreas || []).forEach(function (a) { land.slowAreas.push(moved(a)); });
     (from.birds || []).forEach(function (b) { land.birds.push(moved(b)); });
     (from.wagons || []).forEach(function (w) { land.wagons.push(moved(w)); });
+    (from.people || []).forEach(function (p) { land.people.push(moved(p)); });
     (from.objects || []).forEach(function (o) {
       const object = moved(o);
       if (prefix) object.id = prefix + "/" + o.id;
@@ -273,7 +274,7 @@
   function refile() {
     const map = land.map;
     squares = new Map();
-    Object.assign(land, { woods: [], waters: [], slowAreas: [], birds: [], wagons: [] });
+    Object.assign(land, { woods: [], waters: [], slowAreas: [], birds: [], wagons: [], people: [] });
     addContent(map, 0, 0, "");
     land.spawn = Object.assign({ x: 0, z: 0, yaw: 0 }, map.spawn);
     (map.locations || []).forEach(function (place) {
@@ -690,6 +691,7 @@
     get slowAreas() { return land.slowAreas; },
     get birds() { return land.birds; },
     get wagons() { return land.wagons; },
+    get people() { return land.people; },
     get spawn() { return land.spawn; },
     get limits() {
       const b = land.base, w = (b.across - 1) * b.cell, d = (b.down - 1) * b.cell;

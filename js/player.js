@@ -107,7 +107,8 @@
     const radius = 0.38;
     for (let pass = 0; pass < 2; pass++) {
       const near = Game.world.collidersNear(position.x, position.z);
-      for (const collider of Game.wagons ? near.concat(Game.wagons.colliders()) : near) {
+      const moving = (Game.wagons ? Game.wagons.colliders() : []).concat(Game.people ? Game.people.colliders() : []);
+      for (const collider of near.concat(moving)) {
         if (collider.type === "circle") {
           const dx = position.x - collider.x;
           const dz = position.z - collider.z;

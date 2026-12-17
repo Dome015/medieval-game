@@ -184,7 +184,7 @@ project, and picks up changes made by others (Claude) on its own.
   broadleaf, alder, dead trees and bushes.
 - **Roads, rivers and lakes** of any shape; rivers and lakes dig their
   own beds. **Objects** (buildings, props, single trees) and **people**
-  (markers for the NPCs to come).
+  (farmers who wander near their spot and look at you; js/people.js).
 - **Notes:** draw around an area or click a spot, and write. Yours are
   yellow, Claude's blue; ask Claude in the chat to act on them.
 - **Undo / Redo** (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z) for everything.

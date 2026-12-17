@@ -392,7 +392,22 @@ Game.defineMap("world", {
       "params": {}
     }
   ],
-  "people": [],
+  "people": [
+    {
+      "id": "p1",
+      "x": 652,
+      "z": -505,
+      "rotY": 0,
+      "name": "Wat"
+    },
+    {
+      "id": "p2",
+      "x": 676,
+      "z": -526,
+      "rotY": 0,
+      "name": "Hob"
+    }
+  ],
   "mixes": [
     {
       "pine": 1

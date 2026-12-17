@@ -36,7 +36,7 @@
     river: "Click point by point, or drag · double-click or Enter ends · it flows downhill and digs its bed",
     lake: "Draw around the lake, or click point by point and press Enter · it digs its bed",
     object: "Click to place · click one to pick it, drag to move, Q E turn, Del removes",
-    person: "Click to mark where someone will be · drag to move, Q E turn, Del removes",
+    person: "Click to put down a farmer, who wanders near there · drag to move, Q E turn, Del removes",
     start: "Click where the game starts · drag from there the way to face",
   };
   const TREE_KINDS = [["pine", "Pine"], ["broadleaf", "Broadleaf"], ["alder", "Alder"], ["deadTree", "Dead"], ["bush", "Bush"]];

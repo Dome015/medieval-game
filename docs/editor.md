@@ -42,8 +42,8 @@ plain file, the editor still shows the map but can't save.
 - **Object** (O): pick a building, prop or single tree from the list, and
   click to place it. Click one to pick it; drag to move, Q / E turn it,
   Del removes it.
-- **Person** (N): marks where someone will be (for the people to come),
-  with a name. Shown only in the editor for now.
+- **Person** (N): puts down a farmer, with a name. In the game he
+  wanders about near that spot and looks at you as you come by.
 - **In the game**: you can't walk up past 38°, nor drive the cart; you
   wade into lakes and rivers, slower as it gets deeper, but can't go in
   past 1.1 m.
