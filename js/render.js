@@ -30,6 +30,7 @@
     uFogFar: { value: 260 },
     uFogSoft: { value: 0 },   // how evenly it thickens; js/weather.js
     uFogMost: { value: 0.9 }, // how much the fog hides at most; js/weather.js
+    uFogGone: { value: 4000 }, // past uFogFar it closes in, until all is gone here
     uGlow: { value: 0.4 }, // how much lit windows outshine daylight
     // The inside of solid things (people, animals) is drawn as their
     // own surface, lit the same, so a slit at a joint shows cloth, not the
@@ -77,7 +78,7 @@
   // Lanterns and fires, per pixel so big flat walls catch them too.
   const LIGHT_FRAGMENT = [
     "uniform vec4 uLightPos[" + MAX_LIGHTS + "]; uniform vec3 uLightColor[" + MAX_LIGHTS + "];",
-    "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar; uniform float uFogMost; uniform float uFogSoft;",
+    "uniform vec3 uFogColor; uniform float uFogNear; uniform float uFogFar; uniform float uFogMost; uniform float uFogSoft; uniform float uFogGone;",
     "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
     "vec3 lamps() {",
     "  vec3 sum = vec3(0.0);",
@@ -96,7 +97,10 @@
     "  float f = clamp((vDist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);",
     // On a clear day never total: distant hills stay a shade darker
     // than the sky. In thick fog they are gone.
-    "  return mix(1.0 - (1.0 - f) * (1.0 - f), f * f * (3.0 - 2.0 * f), uFogSoft) * uFogMost;",
+    // Far beyond that, though, the haze closes in: the far side of the
+    // world fades in as you come nearer, instead of walling you in.
+    "  float most = mix(1.0 - (1.0 - f) * (1.0 - f), f * f * (3.0 - 2.0 * f), uFogSoft) * uFogMost;",
+    "  return mix(most, 1.0, smoothstep(uFogFar, uFogGone, vDist));",
     "}",
   ].join("\n");
   Game.glsl = {

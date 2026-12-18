@@ -9,8 +9,8 @@ then open http://localhost:8123/editor.html (or index.html).
   lets the browser reuse a cached script, so after an edit a page can
   run a mix of old and new files.
 - POST /save  {"path": "js/maps/world/map.js", "content": "..."}
-  writes a file. Only files under js/maps/ can be written, and only
-  .js and .json.
+  writes a file. Only files under js/maps/ (.js and .json) and the
+  model editor's js/models/edited/*.js can be written.
 - GET /changes?map=world  lists the files of that map with the time
   each last changed, so the editor notices edits made by someone else
   (for instance by Claude, working on the same files).
@@ -25,7 +25,8 @@ import sys
 from urllib.parse import urlparse, parse_qs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALLOWED = re.compile(r"^js/maps/[a-z0-9_-]+/(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.(?:js|json)$")
+ALLOWED = re.compile(r"^(?:js/maps/[a-z0-9_-]+/(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.(?:js|json)"
+                     r"|js/models/edited/[A-Za-z0-9_-]+\.js)$")
 MAP_NAME = re.compile(r"^[a-z0-9_-]+$")
 
 
@@ -77,7 +78,7 @@ class Helper(http.server.SimpleHTTPRequestHandler):
         except (ValueError, KeyError):
             return self.reply(400, {"error": "bad request"})
         if not isinstance(path, str) or not isinstance(content, str) or not ALLOWED.match(path) or ".." in path:
-            return self.reply(403, {"error": "only .js and .json files under js/maps/ can be saved"})
+            return self.reply(403, {"error": "only .js and .json files under js/maps/, and js/models/edited/*.js, can be saved"})
         full = os.path.join(ROOT, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
         part = full + ".part"
@@ -93,5 +94,5 @@ class Server(http.server.ThreadingHTTPServer):
 
 
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
-print("Serving the game on http://localhost:%d/  (editor: /editor.html)" % port)
+print("Serving the game on http://localhost:%d/  (editor: /editor.html, models: /model-editor.html)" % port)
 Server(("127.0.0.1", port), Helper).serve_forever()

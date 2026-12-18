@@ -145,8 +145,21 @@ js/maps/world/notes.json          notes, for the editor only
   "points": [[x, z], ...], "y" }` (`y`: the water level) and rivers
   `{ "id", "kind": "river", "points", "width", "levels" }` (a water level
   for every point; between points it runs along a smooth curve).
+  Every shore is dressed by itself, from the water's outline (js/world/
+  land.js, `addBanks`): a band of wet mud at the waterline, stretches of
+  gravel, reeds in the shallows, weeds, stones, now and then a washed-up
+  log or a bush. Nothing of it is saved; it follows the water when it
+  changes.
 - `paths` — `{ "id", "kind": "road" | "track", "width", "points" }`.
-- `objects` — as above, with an `id` like `"o3"`.
+- `objects` — as above, with an `id` like `"o3"`. A `bridge` (params
+  `length`, `width`, `rise`) runs along its own z, its middle over the
+  water and its ends on the banks: its deck is what you, carts and
+  people stand on there (`Game.world.standAt`), instead of wading.
+  A `field` has params `w`, `d` (metres), `crop` (`"wheat"`, `"stubble"`
+  or `"ploughed"`), `scarecrow` and `stacks` (haystacks, 0-3): lay them
+  side by side, fenced, as farmland.
+- `wagons` — `{ "id", "x", "z", "rotY" }`, as above, with an `id` like
+  `"c1"`: the carts (horse and wagon) the editor's Cart tool put down.
 - `people` — `{ "id", "x", "z", "rotY", "name", "kind" }`: people in the
   world (js/people.js). `kind` is `"farmer"` (the default, and the only
   one yet): he wanders within about 9 m of his spot, stops, hoes the
@@ -155,8 +168,10 @@ js/maps/world/notes.json          notes, for the editor only
   when you are in his way.
 
 The game joins the regions into one height grid when it opens the map
-(`Game.joinRegions`), and draws smooth curves through it. Play it with
-`index.html?map=world`; `&at=x,z` starts at a spot.
+(`Game.joinRegions`), and draws smooth curves through it. `index.html`
+plays it (it is the default map; `?map=world` says so outright);
+`&at=x,z` starts at a spot. Other maps: `index.html?map=prototype`, or a
+test map's name.
 
 ## Older files
 

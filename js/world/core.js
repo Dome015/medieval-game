@@ -325,6 +325,9 @@
 
   Game.world = {
     heightAt: land.heightAt,
+    // Where feet and wheels go: a bridge's deck, or else the ground.
+    standAt: land.standAt,
+    deckAt: land.deckAt,
     groundAt: Game.ground.read,
     collidersNear: collidersNear,
     nearestWater: land.nearestWater,

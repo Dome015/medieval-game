@@ -9,6 +9,9 @@ through a full day and night. Plain HTML, CSS and JavaScript.
 
 **Just open `index.html`** in a browser — double-clicking the file
 works, no server or internet needed (Three.js is vendored in `lib/`).
+It plays the world map, as last saved by the world editor
+(`editor.html`); `index.html?map=prototype` plays the older prototype
+village.
 
 **Open `maps.html`** for links to everything else the same way: the
 test maps (and their speed runs), the editors and the model lab.
@@ -121,6 +124,7 @@ A map passes when no frame takes over 8 ms. Results so far are in
 ```
 index.html           the game
 editor.html          the world editor (needs dev/serve.py; docs/editor.md)
+model-editor.html    the model editor: shape and paint any model (docs/model-editor.md)
 village-editor.html  the older editor of the prototype village
 css/                 style.css (game), world-editor.css, editor.css (village editor)
 js/config.js         tuning knobs: speeds, weather, resolution, colour
@@ -155,9 +159,11 @@ js/palette.js        command palette (Enter)
 js/main.js           start-up and game loop
 js/editor/           the world editor: files and undo, ground and trees, roads, water and things, notes, map view, 3D view
 js/editor.js         the village editor (automation: docs/village-editor-api.md)
+js/model-editor.js   the model editor
+js/models/edited.js  loads the models saved by the model editor (js/models/edited/)
 dev/model-lab.html   one model, or every texture, on its own
 dev/speed.html       very large test maps, to walk in or to time
-dev/serve.py         the local helper: serves the game, saves the editor's maps
+dev/serve.py         the local helper: serves the game, saves the editors' maps and models
 dev/speed-run.mjs    times all of them from the command line
 lib/three.min.js     Three.js r158 (vendored, MIT)
 ```
@@ -192,6 +198,21 @@ project, and picks up changes made by others (Claude) on its own.
   in a new tab, from there.
 
 All of it, and how Claude works with it, is in `docs/editor.md`.
+
+## Model editor
+
+**`model-editor.html`** opens any model of the game (the villagers, the
+horse, the houses...), and lets you shape it polygon by polygon, paint
+its textures (brush, line, rectangle, fill, shade, on the model or on
+a picture you can turn and zoom) and place them, with left and right
+mirrored. The side panels can be dragged wider or narrower. Saving writes
+`js/models/edited/<name>.js`, which the game, the lab and the world
+editor then use in place of the model made by code; moving models keep
+their animation. Open it through the local helper
+(<http://localhost:8123/model-editor.html>) and it saves straight into
+the project; opened as a plain file, it asks once for the folder
+`js/models/edited`. Everything is in `docs/model-editor.md`, and under
+its Help (the ⋯ menu, or the ? key).
 
 ## Village editor
 

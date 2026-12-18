@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model editor</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1c1a; }
+  body { font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8e6e0; user-select: none;
+    display: grid; grid-template-columns: var(--lw, 200px) 1fr var(--rw, 300px); grid-template-rows: auto 1fr auto; height: 100vh; }
+  body.noLeft { grid-template-columns: 0 1fr var(--rw, 300px); }
+  body.noRight { grid-template-columns: var(--lw, 200px) 1fr 0; }
+  body.noLeft.noRight { grid-template-columns: 0 1fr 0; }
+  /* Handles on the view's edges: drag to size the side panels. */
+  .split { position: absolute; top: 0; bottom: 0; width: 7px; z-index: 5; cursor: col-resize; }
+  .split:hover, .split.drag { background: #a58b4e55; }
+  #splitL { left: 0; } #splitR { right: 0; }
+  body.noLeft #splitL, body.noRight #splitR { display: none; }
+  body.dragging, body.dragging * { cursor: col-resize !important; }
+  body.noLeft #side, body.noRight #right { display: none; }
+
+  #bar { grid-column: 1 / 4; display: flex; gap: 6px; align-items: center; padding: 5px 8px; background: #111210; border-bottom: 1px solid #2c2d29; }
+  #side { overflow-y: auto; padding: 6px 8px; background: #161715; border-right: 1px solid #2c2d29; }
+  #right { overflow-y: auto; padding: 6px 8px; background: #161715; border-left: 1px solid #2c2d29; display: flex; flex-direction: column; }
+  #side { grid-column: 1; grid-row: 2; }
+  #viewWrap { grid-column: 2; grid-row: 2; position: relative; overflow: hidden; }
+  #right { grid-column: 3; grid-row: 2; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #3a3b36; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #55564f; }
+  * { scrollbar-color: #3a3b36 transparent; }
+  #view { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #foot { grid-column: 1 / 4; padding: 3px 10px; background: #111210; border-top: 1px solid #2c2d29; color: #8f8a7c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+
+  button, select, input { font: inherit; color: inherit; }
+  button { background: #2a2b27; border: 1px solid #3b3c36; border-radius: 4px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #3a3b35; }
+  button.on { background: #6b5a33; border-color: #a58b4e; color: #fff; }
+  button.primary { background: #4f4630; border-color: #7a6a44; }
+  button.icon { padding: 4px 7px; min-width: 28px; }
+  button.flat { background: none; border-color: transparent; }
+  button.flat:hover { background: #2a2b27; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  select, input[type=number], input[type=text] { background: #22231f; border: 1px solid #3b3c36; border-radius: 4px; padding: 3px 5px; }
+  input[type=number] { width: 56px; }
+  .grow { flex: 1; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+  /* A row of buttons where one is on: joined together. */
+  .seg { display: flex; margin-bottom: 4px; }
+  .seg button { flex: 1; border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 4px 4px 0; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 4px; }
+  #modes { margin: 0; }
+  #modes button { padding: 5px 16px; flex: none; }
+  #modelName { font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #dirty { color: #e0a050; }
+  #open { width: 74px; }
+
+  /* Sections that fold: click the title. */
+  details.sec { border-bottom: 1px solid #262723; padding: 2px 0 6px; }
+  details.sec > summary { list-style: none; cursor: pointer; padding: 5px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #8f8a7c; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary::before { content: "▸"; font-size: 10px; width: 8px; transition: transform 0.1s; }
+  details.sec[open] > summary::before { transform: rotate(90deg); }
+  details.sec > summary:hover { color: #d8d4c8; }
+
+  /* Pop-up menus (⋯, Camera). */
+  details.menu { position: relative; }
+  details.menu > summary { list-style: none; cursor: pointer; }
+  details.menu > summary::-webkit-details-marker { display: none; }
+  details.menu .pop { position: absolute; top: calc(100% + 4px); z-index: 5; background: #1d1e1b; border: 1px solid #3b3c36; border-radius: 6px; padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 150px; box-shadow: 0 6px 20px #0008; }
+  details.menu .pop button { text-align: left; background: none; border-color: transparent; }
+  details.menu .pop button:hover { background: #2f302b; }
+  details.menu .pop button.on { background: #4a4030; }
+  details.menu .pop hr { border: 0; border-top: 1px solid #33342f; margin: 3px 2px; width: auto; }
+  .sumBtn { display: inline-block; background: #2a2b27; border: 1px solid #3b3c36; border-radius: 4px; padding: 4px 8px; }
+  .sumBtn:hover { background: #3a3b35; }
+
+  .list div { padding: 3px 6px; border-radius: 3px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .list div:hover { background: #2a2b27; }
+  .list div.cur { background: #4a4030; }
+  .list input { margin: 0; }
+  .list .dim, .dim { color: #8f8a7c; }
+  #partTools .row { margin-top: 6px; }
+  #partTools button { padding: 2px 7px; font-size: 11px; }
+  .note { color: #8f8a7c; font-size: 11px; line-height: 1.35; }
+
+  /* The picture: in Paint and Place texture it comes first and takes
+     the room the panel has. */
+  #texPanel { order: -1; flex: 1 1 auto; display: flex; flex-direction: column; min-height: max(260px, 52vh); padding-bottom: 6px; border-bottom: 1px solid #262723; }
+  #texHead { display: flex; align-items: center; gap: 3px; margin: 2px 0 4px; flex-wrap: wrap; }
+  #texTitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 60px; }
+  #texHead button { padding: 2px 6px; min-width: 24px; }
+  #texZoom { color: #8f8a7c; font-size: 11px; min-width: 34px; text-align: right; }
+  #ptools { margin-bottom: 4px; }
+  #ptools button { padding: 4px 2px; font-size: 11px; }
+  #texWrap { position: relative; flex: 1 1 auto; min-height: 160px; background: #0d0d0c; border: 1px solid #2c2d29; overflow: hidden; border-radius: 3px; }
+  #tex { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelated; }
+  #tex.pan { cursor: grab; }
+  #texInfo { display: flex; gap: 8px; margin-top: 3px; font-size: 11px; color: #8f8a7c; }
+  #texXY { min-width: 70px; }
+  #texNote { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #recent { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 4px; min-height: 16px; }
+  #recent div { width: 16px; height: 16px; border-radius: 2px; cursor: pointer; border: 1px solid #0006; }
+  #recent div:hover { outline: 1px solid #fff; }
+  /* One row a ramp, side by side when the panel is wide. */
+  #swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 2px 6px; }
+  #swatches .ramp { display: flex; gap: 1px; }
+  #swatches .ramp div { flex: 1; height: 11px; border-radius: 1px; cursor: pointer; }
+  #swatches .ramp div:hover { outline: 1px solid #fff; }
+  #curColor { width: 30px; height: 30px; border-radius: 4px; border: 2px solid #fff3; }
+
+  #help { position: absolute; right: 10px; top: 10px; width: 360px; max-width: calc(100% - 20px); z-index: 6; max-height: calc(100% - 20px); overflow-y: auto; background: #000d; border: 1px solid #3b3c36; border-radius: 6px; padding: 10px 12px; line-height: 1.5; }
+  #help b { color: #e8d4a0; }
+  #camera { position: absolute; left: 8px; top: 8px; z-index: 4; }
+  #camera > summary { background: #1b1c1acc; }
+  #msg { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #000c; padding: 6px 12px; border-radius: 4px; pointer-events: none; transition: opacity 0.3s; z-index: 7; }
+  #boxSel { position: absolute; border: 1px dashed #fff; background: #ffffff14; pointer-events: none; }
+  [hidden] { display: none !important; }
+  .xyz { display: grid; grid-template-columns: 12px 1fr 12px 1fr 12px 1fr; gap: 3px; align-items: center; margin-bottom: 4px; }
+  .xyz input { width: 100%; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="toggleLeft" class="icon flat" title="Show or hide the parts and textures panel">◧</button>
+  <select id="open" title="Open a model: one you saved, or any model of the game"></select>
+  <span id="modelName"></span><span id="dirty"></span>
+  <button id="save" class="primary" title="Save into js/models/edited/ (Ctrl+S)">Save</button>
+  <details class="menu" id="fileMenu">
+    <summary class="sumBtn" title="More">⋯</summary>
+    <div class="pop">
+      <button id="openFile" title="Open a model file (.js) saved by this editor">Open file…</button>
+      <button id="saveAs" title="Save under another name: a new model">Save as new model…</button>
+      <hr>
+      <button id="lab" title="Open the saved model in the model lab (it animates there)">Open in the lab ↗</button>
+      <button id="helpBtn">Help (?)</button>
+    </div>
+  </details>
+  <span class="grow"></span>
+  <div class="seg" id="modes">
+    <button data-mode="shape" title="Move points and faces, add and remove polygons (Tab: next mode)">Shape</button>
+    <button data-mode="paint" title="Paint the textures, on the model or on the picture (Tab: next mode)">Paint</button>
+    <button data-mode="uv" title="Place the texture on the selected faces, UV (Tab: next mode)">Place texture</button>
+  </div>
+  <span class="grow"></span>
+  <button id="undo" class="icon" title="Undo (Ctrl+Z)">↶</button>
+  <button id="redo" class="icon" title="Redo (Ctrl+Shift+Z)">↷</button>
+  <button id="mirror" title="Mirror left and right: what you do on one side happens on the other (X)">Mirror ⇆</button>
+  <button id="toggleRight" class="icon flat" title="Show or hide the tools panel">◨</button>
+</div>
+
+<div id="side">
+  <details class="sec" data-key="parts" open>
+    <summary>Parts</summary>
+    <div id="parts" class="list" title="Click: work on this part. Double-click: show only it. Tick: show or hide."></div>
+    <div id="partTools"></div>
+  </details>
+  <details class="sec" data-key="texs" open>
+    <summary>Textures</summary>
+    <div id="texs" class="list" title="Click: show it. Double-click: select every face that uses it."></div>
+  </details>
+</div>
+
+<div id="viewWrap">
+  <canvas id="view"></canvas>
+  <div class="split" id="splitL" title="Drag: make the left panel wider or narrower. Double-click: back to normal"></div>
+  <div class="split" id="splitR" title="Drag: make the right panel wider or narrower. Double-click: picture large / normal"></div>
+  <details class="menu" id="camera">
+    <summary class="sumBtn" title="Camera and display">Camera ▾</summary>
+    <div class="pop">
+      <button data-view="front">Front</button><button data-view="back">Back</button><button data-view="left">Left</button><button data-view="right">Right</button><button data-view="top">Top</button>
+      <button id="frame" title="See the whole model (Home)">Whole model</button>
+      <hr>
+      <button id="ortho" title="Flat view without perspective, for straight outlines (O)">Flat view</button>
+      <button id="edges" title="Show the polygons' edges">Edges</button>
+      <button id="xray" title="Pick points and faces behind others too">X-ray</button>
+    </div>
+  </details>
+  <div id="boxSel" hidden></div>
+  <div id="msg" style="opacity:0"></div>
+  <div id="help" hidden></div>
+</div>
+
+<div id="right">
+  <div id="shapePanel">
+    <details class="sec" data-key="select" open>
+      <summary>Select</summary>
+      <div class="seg">
+        <button data-sel="vertex" title="Pick points (1)">Points</button>
+        <button data-sel="face" title="Pick faces (2)">Faces</button>
+        <button data-sel="part" title="Pick whole parts (3)">Part</button>
+      </div>
+      <div class="seg">
+        <button data-tool="move" title="Move: drag the arrows (W). Ctrl snaps to 1 cm.">Move</button>
+        <button data-tool="rotate" title="Turn: drag a ring (E). Ctrl snaps to 15°.">Turn</button>
+        <button data-tool="scale" title="Size: drag a handle, the middle one sizes all ways (R). Ctrl snaps to 10%.">Size</button>
+      </div>
+    </details>
+    <details class="sec" data-key="edit" open>
+      <summary>Edit</summary>
+      <div class="grid3">
+        <button id="extrude" title="Pull the selected faces out, with new sides (T)">Extrude</button>
+        <button id="dup" title="Copy the selected faces (Ctrl+D)">Copy</button>
+        <button id="del" title="Delete the selection (Del)">Delete</button>
+      </div>
+    </details>
+    <details class="sec" data-key="more">
+      <summary>More edits</summary>
+      <div class="grid3">
+        <button id="newFace" title="Make a face from 3 or 4 picked points, picked in order round it (N)">Fill face</button>
+        <button id="splitFace" title="Split each picked face into 3 at its middle (K)">Split face</button>
+        <button id="splitEdge" title="Pick the 2 points of an edge: adds a point in its middle (J)">Split edge</button>
+        <button id="merge" title="Merge the picked points into one (M)">Merge</button>
+        <button id="flip" title="Turn the picked faces inside out (I)">Flip</button>
+      </div>
+      <div class="grid3">
+        <button id="selAll" title="Pick everything in this part (A)">All</button>
+        <button id="selNone" title="Pick nothing (Esc)">None</button>
+        <button id="selGrow" title="Add what touches the picked faces or points (+)">Grow</button>
+      </div>
+    </details>
+    <details class="sec" data-key="pos">
+      <summary>Exact position</summary>
+      <div class="xyz"><span>X</span><input id="px" type="number" step="0.005"><span>Y</span><input id="py" type="number" step="0.005"><span>Z</span><input id="pz" type="number" step="0.005"></div>
+      <div class="grid3">
+        <button id="flatX" title="Every picked point at the same X: a straight outline">Line up X</button>
+        <button id="flatY" title="Every picked point at the same Y">Line up Y</button>
+        <button id="flatZ" title="Every picked point at the same Z">Line up Z</button>
+      </div>
+    </details>
+    <details class="sec" data-key="add">
+      <summary>Add a shape</summary>
+      <div class="grid3" title="Added at the picked spot (or the part's pivot), with the current texture">
+        <button data-add="box">Box</button><button data-add="wedge">Wedge</button><button data-add="cyl6">Cylinder</button><button data-add="plane">Square</button>
+      </div>
+    </details>
+  </div>
+
+  <div id="paintPanel" hidden>
+    <details class="sec" data-key="brush" open>
+      <summary>Brush</summary>
+      <div class="row"><div id="curColor" title="The colour you paint with"></div><input id="colorIn" type="color" title="Any colour">
+        <button id="colDark" title="The colour a step darker">−</button><button id="colLight" title="The colour a step lighter">+</button>
+        <span class="grow"></span>Size <input id="brush" type="number" min="1" max="16" value="1" title="Brush size in pixels ([ and ])">
+        <button id="brushRound" title="Round brush (from size 3); off: square">●</button></div>
+      <div id="recent" title="Colours used lately"></div>
+    </details>
+    <details class="sec" data-key="palette" open>
+      <summary>Colours</summary>
+      <div id="swatches"></div>
+    </details>
+  </div>
+
+  <div id="uvPanel" hidden>
+    <details class="sec" data-key="place" open>
+      <summary>Place texture</summary>
+      <div class="row">
+        <button id="uvProject" class="grow" title="Lay the texture on the picked faces as seen from here">Project from view</button>
+        <button id="uvFit" class="grow" title="Stretch the picked faces over the whole picture">Fit to picture</button>
+      </div>
+      <div class="grid3">
+        <button id="uvFlipU" title="Mirror left to right">Flip ↔</button><button id="uvFlipV" title="Mirror top to bottom">Flip ↕</button><button id="uvRot">Turn 90°</button>
+        <button id="uvBig" title="The picture larger on the model">Larger</button><button id="uvSmall" title="The picture smaller on the model">Smaller</button>
+      </div>
+    </details>
+  </div>
+
+  <div id="texPanel">
+    <div id="texHead">
+      <b id="texTitle"></b>
+      <span id="texZoom"></span>
+      <button id="texRotL" title="Turn the picture view a quarter left (only how you see it here)">⟲</button>
+      <button id="texRotR" title="Turn the picture view a quarter right (only how you see it here)">⟳</button>
+      <button id="texFlip" title="Mirror the picture view left to right (only how you see it here)">⇋</button>
+      <button id="texWires" title="Show the lines of every face on this picture">Wires</button>
+      <button id="texFit" title="Fit the picture in the panel">Fit</button>
+      <button id="texZoomOut" title="Zoom out (or the wheel)">−</button><button id="texZoomIn" title="Zoom in (or the wheel)">+</button>
+      <button id="texBig" title="Picture large: widen this panel (or double-click its edge)">⤢</button>
+    </div>
+    <div class="grid4" id="ptools">
+      <button data-ptool="brush" title="Brush (B). Shift+click: a straight line from the last dot.">Brush</button>
+      <button data-ptool="line" title="Line (L): drag from one end to the other">Line</button>
+      <button data-ptool="rect" title="Rectangle (U): drag corner to corner; Shift fills it">Rect</button>
+      <button data-ptool="fill" title="Fill (G): a patch of one colour">Fill</button>
+      <button data-ptool="replace" title="Replace (H): every pixel of the clicked colour, all over the picture">Repl.</button>
+      <button data-ptool="shade" title="Shade (D): darker; with Shift, lighter">Shade</button>
+      <button data-ptool="rough" title="Rough (V): paint the colour a little lighter or darker at random, like worn cloth or wood">Rough</button>
+      <button data-ptool="pick" title="Pick (I, or Alt+click): take a colour">Pick</button>
+    </div>
+    <div id="texWrap"><canvas id="tex"></canvas></div>
+    <div id="texInfo"><span id="texXY"></span><span id="texNote" class="note"></span></div>
+  </div>
+
+  <div id="texFile">
+    <details class="sec" data-key="texfile">
+      <summary>Texture</summary>
+      <div class="row">
+        <button id="texAssign" class="grow" title="Give the picked faces this texture">Use on selection</button>
+        <button id="texCopy" class="grow" title="Give this model its own copy of the texture, so painting it does not change other models">Own copy</button>
+      </div>
+      <div class="grid3">
+        <button id="texExport" title="Save the picture as a PNG, to paint in another program">Export PNG</button>
+        <button id="texImport" title="Replace the picture with a PNG">Import PNG</button>
+        <button id="texNew" title="A new blank texture">New…</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div id="foot"></div>
+<input id="fileIn" type="file" accept=".js,text/javascript" hidden>
+<input id="pngIn" type="file" accept="image/png" hidden>
+
+<script src="lib/three.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/render.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/builder.js"></script>
+<script src="js/rig.js"></script>
+<script src="js/models/registry.js"></script>
+<script src="js/world/land.js"></script>
+<script src="js/world/sky.js"></script>
+<script src="js/world/jobs.js"></script>
+<script src="js/world/ground.js"></script>
+<script src="js/world/scenery.js"></script>
+<script src="js/world/trees.js"></script>
+<script src="js/world/plants.js"></script>
+<script src="js/world/effects.js"></script>
+<script src="js/world/core.js"></script>
+<script src="js/models/kit.js"></script>
+<script src="js/models/house.js"></script>
+<script src="js/models/hovel.js"></script>
+<script src="js/models/barn.js"></script>
+<script src="js/models/chapel.js"></script>
+<script src="js/models/tower.js"></script>
+<script src="js/models/stones.js"></script>
+<script src="js/models/camp.js"></script>
+<script src="js/models/stall.js"></script>
+<script src="js/models/dock.js"></script>
+<script src="js/models/field.js"></script>
+<script src="js/models/props.js"></script>
+<script src="js/models/yard.js"></script>
+<script src="js/models/fence.js"></script>
+<script src="js/models/tree.js"></script>
+<script src="js/models/rocks.js"></script>
+<script src="js/models/bridge.js"></script>
+<script src="js/models/horse.js"></script>
+<script src="js/models/wagon.js"></script>
+<script src="js/held.js"></script>
+<script src="js/models/farmer.js"></script>
+<script src="js/models/peasant.js"></script>
+<script src="js/maps/prototype/map.js"></script>
+<script src="js/maps/prototype/village.js"></script>
+<script src="js/models/edited/list.js"></script>
+<script src="js/models/edited.js"></script>
+<script src="js/model-editor.js"></script>
+</body>
+</html>

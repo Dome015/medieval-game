@@ -53,7 +53,7 @@
     sum += Math.max(0, l[0] - x + r) + Math.max(0, x + r - l[2]) + Math.max(0, l[1] - z + r) + Math.max(0, z + r - l[3]);
     // The horse won't walk into deep water.
     const pond = Game.world.waterAt(x, z);
-    if (pond && Game.world.heightAt(x, z) < pond.y - 0.35) sum += 0.5;
+    if (pond && Game.world.standAt(x, z) < pond.y - 0.35) sum += 0.5;
     return sum;
   }
 
@@ -70,7 +70,7 @@
     this.x = rear[0];              // the middle of the rear axle
     this.z = rear[1];
     this.speed = 0;                // m/s, along the horse
-    this.tilt = { y: Game.world.heightAt(this.x, this.z), pitch: 0, roll: 0 };
+    this.tilt = { y: Game.world.standAt(this.x, this.z), pitch: 0, roll: 0 };
     this.driven = false;
     this.home = { x: at.x, z: at.z };
     this.mind = { mode: "stand", left: 3, steer: 0 };
@@ -160,8 +160,8 @@
       // (cfg.maxSlope): whichever end leads must not climb it.
       const leadBefore = this.speed >= 0 ? before.lead : [before.x, before.z];
       const lead = this.speed >= 0 ? this.horseAt : [this.x, this.z];
-      const tooSteep = leadBefore && Game.land.steepness(lead[0], lead[1]) > STEEPEST &&
-        Game.world.heightAt(lead[0], lead[1]) > Game.world.heightAt(leadBefore[0], leadBefore[1]) + 1e-4;
+      const tooSteep = leadBefore && Game.land.standSteepness(lead[0], lead[1]) > STEEPEST &&
+        Game.world.standAt(lead[0], lead[1]) > Game.world.standAt(leadBefore[0], leadBefore[1]) + 1e-4;
       if (tooSteep) {
         Object.assign(this, before);
         this.speed = 0;
@@ -178,7 +178,7 @@
 
     // Put the wagon and horse where the state says, on the ground.
     place: function (dt, before, input) {
-      const W = Game.wagonSize, H = Game.world.heightAt, P = this.wagon.parts;
+      const W = Game.wagonSize, H = Game.world.standAt, P = this.wagon.parts; // on a bridge, its deck
       const rl = out(this.x, this.z, this.heading, W.track, 0), rr = out(this.x, this.z, this.heading, -W.track, 0);
       const F = this.front, fl = out(F[0], F[1], this.pull, W.track, 0), fr = out(F[0], F[1], this.pull, -W.track, 0);
       // The four wheels' contact points, in the wagon's own space (the
@@ -196,10 +196,17 @@
       this.tilt.pitch += (fit.pitch - this.tilt.pitch) * k;
       this.tilt.roll += (fit.roll - this.tilt.roll) * k;
       this.tilt.y = Game.settle.lift(x0, z0, this.heading, this.tilt.pitch, this.tilt.roll, wheels);
+      // Everything that moves by itself moves only with each animation
+      // frame (CONFIG.animationFps), its place as well as its pose. The
+      // wagon you drive is the exception: it carries your eyes, so it
+      // goes smoothly, and only its horse (below) steps.
+      const posing = Game.time.tick || !dt;
       const root = this.wagon.root;
-      root.position.set(this.x, this.tilt.y, this.z);
-      root.rotation.order = "YXZ";
-      root.rotation.set(this.tilt.pitch, this.heading, this.tilt.roll);
+      if (this.driven || posing) {
+        root.position.set(this.x, this.tilt.y, this.z);
+        root.rotation.order = "YXZ";
+        root.rotation.set(this.tilt.pitch, this.heading, this.tilt.roll);
+      }
 
       // Wheels roll as far as their own rims went.
       const steer = wrapAngle(this.pull - this.heading);
@@ -216,26 +223,44 @@
 
       // The horse, in the shafts.
       const h = this.horseAt, hr = this.horseRig.root, horse = this.horse;
-      const was = hr.position.clone();
-      hr.position.set(h[0], H(h[0], h[1]), h[1]);
-      hr.rotation.y = this.pull;
+      const hy = H(h[0], h[1]), was = this.horseWas || h;
+      this.horseWas = h;
       const hc = Math.cos(this.pull), hs = Math.sin(this.pull);
       horse.ground = function (lx, lz) {
-        return H(h[0] + lx * hc + lz * hs, h[1] - lx * hs + lz * hc) - hr.position.y;
+        return H(h[0] + lx * hc + lz * hs, h[1] - lx * hs + lz * hc) - hy;
       };
+      // Where it is drawn is kept from the last animation frame: in the
+      // world, or, in the shafts of the wagon you drive, relative to the
+      // wagon, so it rides along smoothly but turns and steps by frames.
+      if (posing || !this.horseHeld) {
+        const c = Math.cos(this.heading), s = Math.sin(this.heading), dx = h[0] - this.x, dz = h[1] - this.z;
+        this.horseHeld = { x: h[0], y: hy, z: h[1], turn: this.pull,
+          lx: dx * c - dz * s, lz: dx * s + dz * c, ly: hy - this.tilt.y, lturn: wrapAngle(this.pull - this.heading) };
+      }
+      const held = this.horseHeld;
+      if (this.driven) {
+        const at = out(this.x, this.z, this.heading, held.lx, held.lz);
+        hr.position.set(at[0], this.tilt.y + held.ly, at[1]);
+        hr.rotation.y = this.heading + held.lturn;
+      } else {
+        hr.position.set(held.x, held.y, held.z);
+        hr.rotation.y = held.turn;
+      }
       if (dt) {
-        const ahead = ((hr.position.x - was.x) * hs + (hr.position.z - was.z) * hc) / dt;
+        const ahead = ((h[0] - was[0]) * hs + (h[1] - was[1]) * hc) / dt;
         horse.speed = A.follow(horse.speed, ahead, 20, dt);
         horse.look = A.follow(horse.look, input ? -input.steer * 0.6 : 0, 3, dt);
         const landed = Game.horseStep(horse, dt);
         if (landed.length && Game.sound) Game.sound.hoof(h[0], h[1], horse.trot, landed.length);
       }
-      Game.horsePose(this.horseRig, horse);
+      // Their poses (legs, wheels, shafts, the swinging lantern) change
+      // only with each animation frame too.
+      if (posing) Game.horsePose(this.horseRig, horse);
 
       // Shafts: up or down from their pin to the horse's harness.
       root.updateMatrixWorld(true);
       const pin = P.shafts.getWorldPosition(new THREE.Vector3());
-      const loop = this.horseRig.parts.body.position.y - 1.12 + W.tug[1] + hr.position.y;
+      const loop = this.horseRig.parts.body.position.y - 1.12 + W.tug[1] + hy;
       const rest = Math.atan2(W.tug[1] - W.hinge[1], W.tug[2] - W.hinge[2]);
       const need = Math.atan2(loop - pin.y, W.horse + 0.12 - (W.hinge[2] - W.wheelbase));
       this.pose.shafts = rest - need - this.tilt.pitch * Math.cos(steer);
@@ -273,7 +298,7 @@
         l.radius = lamp.radius;
         l.strength = hung ? lamp.strength * HOOK_LIGHT : 0;
       }, this);
-      this.wagon.def.pose(this.wagon, this.pose);
+      if (posing) this.wagon.def.pose(this.wagon, this.pose);
     },
 
     // Now and then the horse snorts, grunts or nickers: a grunt more

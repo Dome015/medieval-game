@@ -110,11 +110,15 @@
     build: buildSky,
     update: function (dt, t, camera) {
       if (sky && camera) sky.position.copy(camera.position);
+      const now = Game.time ? Game.time.seconds : t; // the editors have no game clock
       crows.forEach(function (crow) {
         const u = crow.userData;
         u.angle += dt * u.speed;
+        // Like everything that lives, they move only with each animation
+        // frame (CONFIG.animationFps): flight and wingbeats alike.
+        if (Game.time && !Game.time.tick) return;
         crow.position.set(u.x + Math.cos(u.angle) * u.radius,
-          u.height + Math.sin(t * 0.5 + u.phase) * 1.2, u.z + Math.sin(u.angle) * u.radius);
+          u.height + Math.sin(now * 0.5 + u.phase) * 1.2, u.z + Math.sin(u.angle) * u.radius);
         crow.rotation.y = -u.angle;
         // A few wingbeats, then a glide.
         const beat = Math.sin(t * 0.8 + u.phase) > 0.1 ? Math.sin(t * 11 + u.phase) * 0.6 : 0.18;

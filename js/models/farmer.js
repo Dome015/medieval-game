@@ -14,7 +14,7 @@
 // pictures painted to fit each piece and blended, not dithered. Every
 // piece is its own capped loft; at a joint the lower piece starts well
 // inside the upper one (the forearm inside the sleeve, under the
-// rolled cuff; the shin inside the thigh; the skirt up inside the
+// rolled sleeve, the undershirt sleeve below; the shin inside the thigh; the skirt up inside the
 // body), so nothing opens when he bends. Check with &holes.
 //
 // Motion: Game.farmerState / Game.farmerStep / Game.farmerPose, the
@@ -139,16 +139,16 @@
   ];
   const FORE = [
     H(0.278, 0.26, -0.018, 0.056, 0.058), // 0 inside the sleeve
-    H(0.284, 0.205, -0.019, 0.078, 0.08), // 1 the rolled cuff
+    H(0.284, 0.205, -0.019, 0.078, 0.08), // 1 the sleeve rolled back to the elbow
     H(0.288, 0.168, -0.016, 0.078, 0.08), // 2
     H(0.289, 0.16, -0.015, 0.058, 0.056), // 3 the forearm, out from under it
-    H(0.3, -0.035, 0.022, 0.038, 0.026),  // 4 wrist (the hand's stub goes up inside it)
+    H(0.3, -0.058, 0.025, 0.04, 0.026),   // 4 the sleeve's end, at the wrist (the fist goes up inside it)
   ];
   // The fist (the player's own, Game.drawFist in js/held.js): its centre.
   // The hand turns at the wrist; at rest the fist grips fore and aft
   // (GRIP), square to the forearm.
-  const FIST = [0.3, HIP - 0.095, 0.028];
-  const WRIST = [0.3, HIP - 0.035, 0.022];
+  const FIST = [0.3, HIP - 0.095, 0.028]; // (its wrist end 1.4 cm up inside the sleeve)
+  const WRIST = [0.3, HIP - 0.058, 0.025];
   const GRIP = [0, 0, 1];
   // His left leg: the thigh ends inside the shin's knee; the shin goes
   // down inside the shoe.
@@ -235,16 +235,22 @@
       return v;
     };
   });
-  // The forearm: sleeve up inside, the rolled linen cuff, bare skin.
+  // The forearm: the coat's sleeve up inside, rolled back to the elbow
+  // in a white linen roll; below it his linen undershirt's sleeve, down
+  // to the wrist (greyer than the roll, creased, a worn hem). Only the
+  // hand shows skin: bare forearms read, from behind, as flat patches of
+  // an odd colour, not as arms.
   tex("watFore", 64, 128, function (w, h) {
-    const c = cloth(COTE[0], COTE[1], w, h, 111), sk = noise(w, h, 4, 12, 50), at = ringAt(FORE);
+    const c = cloth(COTE[0], COTE[1], w, h, 111), shirt = cloth("pale", 0.24, w, h, 112), at = ringAt(FORE);
     return function (x, row) {
       const k = at(row, h);
       if (k < 0.85) return c(x, row, 0.4);
-      if (k < 2) return ["pale", Math.floor((k - 0.85) * 9) % 3 === 0 ? 0.22 : 0.4];
-      if (k < 3) return ["pale", 0.2]; // the cuff's underside
-      const skin = 0.45 + (sk(x, row) - 0.5) * 0.05;
-      return ["skin", skin - (k < 3.15 ? 0.14 : 0)];
+      if (k < 2) return ["pale", Math.floor((k - 0.85) * 9) % 3 === 0 ? 0.22 : 0.4]; // the roll
+      if (k < 3) return ["pale", 0.2]; // the roll's underside
+      const v = shirt(x, row, 0.5);
+      if (k < 3.12) v[1] -= 0.08; // in the shadow of the roll
+      else if (k > 3.9) v[1] -= 0.08; // the hem
+      return v;
     };
   });
   // Hose: the thigh; the shin with a garter under the knee.
@@ -334,6 +340,14 @@
     };
   });
 
+  // For js/models/peasant.js: the villagers are built on Wat's body, so
+  // they can share his motion later; his painting helpers too.
+  Game.farmerKit = {
+    hash: hash, noise: noise, fromFront: fromFront, tex: tex, cloth: cloth, ringAt: ringAt, yAlong: yAlong,
+    HIP: HIP, SIDES: SIDES, TURN: TURN, TORSO: TORSO, SKIRT: SKIRT, UPPER: UPPER, FORE: FORE,
+    THIGH: THIGH, SHIN: SHIN, J: J, FIST: FIST, WRIST: WRIST, HEAD: HEAD, nose: nose,
+  };
+
   // ---- Building him ------------------------------------------------------------
   const mirror = function (rings, s) {
     return rings.map(function (r) { return R(s * r.at[0], r.at[1], r.at[2], r.w, r.h); });
@@ -373,7 +387,10 @@
         // The head, and on it the straw hat: a flat brim, a straight crown.
         b.at(0, HIP + 0.6, 0.022, 0, function () {
           const k = 1.08; // the head a little big, as on a stocky man
-          b.loft("watHead", HEAD.map(function (r) { return Object.assign(R(0, r.at[1] * k, r.at[2] * k, r.w * k, r.h * k), { shape: r.shape }); }), 8, { fit: true, start: true, end: true });
+          // (The rings run from the crown down: the end, under the chin,
+          // is capped in the neck's skin; the head's own picture would put
+          // the hair there, a black line under the chin.)
+          b.loft("watHead", HEAD.map(function (r) { return Object.assign(R(0, r.at[1] * k, r.at[2] * k, r.w * k, r.h * k), { shape: r.shape }); }), 8, { fit: true, start: true, end: "watSkin" });
           b.lathe("strawHat", [
             [0.215, -0.032], [0.13, 0.004],
             [0.118, 0.098], [0.06, 0.108],
@@ -386,15 +403,13 @@
           b.loft("watUpper", mirror(UPPER, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
         });
         r.part("fore" + n, "arm" + n, at3(J.elbow, s), function (b) {
-          b.loft("watFore", mirror(FORE, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
+          // (Its top end, up inside the sleeve, shows behind the elbow
+          // when the arm bends: capped in the sleeve's cloth.)
+          b.loft("watFore", mirror(FORE, s), 6, { fit: true, start: "watUpper", end: true, side: [0, 0, 1] });
         });
-        // The hand turns at the wrist: the fist, and a stub of wrist from
-        // up inside the forearm's end, so no gap opens as it bends.
+        // The hand turns at the wrist: the fist, straight out of the
+        // sleeve, its wrist end up inside it, so no gap opens as it turns.
         r.part("hand" + n, "fore" + n, at3(WRIST, s), function (b) {
-          b.loft("watSkin", mirror([
-            H(0.299, 0.0, 0.02, 0.03, 0.02),
-            H(0.3, -0.05, 0.024, 0.031, 0.021),
-          ], s), 6, { start: true, end: true });
           // The fist: wrist end up, the back of the hand out, the thumb
           // forward; its pictures (the player's paler hand) darkened.
           b.at(s * FIST[0], FIST[1], FIST[2], { x: -Math.PI / 2, y: -s * Math.PI / 2 }, function () {
@@ -428,7 +443,7 @@
   //   stand  his right hand on the hoe planted beside him, breathing
   //   work   hoeing: lift, chop into the soil ahead, drag it back
   //   walk   the hoe at his right side, handle forward, the left arm swinging
-  //   run    running away: leaning in, arms pumping, the hoe held level
+  //   run    running away: upright, head level, short quick steps, arms pumping, the hoe held level
   // Each way says where the hoe is (by where his right hand holds it and
   // which way the shaft runs), where his left hand goes, how he leans;
   // the pose blends those, then bends the arms (hinged elbows, bendArm)
@@ -439,6 +454,10 @@
   const WORK_FOR = 1.6;     // seconds for one stroke of the hoe
   const LOOK_MAX = 1.1;     // radians the head turns either way (63 degrees)
   const RUN_FROM = 2.2, RUN_BY = 1.4; // m/s: walk turns to run between these
+  // Running, each foot is down for this much of a stride: short, with
+  // both feet off the ground between steps, so a step on the ground is
+  // short too and he runs tall, not in a crouching lunge.
+  const RUN_DUTY = 0.3;
 
   Game.farmerState = function () {
     return {
@@ -467,7 +486,7 @@
   // down in this step, for footfall sounds.
   Game.farmerStep = function (s, dt) {
     const v = Math.abs(s.speed), moving = Game.clamp(v / 0.7, 0, 1);
-    const run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1), duty = Game.lerp(0.62, 0.36, run);
+    const run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1), duty = Game.lerp(0.62, RUN_DUTY, run);
     const before = s.phase;
     s.t += dt;
     // A foot on the ground is where its step says it should be by now, or
@@ -641,7 +660,7 @@
   const STEP_AT = -0.03; // his steps are centred a little behind his hips
   function stepFeet(s, dt, v, moving, run, duty) {
     const half = strideAt(v) * duty / 2, swingT = (1 - duty) / cadence(v);
-    const lift = Game.lerp(0.075, 0.13, run) * moving, lifts = 0.5 * (1 - 0.4 * run) * moving;
+    const lift = Game.lerp(0.075, 0.18, run) * moving, lifts = 0.5 * (1 - 0.4 * run) * moving;
     const home = [Game.lerp(0.03, 0.2, s.work), Game.lerp(-0.02, -0.14, s.work)]; // where each stands
     if (!s.feet) s.feet = home.map(function (z) { return { y: 0, z: z, pitch: 0, flat: z, down: true }; });
     s.feet.forEach(function (f, i) {
@@ -665,7 +684,10 @@
       // Through the air to a long step ahead (or to where it stands),
       // leaving and landing at the ground's speed, so the toe doesn't
       // skid as it leaves nor the heel as it lands.
-      const w = (u - duty) / (1 - duty), w2 = w * w, w3 = w2 * w, m = -v * swingT;
+      // (Running, the foot leaves and lands slower than the ground goes,
+      // or it would kick far back and reach far ahead, a lunge; it's in
+      // the air as it changes, so it doesn't skid.)
+      const w = (u - duty) / (1 - duty), w2 = w * w, w3 = w2 * w, m = -v * swingT * Game.lerp(1, 0.45, run);
       // Where it lands: chosen as it goes, then held for the last of the
       // step, so a change of pace can't drag it along as it comes down.
       if (w < 0.6 || f.to == null) f.to = half + Game.lerp(home[i], STEP_AT, moving);
@@ -681,7 +703,10 @@
       const toeUp = 0.06 * moving * A.hump(Game.clamp((w - 0.45) / 0.55, 0, 1));
       // (Its height falls steeply at the end: the foot is set down on its
       // spot, not skimmed along the ground into it.)
-      f.z = r.z; f.y = r.y + up * Math.pow(A.hump(w), 0.6) + HEEL * Math.sin(toeUp);
+      // Running, the foot is highest early on (the heel kicked up behind,
+      // the leg folding), before the knee leads it forward.
+      const wy = Math.pow(w, Game.lerp(1, 0.7, run));
+      f.z = r.z; f.y = r.y + up * Math.pow(A.hump(wy), 0.6) + HEEL * Math.sin(toeUp);
       f.pitch = r.pitch - toeUp;
     });
   }
@@ -725,7 +750,7 @@
     const P = rig.parts, rest = rig.rest, W = weights(s);
     const v = Math.abs(s.speed), moving = W.moving, run = W.run;
     const wStand = W.stand, wWork = W.work, wWalk = W.walk, wRun = W.running;
-    const p = s.phase, duty = s.duty || Game.lerp(0.62, 0.36, run);
+    const p = s.phase, duty = s.duty || Game.lerp(0.62, RUN_DUTY, run);
     const swing = Math.cos(TAU * p); // +1: left foot ahead, right hand ahead
     const st = stroke(s.workT, s.settle);
     const breathe = Math.sin(s.t * 1.7);
@@ -734,7 +759,7 @@
     // Walking, the hips rise and fall by themselves (they drop to let the
     // feet reach); running, they dip as each foot takes his weight.
     const bob = -0.03 * run * Math.cos(2 * TAU * (p - duty / 2)) * moving;
-    let sink = 0.07 * wRun + (0.02 + 0.04 * st.dip) * wWork;
+    let sink = 0.025 * wRun + (0.02 + 0.04 * st.dip) * wWork;
     if (!s.feet) stepFeet(s, 0, v, moving, run, duty);
     const feet = s.feet.map(function (f, i) {
       const ground = s.ground ? s.ground(J.ankle[0] * (i ? -1 : 1), f.z) : 0;
@@ -760,7 +785,7 @@
     });
 
     // ---- The body ----
-    const lean = (0.03 + 0.008 * breathe) * wStand + 0.07 * wWalk + 0.36 * wRun + st.lean * wWork;
+    const lean = (0.03 + 0.008 * breathe) * wStand + 0.07 * wWalk + 0.13 * wRun + st.lean * wWork; // running: a slight lean from the ankles, not a stoop
     P.torso.rotation.set(lean, 0.1 * swing * moving - 0.1 * wWork, 0, "YXZ");
     P.hips.updateMatrix();
     P.torso.updateMatrix();
@@ -790,7 +815,7 @@
     if (wStand > 0) { // planted by his right foot, his hand on it like a staff, the left hanging
       const blade = V(-0.32, 0, 0.22), hand = V(-0.28, 1.05 + 0.006 * breathe, 0.25);
       ways.push({ w: wStand, hand: hand, q: hoeTurn(hand.clone().sub(blade), V(1, 0, 0)), g: hand.distanceTo(blade),
-        left: 0, free: fromT(0.32, -0.215, 0.03), poleR: V(-0.3, -0.3, -1), poleL: V(0.2, 0, -1) });
+        left: 0, free: fromT(0.32, -0.215, 0.03), poleR: V(-0.3, -0.3, -1), poleL: V(0.6, 0, -1) });
     }
     if (wWork > 0) {
       const a = st.shaft;
@@ -858,7 +883,7 @@
     placeArm(P, "L", 1, leftHand.applyMatrix4(toTorso), poleL.normalize(), upT, left * left);
 
     // ---- Head: turned by `look`, nodding to where he looks ----
-    const nod = 0.04 * wStand + 0.03 * wWalk - 0.25 * wRun + (0.55 + 0.1 * st.dip) * wWork;
+    const nod = 0.04 * wStand + 0.03 * wWalk + 0.06 * wRun + (0.55 + 0.1 * st.dip) * wWork; // running: eyes ahead, the head level
     P.head.rotation.set(nod - lean, s.lookNow, 0, "YXZ");
 
     clothOverLegs(rig);

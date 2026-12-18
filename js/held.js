@@ -183,6 +183,10 @@
   let dark = false;          // lantern time: out after dusk, put away at dawn
   let raised = 0;            // 0 below the screen .. 1 in place
   const flame = new THREE.Vector3(), lamp = { pos: new THREE.Vector3() };
+  // How the arms move in the view (the bob of your steps, raising and
+  // lowering, the hands on the reins), as last posed: they stay fixed to
+  // the view, but move in it only with each animation frame.
+  const posed = { bob: { x: 0, y: 0 }, raised: 0, reinsUp: 0, sides: [] };
 
   function show(itemName) {
     if (group) scene.remove(group);
@@ -209,15 +213,19 @@
     if (group) group.visible = visible;
     const driving = updateReins(dt, camera);
     scene.visible = visible || driving;
+    if (Game.time.tick) {
+      posed.bob.x = Game.player.bob.x; posed.bob.y = Game.player.bob.y;
+      posed.raised = raised;
+    }
     if (!visible) return;
 
     // Same place on screen whatever the shape of the window. The arm
     // wobbles with your steps, like the view; the item is fixed in the
     // hand, so this works for anything held.
-    const bob = Game.player.bob, sway = Game.CONFIG.armBobAmount, depth = 0.62; // close: a hand, not a reach
+    const bob = posed.bob, sway = Game.CONFIG.armBobAmount, depth = 0.62; // close: a hand, not a reach
     const half = Math.tan(camera.fov * Math.PI / 360) * depth;
     const x = Math.min(half * camera.aspect * 0.52, 0.36);
-    const hidden = (1 - raised) * (1 - raised);
+    const hidden = (1 - posed.raised) * (1 - posed.raised);
     const offset = V(
       x + bob.x * sway + hidden * 0.08,
       -half * 0.1 + bob.y * sway - hidden * 0.5,
@@ -226,7 +234,7 @@
     group.quaternion.copy(camera.quaternion);
 
     const def = Game.items[name], item = group.userData.item;
-    if (def.animate) def.animate(Game.time.seconds);
+    if (def.animate) def.animate(Game.time.frame);
     if (def.light) {
       group.updateMatrixWorld(true);
       flame.set(def.light.x, def.light.y, def.light.z);
@@ -340,18 +348,24 @@
     reins.lines.forEach(function (l) { l.visible = shown; });
     reins.ends.visible = shown;
     if (!shown) return false;
-    const sides = wagon.reins(), low = (1 - reinsUp) * (1 - reinsUp) * 0.3;
+    const sides = wagon.reins();
+    if (Game.time.tick || posed.sides.length !== sides.length) {
+      posed.reinsUp = reinsUp;
+      posed.sides = sides.map(function (s) { return { lift: s.lift, back: s.back }; });
+    }
+    const low = (1 - posed.reinsUp) * (1 - posed.reinsUp) * 0.3;
     // Like the lantern: a fixed place in the view, low down, so the fists
     // and a little forearm show at the bottom of the screen.
     const depth = 0.72, half = Math.tan(camera.fov * Math.PI / 360) * depth;
-    const apart = Math.min(half * camera.aspect * 0.34, 0.2), bob = Game.player.bob, sway = Game.CONFIG.armBobAmount;
+    const apart = Math.min(half * camera.aspect * 0.34, 0.2), bob = posed.bob, sway = Game.CONFIG.armBobAmount;
     const back = [];
     sides.forEach(function (side, k) {
       const arm = reins.arms[k];
+      const pose = posed.sides[k];
       arm.position.set(
         (k === 0 ? -apart : apart) + bob.x * sway,
-        -half * 0.78 + side.lift + bob.y * sway - low,
-        -depth + side.back).applyQuaternion(camera.quaternion).add(camera.position);
+        -half * 0.78 + pose.lift + bob.y * sway - low,
+        -depth + pose.back).applyQuaternion(camera.quaternion).add(camera.position);
       // Forearms reaching forward from the elbows at the sides: the arm
       // as drawn for a lantern points out, so turn each one inwards.
       arm.quaternion.copy(camera.quaternion).multiply(inward[k]);

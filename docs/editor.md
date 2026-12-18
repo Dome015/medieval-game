@@ -44,6 +44,9 @@ plain file, the editor still shows the map but can't save.
   Del removes it.
 - **Person** (N): puts down a farmer, with a name. In the game he
   wanders about near that spot and looks at you as you come by.
+- **Cart** (C): puts down a horse and cart you can drive (E, beside
+  it, in the game). The line out of it is the horse, the way it faces;
+  Q E turn it, Del removes it.
 - **In the game**: you can't walk up past 38°, nor drive the cart; you
   wade into lakes and rivers, slower as it gets deeper, but can't go in
   past 1.1 m.
@@ -122,7 +125,8 @@ __editor.addRiver([[900, -600], [700, -200], [600, 100]], 10)
 __editor.addLake([[100, 300], [180, 280], [200, 360], [120, 390]])   // level found by itself
 __editor.addObject("house", 120, 40, 0.3)   // type (see __editor.models()), x, z, turn
 __editor.addPerson(130, 50, "Old Miller")
+__editor.addCart(140, 50, 0)                // x, z, turn (0: the horse to the south)
 __editor.setStart(0, 0, 0)                  // x, z, way to face (0: north)
 __editor.edit("o3", { x: 125, rotY: 1.2 }); __editor.remove("r2")
-__editor.content()                          // paths, waters, objects, people, mixes
+__editor.content()                          // paths, waters, objects, people, wagons, mixes
 ```

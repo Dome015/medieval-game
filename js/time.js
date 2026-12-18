@@ -4,7 +4,11 @@
 // Everything that moves in the world runs on this clock and nothing
 // else, so pausing the game (js/main.js) stops all of it at once.
 //
-//   Game.time.seconds       world seconds, for animation
+//   Game.time.seconds       world seconds
+//   Game.time.frame         the same, in animation frames (CONFIG.
+//                           animationFps a second): animate by this
+//   Game.time.tick          true on the steps that start a new frame:
+//                           pose rigs only then
 //   Game.time.day, .hour    the date: day 1, 2, 3... and 0..24
 //   Game.time.at(18, fn)    call fn every day at that hour
 //   Game.time.wait(3)       let three hours go by
@@ -48,6 +52,7 @@
   });
 
   let seconds = 0;
+  let frame = 0, tick = true; // see the header
   let day = 1;
   let hour = Game.CONFIG.startHour;
   let stopped = false; // only the hours; the world still moves
@@ -97,6 +102,7 @@
     if (clearTo) {
       U.uFogNear.value = clearTo * 0.06;
       U.uFogFar.value = clearTo;
+      U.uFogGone.value = clearTo * 1.6;
     }
   }
 
@@ -104,6 +110,8 @@
     get hour() { return hour; },
     init: apply,
     get seconds() { return seconds; },
+    get frame() { return frame; },
+    get tick() { return tick; },
     get day() { return day; },
     at: function (h, run) { daily.push({ hour: h, run: run }); },
     wait: function (hours) {
@@ -129,6 +137,10 @@
     // the day has not begun.
     update: function (dt, running) {
       seconds += dt;
+      const fps = Game.CONFIG.animationFps;
+      const now = fps > 0 ? Math.floor(seconds * fps) / fps : seconds;
+      tick = now !== frame;
+      frame = now;
       if (running && !stopped) {
         const before = hour;
         hour += (dt * 24 * speedMultiplier) / Game.CONFIG.dayLengthSeconds;

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model gallery</title>
+<style>
+  html, body { margin: 0; background: #222; overflow: hidden; }
+  iframe { display: block; border: 0; width: 100vw; }
+</style>
+</head>
+<body>
+<script>
+// Several models in the model lab at once, one row each, to compare
+// them: every query key but `models` goes to each lab, so a turnaround
+// (&turn=...) shows every model from all round.
+//   dev/gallery.html?models=rig-peasant1,rig-peasant2,rig-peasant3&full=1&zoom=0.2&target=0,0.64,0&turn=0,0.785,1.571,3.142
+//   &models=rig-peasant1-5   a range
+(function () {
+  const q = new URLSearchParams(location.search);
+  let models = (q.get("models") || "").split(",").filter(Boolean);
+  models = [].concat.apply([], models.map(function (m) {
+    const r = /^(.*?)(\d+)-(\d+)$/.exec(m);
+    if (!r) return [m];
+    const out = [];
+    for (let i = Number(r[2]); i <= Number(r[3]); i++) out.push(r[1] + i);
+    return out;
+  }));
+  q.delete("models");
+  models.forEach(function (m) {
+    const f = document.createElement("iframe");
+    f.style.height = (100 / models.length) + "vh";
+    f.src = "model-lab.html?model=" + m + "&" + q.toString();
+    document.body.appendChild(f);
+  });
+})();
+</script>
+</body>
+</html>

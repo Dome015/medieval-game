@@ -1,7 +1,8 @@
 // ------------------------------------------------------------------
 // What stands on the world map, as the editor changes it: roads and
 // tracks, lakes and rivers, objects (buildings, props, single trees),
-// people (markers for the NPCs to come) and the mixes of tree kinds
+// people (the farmers who wander about), carts (horse and wagon teams
+// the player can drive) and the mixes of tree kinds
 // the forest brushes paint. All of it lives in js/maps/world/map.js.
 //
 //   map.paths   [{ id, kind: "road" | "track", width, points }]
@@ -9,6 +10,8 @@
 //                { id, kind: "river", points, width, levels }]
 //   map.objects [{ id, type, x, z, rotY, scale, seed }]
 //   map.people  [{ id, x, z, rotY, name }]
+//   map.wagons  [{ id, x, z, rotY }]  the middle of the wagon; rotY 0
+//               faces +z (south on the map), the horse in front
 //   map.mixes   [{ pine: 1 }, { pine: 0.6, broadleaf: 0.4 }, ...]
 //
 // Every change is one undo step; lakes and rivers also dig their beds
@@ -18,7 +21,7 @@
   "use strict";
 
   const G = Game.editorGround, map = G.map;
-  ["paths", "waters", "objects", "people"].forEach(function (k) { map[k] = map[k] || []; });
+  ["paths", "waters", "objects", "people", "wagons"].forEach(function (k) { map[k] = map[k] || []; });
   map.mixes = map.mixes || [{ pine: 1 }];
 
   // Ids for whatever has none yet (paths saved before had none).
@@ -28,7 +31,8 @@
     return prefix + n;
   }
   function ensureIds() {
-    [["r", map.paths], ["w", map.waters], ["o", map.objects], ["p", map.people]].forEach(function (pair) {
+    ["paths", "waters", "objects", "people", "wagons"].forEach(function (k) { map[k] = map[k] || []; });
+    [["r", map.paths], ["w", map.waters], ["o", map.objects], ["p", map.people], ["c", map.wagons]].forEach(function (pair) {
       pair[1].forEach(function (it) { if (!it.id) it.id = nextId(pair[0], pair[1]); });
     });
   }
@@ -38,7 +42,7 @@
   function snapshot() {
     // (Not the mixes: they are only ever added, and painted forest may
     // still use one after the step that added it is undone.)
-    return JSON.stringify({ paths: map.paths, waters: map.waters, objects: map.objects, people: map.people, spawn: map.spawn });
+    return JSON.stringify({ paths: map.paths, waters: map.waters, objects: map.objects, people: map.people, wagons: map.wagons, spawn: map.spawn });
   }
   function applied(box) {
     Game.land.refile();
@@ -238,13 +242,22 @@
       return p;
     });
   }
-  // Move or turn an object or person: values { x, z, rotY, name, ... }.
+  function addCart(x, z, rotY) {
+    return change("cart", [x - 8, z - 8, x + 8, z + 8], function () {
+      const c = { id: nextId("c", map.wagons), x: round(x), z: round(z), rotY: round(rotY || 0) };
+      map.wagons.push(c);
+      return c;
+    });
+  }
+  const THINGS = { p: "person", c: "cart", o: "object" };
+  function thingList(id) { return id[0] === "p" ? map.people : id[0] === "c" ? map.wagons : map.objects; }
+  // Move or turn an object, person or cart: values { x, z, rotY, name, ... }.
   function editThing(id, values, label) {
-    const list = id[0] === "p" ? map.people : map.objects, it = find(list, id);
+    const list = thingList(id), it = find(list, id);
     if (!it) return;
     const box = join([it.x - 30, it.z - 30, it.x + 30, it.z + 30],
       [(values.x != null ? values.x : it.x) - 30, (values.z != null ? values.z : it.z) - 30, (values.x != null ? values.x : it.x) + 30, (values.z != null ? values.z : it.z) + 30]);
-    change(label || (id[0] === "p" ? "person" : "object"), box, function () {
+    change(label || THINGS[id[0]], box, function () {
       Object.keys(values).forEach(function (k) { it[k] = typeof values[k] === "number" ? round(values[k]) : values[k]; });
     });
   }
@@ -260,11 +273,11 @@
 
   // ---- Removing ------------------------------------------------------------
   function remove(id) {
-    const lists = { r: map.paths, w: map.waters, o: map.objects, p: map.people }, list = lists[id[0]];
+    const lists = { r: map.paths, w: map.waters, o: map.objects, p: map.people, c: map.wagons }, list = lists[id[0]];
     const it = list && find(list, id);
     if (!it) return;
     const box = it.points ? boxOf(it.points, (it.width || 0) + 12) : [it.x - 30, it.z - 30, it.x + 30, it.z + 30];
-    change("deleted " + ({ r: "road", w: it.kind, o: "object", p: "person" })[id[0]], box, function () {
+    change("deleted " + ({ r: "road", w: it.kind, o: "object", p: "person", c: "cart" })[id[0]], box, function () {
       list.splice(list.indexOf(it), 1);
     });
   }
@@ -295,6 +308,7 @@
     const consider = function (kind, item, d) { if (d < distance) { distance = d; best = { kind: kind, item: item }; } };
     const want = function (k) { return !kinds || kinds.indexOf(k) >= 0; };
     if (want("person")) map.people.forEach(function (p) { consider("person", p, Math.hypot(x - p.x, z - p.z) - 1); });
+    if (want("cart")) map.wagons.forEach(function (c) { consider("cart", c, Math.max(0, Math.hypot(x - c.x, z - c.z) - 2.5)); });
     if (want("object")) map.objects.forEach(function (o) {
       const def = Game.models[o.type], r = def && def.radius ? def.radius : 3;
       consider("object", o, Math.max(0, Math.hypot(x - o.x, z - o.z) - r * 0.6));
@@ -311,7 +325,7 @@
     map: map,
     addPath: addPath, editPath: editPath,
     addLake: addLake, addRiver: addRiver, editWater: editWater,
-    addObject: addObject, addPerson: addPerson, editThing: editThing,
+    addObject: addObject, addPerson: addPerson, addCart: addCart, editThing: editThing,
     remove: remove, hit: hit, setSpawn: setSpawn, mixIndex: mixIndex, find: find,
     insidePolygon: insidePolygon, toLine: toLine, simplify: simplify, boxOf: boxOf,
     // The map changed on disk (someone else): take its lists in.

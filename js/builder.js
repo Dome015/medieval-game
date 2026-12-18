@@ -209,12 +209,18 @@
   // line, so trunks, necks and limbs can bend. A ring's `shape(angle)`,
   // if it has one, scales its radius round the oval (to push out a
   // nose, say). Its flat sides face
-  // left/right; h lies in the plane of the line and o.side.
+  // left/right; h lies in the plane of the line and o.side. Or a ring
+  // may give its corners one by one, `pts: [[across, ahead], ...]`
+  // (`sides` of them, in the order the angle goes round: from across,
+  // through ahead), to shape it as freely as a head needs.
   //   o: { side: [x, y, z] where w points (default across, +x),
   //        start, end: cap texture or true (same) | false,
   //        fit: the texture covers the whole body once,
   //        turn: rings turned by that part of a side; 0.5 gives
-  //        flat top, bottom and sides with an even count }
+  //        flat top, bottom and sides with an even count,
+  //        fan: each quad in four triangles round its middle, so a line
+  //        painted down the middle of a tapering side stays straight
+  //        (two triangles bend it where they meet) }
   B.loft = function (tex, rings, sides, o) {
     o = o || {};
     const m = size(tex).metres, fit = o.fit;
@@ -229,8 +235,13 @@
       let len = 0;
       for (let i = 0; i <= sides; i++) {
         const a = ((i + (o.turn || 0)) / sides) * Math.PI * 2;
-        const f = r.shape ? r.shape(a) : 1; // a ring may bulge somewhere (a nose)
-        ring.push(pts[k].clone().addScaledVector(x, Math.cos(a) * r.w * f).addScaledVector(u, Math.sin(a) * r.h * f));
+        if (r.pts) { // corners given one by one: [across, ahead] in the ring's plane
+          const c = r.pts[i % sides];
+          ring.push(pts[k].clone().addScaledVector(x, c[0]).addScaledVector(u, c[1]));
+        } else {
+          const f = r.shape ? r.shape(a) : 1; // a ring may bulge somewhere (a nose)
+          ring.push(pts[k].clone().addScaledVector(x, Math.cos(a) * r.w * f).addScaledVector(u, Math.sin(a) * r.h * f));
+        }
         if (i) len += ring[i].distanceTo(ring[i - 1]);
       }
       circ.push(len);
@@ -243,8 +254,12 @@
       const v0 = fit ? along / total : along / m[1], v1 = fit ? (along + step) / total : (along + step) / m[1];
       for (let i = 0; i < sides; i++) {
         const u0 = fit ? i / sides : i / sides * circ[k] / m[0], u1 = fit ? (i + 1) / sides : (i + 1) / sides * circ[k] / m[0];
-        this.quad(tex, loops[k][i], loops[k][i + 1], loops[k + 1][i + 1], loops[k + 1][i],
-          { uv: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] });
+        const p = [loops[k][i], loops[k][i + 1], loops[k + 1][i + 1], loops[k + 1][i]];
+        const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        if (o.fan) {
+          const c = p[0].clone().add(p[1]).add(p[2]).add(p[3]).multiplyScalar(0.25), cu = [(u0 + u1) / 2, (v0 + v1) / 2];
+          for (let j = 0; j < 4; j++) this.tri(tex, p[j], p[(j + 1) % 4], c, { uv: [uv[j], uv[(j + 1) % 4], cu] });
+        } else this.quad(tex, p[0], p[1], p[2], p[3], { uv: uv });
       }
       along += step;
     }

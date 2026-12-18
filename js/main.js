@@ -16,9 +16,11 @@
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.15, cfg.viewDistance);
 
-  // ?map=name picks a map. Arriving from the editor's Playtest, the
-  // location being edited takes the place of the bundled one.
-  let map = Game.maps[query.get("map")] || Game.maps.prototype;
+  // ?map=name picks a map; without it, the world (the map editor.html
+  // saves). Arriving from the village editor's Playtest, the location
+  // being edited takes the place of the prototype's bundled one.
+  const fallback = query.has("playtest") ? Game.maps.prototype : Game.maps.world || Game.maps.prototype;
+  let map = (query.has("map") && Game.maps[query.get("map")]) || fallback;
   if (query.has("playtest")) {
     try {
       const saved = Game.upgradeLocation(JSON.parse(localStorage.getItem("ps1-editor-map")));
@@ -164,6 +166,9 @@
   // One step of time drives everything. Paused, there are no steps:
   // the same still picture is drawn until play goes on.
   function step(dt) {
+    // The clock first: its animation frame (Game.time.frame, .tick) is
+    // what everything below poses and animates by.
+    Game.time.update(dt, Game.player.started);
     // Fixed substeps: walking speed and collision don't depend on the
     // frame rate.
     for (let left = dt; left > 0; left -= 1 / 60) {
@@ -172,9 +177,8 @@
       Game.player.update(Math.min(left, 1 / 60));
     }
     Game.weather.update(dt, camera);
-    Game.time.update(dt, Game.player.started);
     Game.held.update(dt, camera);
-    Game.world.update(dt, Game.time.seconds, camera);
+    Game.world.update(dt, Game.time.frame, camera);
   }
   Game.step = step;
   function animate() {

@@ -5,7 +5,7 @@
 // Left mouse uses the tool; right or middle drag (or Space + drag)
 // moves the map; the wheel zooms. Keys: 1 note, 2-6 ground brushes,
 // 7 forest, 8 thick forest, 9 clear trees, R road, V river, L lake,
-// O object, N person; [ and ] brush size; Q E turn, Del removes;
+// O object, N person, C cart; [ and ] brush size; Q E turn, Del removes;
 // G start; Ctrl+Z undo, Ctrl+Shift+Z redo; Tab 3D view; T steep
 // ground, H notes, P play.
 // ------------------------------------------------------------------
@@ -18,8 +18,8 @@
 
   const C = Game.editorContent;
   const TOOLS = ["note", "raise", "lower", "smooth", "flatten", "mountain", "forest", "thick", "clear",
-    "road", "river", "lake", "object", "person", "start"];
-  const KEYS = { KeyR: "road", KeyV: "river", KeyL: "lake", KeyO: "object", KeyN: "person", KeyG: "start" };
+    "road", "river", "lake", "object", "person", "cart", "start"];
+  const KEYS = { KeyR: "road", KeyV: "river", KeyL: "lake", KeyO: "object", KeyN: "person", KeyC: "cart", KeyG: "start" };
   const GROUND = ["raise", "lower", "smooth", "flatten", "mountain"], TREES = ["forest", "thick", "clear"];
   const LINES = ["road", "river", "lake"];
   const HINTS = {
@@ -37,6 +37,7 @@
     lake: "Draw around the lake, or click point by point and press Enter · it digs its bed",
     object: "Click to place · click one to pick it, drag to move, Q E turn, Del removes",
     person: "Click to put down a farmer, who wanders near there · drag to move, Q E turn, Del removes",
+    cart: "Click to put down a horse and cart you can drive · drag to move, Q E turn (the horse in front), Del removes",
     start: "Click where the game starts · drag from there the way to face",
   };
   const TREE_KINDS = [["pine", "Pine"], ["broadleaf", "Broadleaf"], ["alder", "Alder"], ["deadTree", "Dead"], ["bush", "Bush"]];
@@ -82,11 +83,11 @@
   }
   // Which tool picks which things.
   function fits(kind, tool) {
-    return ({ road: "road", water: tool === "lake" ? "lake" : "river", object: "object", person: "person" })[kind] === tool ||
+    return ({ road: "road", water: tool === "lake" ? "lake" : "river", object: "object", person: "person", cart: "cart" })[kind] === tool ||
       (kind === "water" && (tool === "lake" || tool === "river"));
   }
   function pickKinds(tool) {
-    return { road: ["road"], river: ["water"], lake: ["water"], object: ["object"], person: ["person"] }[tool] || null;
+    return { road: ["road"], river: ["water"], lake: ["water"], object: ["object"], person: ["person"], cart: ["cart"] }[tool] || null;
   }
   document.querySelectorAll("#tools [data-tool]").forEach(function (b) {
     b.onclick = function () { setTool(b.dataset.tool); };
@@ -101,8 +102,8 @@
       const it = s.item, def = s.kind === "object" && Game.models[it.type];
       $("selection-name").textContent = s.kind === "road" ? (it.kind === "road" ? "Road" : "Track") + " · " + it.width + " m wide"
         : s.kind === "water" ? (it.kind === "lake" ? "Lake · water at " + it.y + " m" : "River · " + it.width + " m wide")
-        : s.kind === "object" ? (def ? def.label : it.type) : "Person · " + it.name;
-      $("btn-turn-left").hidden = $("btn-turn-right").hidden = s.kind !== "object" && s.kind !== "person";
+        : s.kind === "object" ? (def ? def.label : it.type) : s.kind === "cart" ? "Horse and cart" : "Person · " + it.name;
+      $("btn-turn-left").hidden = $("btn-turn-right").hidden = !isThing(s.kind);
       if (s.kind === "road") { settings.roadKind = it.kind; settings.roadWidth = it.width; showRoadOptions(); }
       if (s.kind === "person") { $("person-name").value = it.name; }
     }
@@ -111,12 +112,14 @@
   // After undo or a change, the selected thing is a new object with the same id.
   function reselect() {
     if (!selected) return;
-    const lists = { road: C.map.paths, water: C.map.waters, object: C.map.objects, person: C.map.people };
+    const lists = { road: C.map.paths, water: C.map.waters, object: C.map.objects, person: C.map.people, cart: C.map.wagons };
     const it = C.find(lists[selected.kind], selected.item.id);
     select(it ? { kind: selected.kind, item: it } : null);
   }
+  // Things that stand at one spot: moved by dragging, turned with Q E.
+  function isThing(kind) { return kind === "object" || kind === "person" || kind === "cart"; }
   function turn(by) {
-    if (!selected || !(selected.kind === "object" || selected.kind === "person")) return;
+    if (!selected || !isThing(selected.kind)) return;
     C.editThing(selected.item.id, { rotY: (selected.item.rotY || 0) + by }, "turned " + selected.kind);
   }
   $("btn-turn-left").onclick = function () { turn(Math.PI / 12); };
@@ -304,7 +307,7 @@
       const hit = C.hit(w[0], w[1], 8 * mpp, pickKinds(tool));
       if (hit) {
         select(hit);
-        if (hit.kind === "object" || hit.kind === "person") moving = { item: hit.item, x: hit.item.x, z: hit.item.z, dx: hit.item.x - w[0], dz: hit.item.z - w[1], moved: false };
+        if (isThing(hit.kind)) moving = { item: hit.item, x: hit.item.x, z: hit.item.z, dx: hit.item.x - w[0], dz: hit.item.z - w[1], moved: false };
         return;
       }
       select(null);
@@ -317,6 +320,11 @@
     if (tool === "person") {
       const p = C.addPerson(w[0], w[1], settings.personName || "Someone");
       if (p) select({ kind: "person", item: p });
+      return;
+    }
+    if (tool === "cart") {
+      const c = C.addCart(w[0], w[1], 0);
+      if (c) select({ kind: "cart", item: c });
       return;
     }
     if (LINES.indexOf(tool) >= 0) {
@@ -438,7 +446,7 @@
       } else if (m.moved) {
         const x = m.item.x, z = m.item.z;
         m.item.x = m.x; m.item.z = m.z;
-        C.editThing(m.item.id, { x: x, z: z }, "moved " + (m.item.id[0] === "p" ? "person" : "object"));
+        C.editThing(m.item.id, { x: x, z: z }, "moved " + ({ p: "person", c: "cart" }[m.item.id[0]] || "object"));
       }
     }
     if (lasso) {
@@ -675,6 +683,7 @@
     addLake: function (points, y) { return C.addLake(points, y); },
     addObject: function (type, x, z, rotY) { return C.addObject(type, x, z, rotY); },
     addPerson: function (x, z, name) { return C.addPerson(x, z, name); },
+    addCart: function (x, z, rotY) { return C.addCart(x, z, rotY); },
     setStart: function (x, z, yaw) { C.setSpawn(x, z, yaw); return Object.assign({}, C.map.spawn); },
     edit: function (id, values) {
       if (id[0] === "r") C.editPath(id, values);
@@ -684,7 +693,7 @@
     remove: function (id) { C.remove(id); },
     content: function () {
       const m = C.map;
-      return JSON.parse(JSON.stringify({ paths: m.paths, waters: m.waters, objects: m.objects, people: m.people, mixes: m.mixes }));
+      return JSON.parse(JSON.stringify({ paths: m.paths, waters: m.waters, objects: m.objects, people: m.people, wagons: m.wagons, mixes: m.mixes }));
     },
     models: function () { return Game.modelOrder.map(function (t) { return { type: t, label: Game.models[t].label, category: Game.models[t].category }; }); },
   };

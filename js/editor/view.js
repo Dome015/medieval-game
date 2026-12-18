@@ -197,6 +197,18 @@
       ctx.restore();
       if (k > 1.5 && def) label(def.label || o.type, s[0], s[1] + r + 9, "rgba(240,236,224,0.85)");
     });
+    // Carts: the wagon (about 1.6 x 3 m), a line out to the horse in
+    // front, the way it faces.
+    (map.wagons || []).forEach(function (c) {
+      const s = toScreen(c.x, c.z), m = Math.max(k, 2.2);
+      ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(-(c.rotY || 0));
+      ctx.fillStyle = "#8a5a32"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
+      ctx.fillRect(-0.8 * m, -1.5 * m, 1.6 * m, 3 * m); ctx.strokeRect(-0.8 * m, -1.5 * m, 1.6 * m, 3 * m);
+      ctx.strokeStyle = "#e6d8b8"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 1.5 * m); ctx.lineTo(0, 4 * m); ctx.stroke();
+      ctx.restore();
+      if (k > 0.4) label("Cart", s[0], s[1] - 3 * m - 8, "#e6d8b8");
+    });
     (map.people || []).forEach(function (p) {
       const s = toScreen(p.x, p.z);
       ctx.fillStyle = "#d9b38c"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;

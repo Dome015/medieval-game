@@ -30,6 +30,12 @@ Game.CONFIG = {
   // see, the light and the sky for each are in that file.
   startWeather: "sunny",
 
+  // Animation frames a second. Things move about smoothly, but people,
+  // animals, wheels, fire, smoke, rain and the grass in the wind change
+  // only this many times a second, as on the old consoles. 0: every
+  // frame.
+  animationFps: 15,
+
   // Daylight cycle. A full day lasts dayLengthSeconds of real time;
   // the command palette (Enter key) can jump to any hour.
   startHour: 16.2,

@@ -43,8 +43,8 @@
     const l = Game.land.limits;
     if (x < l[0] + r || x > l[2] - r || z < l[1] + r || z > l[3] - r) return false;
     const water = Game.world.waterAt(x, z);
-    if (water && water.water && Game.world.heightAt(x, z) < water.y - 0.15) return false;
-    return Game.land.steepness(x, z) < STEEPEST;
+    if (water && water.water && Game.world.standAt(x, z) < water.y - 0.15) return false;
+    return Game.land.standSteepness(x, z) < STEEPEST;
   }
   // Whether the way from (x0, z0) to (x1, z1) is clear, every half metre.
   function clearWay(x0, z0, x1, z1) {
@@ -67,15 +67,20 @@
     // The ground under each foot, as the rig wants it (rig-local, from his feet).
     this.state.ground = function (lx, lz) {
       const c = Math.cos(self.heading), s = Math.sin(self.heading);
-      return Game.world.heightAt(self.x + lx * c + lz * s, self.z - lx * s + lz * c) - self.y;
+      return Game.world.standAt(self.x + lx * c + lz * s, self.z - lx * s + lz * c) - self.y;
     };
-    this.y = Game.world.heightAt(this.x, this.z);
-    this.place();
+    this.y = Game.world.standAt(this.x, this.z);
+    this.place(true);
   }
 
   Person.prototype = {
-    place: function () {
-      this.y = Game.world.heightAt(this.x, this.z);
+    // Where he is is worked out every frame; where he is drawn, like his
+    // pose, changes only with each animation frame (CONFIG.animationFps),
+    // so he steps and turns the way he moves: no smooth glide under a
+    // blocky walk. `now`: draw him there at once.
+    place: function (now) {
+      this.y = Game.world.standAt(this.x, this.z);
+      if (!now && !Game.time.tick) return;
       this.rig.root.position.set(this.x, this.y, this.z);
       this.rig.root.rotation.y = this.heading;
     },
@@ -137,7 +142,8 @@
       }
       Game.farmerStep(s, dt);
       this.place();
-      Game.farmerPose(this.rig, s);
+      // A new pose, with his place, only with each animation frame.
+      if (Game.time.tick) Game.farmerPose(this.rig, s);
     },
 
     collider: function () { return { type: "circle", x: this.x, z: this.z, r: RADIUS }; },

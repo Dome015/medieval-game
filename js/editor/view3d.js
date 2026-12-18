@@ -30,7 +30,7 @@
     // A long, light haze: far land fades, but nothing is hidden.
     const U = Game.uniforms;
     U.uFogColor.value.set(0x9b978b);
-    U.uFogNear.value = 900; U.uFogFar.value = 9000; U.uFogMost.value = 0.55;
+    U.uFogNear.value = 900; U.uFogFar.value = 9000; U.uFogMost.value = 0.55; U.uFogGone.value = 1e6;
     // A low sun from the north-west, as on the map: every hill shows.
     U.uSunDir.value.set(-0.55, 0.6, -0.45).normalize();
     U.uSunColor.value.setRGB(0.78, 0.75, 0.66);
@@ -157,6 +157,16 @@
       el.style.top = ((1 - v.y) / 2 * H) + "px";
       labels.appendChild(el);
     });
+    (G.map.wagons || []).forEach(function (c) {
+      v.set(c.x, G.heightAt(c.x, c.z) + 2.5, c.z).project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;
+      const el = document.createElement("div");
+      el.className = "label3d person";
+      el.textContent = "Cart";
+      el.style.left = ((v.x + 1) / 2 * W) + "px";
+      el.style.top = ((1 - v.y) / 2 * H) + "px";
+      labels.appendChild(el);
+    });
     if (!Game.editor.notesShown) return;
     Game.notes.list.forEach(function (n) {
       if (!n.thread.length) return;
@@ -205,7 +215,7 @@
       if (sel) {
         const it = sel.item;
         const pts = it.points ? (it.kind === "lake" || it.points.length < 3 ? it.points : Game.land.smoothLine(it.points))
-          : circle(it.x, it.z, sel.kind === "person" ? 1.5 : 5);
+          : circle(it.x, it.z, sel.kind === "person" ? 1.5 : sel.kind === "cart" ? 3 : 5);
         selLine = draped(pts, !it.points || it.kind === "lake", 0xffffff);
         scene.add(selLine);
       }

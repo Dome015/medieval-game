@@ -150,7 +150,7 @@
   // ---- The open map -----------------------------------------------
   let land = null;
   let squares = null; // key -> what lies in that square
-  const NOTHING = { grounds: [], objects: [], plants: [], trees: [], roads: [], paint: [], woods: [], waters: [] };
+  const NOTHING = { grounds: [], objects: [], plants: [], trees: [], roads: [], paint: [], woods: [], waters: [], decks: [] };
 
   function squareAt(ix, iz) { return squares.get(keyOf(ix, iz)) || NOTHING; }
   function file(kind, item, x0, z0, x1, z1) {
@@ -214,6 +214,7 @@
         const b = water.box;
         file("waters", { water: water, from: 0, to: 0 }, b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2);
       }
+      addBanks(water, prefix);
     });
     (from.paint || []).forEach(function (p) {
       const mark = moved(p), r = Math.hypot(p.hw, p.hd) + p.soft;
@@ -254,7 +255,141 @@
       const object = moved(o);
       if (prefix) object.id = prefix + "/" + o.id;
       file("objects", object, object.x, object.z, object.x, object.z);
+      const def = Game.models && Game.models[o.type];
+      if (def && def.deck) addDeck(object, def);
     });
+  }
+
+  // ---- Banks: where the water meets the land -------------------------
+  // Every shore gets the same treatment, made up from the water itself
+  // (so it follows any change to it): a band of wet mud along the
+  // waterline, stretches of gravel, reeds in clumps at the edge, weeds,
+  // stones and now and then a washed-up log or a bush. Seeded by the
+  // water, so it comes out the same every time.
+  const BANK_STEP = 2.5;
+  function nearRoad(x, z, m) {
+    const runs = squareAt(squareOf(x), squareOf(z)).roads;
+    for (let r = 0; r < runs.length; r++) {
+      const road = runs[r].road, line = road.line;
+      for (let i = runs[r].from; i <= runs[r].to; i += 2) {
+        if (Math.abs(line[i][0] - x) < road.width / 2 + m && Math.abs(line[i][1] - z) < road.width / 2 + m) return true;
+      }
+    }
+    return false;
+  }
+  function addBanks(water, prefix) {
+    const seed = (hash(Math.round(water.x * 10), Math.round(water.z * 10), 911) >>> 1) || 1;
+    const rng = Game.makeRng(seed), rand = function (a, b) { return a + rng() * (b - a); };
+    const edges = []; // [points, side]: side +1 if the land is to the left
+    if (water.kind === "river") {
+      [-1, 1].forEach(function (side) {
+        edges.push([water.line.map(function (p, i) {
+          const a = water.line[Math.max(0, i - 1)], c = water.line[Math.min(water.line.length - 1, i + 1)];
+          const dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz) || 1, o = water.width / 2 * side;
+          return [p[0] - dz / l * o, p[1] + dx / l * o];
+        }), side]);
+      });
+    } else if (water.kind === "lake") {
+      edges.push([water.points.concat([water.points[0]]), 0]);
+    } else {
+      const ring = [];
+      for (let a = 0; a <= 64; a++) ring.push([water.x + Math.cos(a / 64 * 6.2832) * water.radius, water.z + Math.sin(a / 64 * 6.2832) * water.radius]);
+      edges.push([ring, 0]);
+    }
+    let n = 0;
+    const phase = rand(0, 100);
+    edges.forEach(function (edge) {
+      const pts = edge[0];
+      let along = 0;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+        if (l < 1e-3) continue;
+        const tx = dx / l, tz = dz / l;
+        // The way to the land: the river's side, or out of the lake.
+        let nx = -tz, nz = tx;
+        if (edge[1]) { nx *= edge[1]; nz *= edge[1]; }
+        else if (waterAt(a[0] + nx * 3, a[1] + nz * 3)) { nx = -nx; nz = -nz; }
+        const turn = Math.atan2(-tz, tx);
+        for (let k = 0; k < l; k += BANK_STEP) {
+          const d = along + k, x = a[0] + tx * k, z = a[1] + tz * k;
+          const at = function (out, side) { return [x + nx * out + tx * (side || 0), z + nz * out + tz * (side || 0)]; };
+          // Slow changes along the shore: where it is reedy, where gravelly.
+          const reedy = Math.sin(d * 0.021 + phase) + 0.6 * Math.sin(d * 0.057 + phase * 2);
+          const stony = Math.sin(d * 0.013 + phase * 3) + 0.5 * Math.sin(d * 0.041 + phase);
+          if (nearRoad(x, z, 3)) continue;
+          const mud = at(rand(0.3, 1.6));
+          file("paint", { kind: "mud", x: mud[0], z: mud[1], hw: rand(1.6, 2.6), hd: rand(0.7, 2.1), soft: 1.3,
+            strength: rand(0.45, 0.85), rotY: turn }, mud[0] - 5, mud[1] - 5, mud[0] + 5, mud[1] + 5);
+          if (stony > 0.75) { // gravel and sand where the water is quicker
+            const g = at(rand(1.5, 3.5));
+            file("paint", { kind: "dirt", x: g[0], z: g[1], hw: rand(2, 3.5), hd: rand(1.4, 2.8), soft: 1.6,
+              strength: rand(0.5, 0.8), rotY: turn }, g[0] - 6, g[1] - 6, g[0] + 6, g[1] + 6);
+            if (rng() < 0.18) {
+              const r = at(rand(-0.4, 2.5), rand(-1, 1));
+              file("objects", { id: prefix + "bank" + water.id + "-" + n++, type: "rock", x: r[0], z: r[1], rotY: rand(0, 6.28),
+                params: { r: rand(0.2, 0.55) } }, r[0], r[1], r[0], r[1]);
+            }
+          }
+          if (reedy > 0.1 && rng() < 0.85) { // a clump of reeds at the edge
+            const c = at(rand(-1.6, 0.8), rand(-1, 1)), many = 3 + Math.floor(rng() * 6);
+            for (let r = 0; r < many; r++) {
+              const px = c[0] + rand(-1.1, 1.1), pz = c[1] + rand(-1.1, 1.1);
+              const wet = waterAt(px, pz); // only in the shallows
+              if (wet && heightAt(px, pz) < wet.y - 0.45) continue;
+              file("plants", { kind: "reeds", x: px, z: pz, s: rand(0.75, 1.35) }, px, pz, px, pz);
+            }
+          }
+          if (rng() < 0.35) {
+            const w = at(rand(1.5, 4.5), rand(-1, 1));
+            file("plants", { kind: rng() < 0.6 ? "weeds" : "strawTuft", x: w[0], z: w[1], s: rand(0.6, 1.1) }, w[0], w[1], w[0], w[1]);
+          }
+          if (rng() < 0.006) { // a log the water left
+            const g = at(rand(0.5, 2.5));
+            file("objects", { id: prefix + "bank" + water.id + "-" + n++, type: "log", x: g[0], z: g[1], rotY: turn + rand(-0.5, 0.5),
+              params: { length: +rand(2, 4.5).toFixed(1) } }, g[0], g[1], g[0], g[1]);
+          } else if (rng() < 0.012) { // a bush or a sapling on the bank
+            const t = at(rand(3, 6)), kind = rng() < 0.6 ? "bush" : rng() < 0.6 ? "alder" : "deadTree";
+            const ts = hash(Math.round(t[0] * 100), Math.round(t[1] * 100), 1) >>> 1;
+            file("trees", { kind: kind, seed: ts, x: t[0], z: t[1], rotY: ts % 628 / 100, scale: rand(0.6, 1), reach: FARTHEST, full: 80 }, t[0], t[1], t[0], t[1]);
+          }
+        }
+        along += l;
+      }
+    });
+  }
+
+  // ---- Decks: things to stand on (bridges) ---------------------------
+  // A model with `deck(params)` -> { length, width, rise } has a strip
+  // along its z that you stand on instead of the ground (or water)
+  // below: from the ground at one end to the ground at the other, arched
+  // by `rise` (def.deckY gives the shape, the same the model draws).
+  function addDeck(obj, def) {
+    const p = Object.assign({}, def.defaults, obj.params), d = def.deck(p), k = obj.scale || 1;
+    const r = obj.rotY || 0, c = Math.cos(r), s = Math.sin(r), hl = d.length / 2 * k;
+    const deck = {
+      x: obj.x, z: obj.z, c: c, s: s, hl: hl, hw: d.width / 2 * k, rise: d.rise * k, shape: def.deckY,
+      a: heightAt(obj.x - hl * s, obj.z - hl * c), b: heightAt(obj.x + hl * s, obj.z + hl * c),
+    };
+    const m = hl + deck.hw;
+    file("decks", deck, obj.x - m, obj.z - m, obj.x + m, obj.z + m);
+  }
+  // The top of a deck at a spot, or null.
+  function deckAt(x, z) {
+    const items = squareAt(squareOf(x), squareOf(z)).decks;
+    let best = null;
+    for (let i = 0; i < items.length; i++) {
+      const d = items[i], dx = x - d.x, dz = z - d.z;
+      const lx = dx * d.c - dz * d.s, lz = dx * d.s + dz * d.c;
+      if (Math.abs(lx) > d.hw || Math.abs(lz) > d.hl) continue;
+      const y = d.shape(d.a, d.b, (lz + d.hl) / (2 * d.hl), d.rise);
+      if (best === null || y > best) best = y;
+    }
+    return best;
+  }
+  // What you stand on: a deck where there is one, else the ground.
+  function standAt(x, z) {
+    const d = deckAt(x, z);
+    return d === null ? heightAt(x, z) : Math.max(d, heightAt(x, z));
   }
 
   function open(map) {
@@ -672,6 +807,13 @@
     refile: refile,
     waterAt: waterAt,
     nearestWater: nearestWater,
+    deckAt: deckAt,
+    standAt: standAt,
+    // How steep what you stand on is, like steepness below.
+    standSteepness: function (x, z) {
+      const gx = standAt(x + 0.5, z) - standAt(x - 0.5, z), gz = standAt(x, z + 0.5) - standAt(x, z - 0.5);
+      return Math.hypot(gx, gz);
+    },
     densityAt: densityAt,
     forestChanged: forestChanged, // (cells i0, j0, i1, j1) after painting
     get mix() { return land.mix; },

@@ -94,6 +94,44 @@ not averaged, so a hat's brim or a shoe's sole keeps its crease.
 between the faces of a six- or eight-sided limb stay hard too, flat
 planes as on the player's fist, which is the PS1 look of the farmer.
 
+## Low-poly shapes: straight lines, no curves
+
+The figures are low-poly: their outlines are straight runs between a
+few corners, never curves. A profile is drawn as straight lines (brow
+to nose tip, nose tip to chin, a flat jaw back to the neck) and each
+line must stay straight from every side.
+
+- **Rings on one line run straight.** A loft turns each ring to face
+  the path between its neighbours' centres; if the centres wander (a
+  chin ring set back from the one above), the rings tilt and a line
+  meant to be straight bends, or a flat underside slopes. Keep the
+  centres of a straight run on one line, and shape the outline with
+  each ring's own width and depth (or its corners, `ring.pts`, see
+  js/builder.js) instead.
+- **A corner that should lie on a straight line goes on it**: work out
+  its place from the two ends (see `onLine` in js/models/peasant.js)
+  rather than picking a number by eye.
+- **Light it flat**: `smooth: false` gives each face its own light, so
+  the planes read as planes. Smooth light makes any few-sided shape look
+  round.
+- **Check the profile, not the front**: from the side (`&angle=1.571`)
+  and three-quarters, at full resolution (`&full=1`), close
+  (`&zoom=0.2` with `&target=`). Read the corner positions back as
+  numbers when it has to be exact: the slope of each segment along a
+  line should be the same.
+
+A turnaround shows every side at once:
+`dev/model-lab.html?model=rig-peasant1&full=1&zoom=0.2&up=0&target=0,0.64,0&turn=0,0.785,1.571,2.356,3.142,-1.571&ups=0,-0.6`
+(`turn` the camera angles, `ups` one row per camera height). To compare
+several models, `dev/gallery.html?models=rig-peasant1-10&full=1` stacks
+one lab per model, with the same options.
+
+A model can also be shaped by hand in the model editor
+(`model-editor.html`, docs/model-editor.md): its Flat view and
+Flatten X / Y / Z line corners up exactly. A model saved there is
+loaded **instead of** its code (js/models/edited/): check
+`js/models/edited/list.js` before changing a model's code.
+
 ## The animation format
 
 There are no animation files or keyframe tracks to load: every animated
@@ -127,6 +165,18 @@ Game.horsePose(rig, s);              // ...and pose sets the parts.
 - **Actions** that run once (the horse's hit and rear) are started by a
   function (`Game.horseRear(state)`) that puts a timer in the state;
   step runs it out.
+- **15 frames a second.** The game animates like the old consoles:
+  everything that moves by itself changes only `CONFIG.animationFps`
+  (15) times a second, its pose and its place alike (where it stands,
+  which way it faces, where a head turns). Step every frame, as above,
+  but draw (pose, and set the root's place) only when `Game.time.tick`
+  is true; anything animated by time (fire, smoke, rain, grass and
+  trees in the wind, the lantern, boats, wingbeats) goes by
+  `Game.time.frame`, the world clock in those steps, not
+  `Game.time.seconds`. The one thing that stays smooth is what carries
+  your eyes: you, and the wagon you drive; its horse is kept relative to
+  the wagon from the last tick, so it rides along smoothly but turns and
+  steps by frames. `animationFps: 0` animates every frame.
 
 ## Writing motion
 
@@ -179,11 +229,11 @@ it with **Rear up** (U). In the lab, `&rear=1.2` or `&hit=0.3` (with
 
 js/models/farmer.js. Parts: `hips` (the skirt and pouch), `torso`
 (body and neck), `head` (head and hat), `armL/R` (upper arms),
-`foreL/R` (forearms), `handL/R` (a stub of wrist and the fist, turning
+`foreL/R` (forearms), `handL/R` (the fist, turning
 at the wrist), `thighL/R`, `shinL/R`, `footL/R`, and the `hoe`. At
 every joint the lower piece starts inside the upper one: the forearm
-inside the sleeve under the rolled cuff, the wrist stub inside the
-forearm, the shin inside the thigh, the skirt up inside the body. The
+inside the sleeve under its white roll, the fist's wrist end up
+inside the sleeve's loose end, the shin inside the thigh, the skirt up inside the body. The
 skirt drapes over the legs each frame (`clothOverLegs`): below the belt
 each corner of it is pushed straight out from his middle, far enough
 that the faces either side of it clear every knee and shin, so no leg
@@ -203,9 +253,13 @@ Four ways of being, blended by weight:
   into it and looks at the ground. Both hands on the shaft;
 - **walk**: the hoe held at his right side, handle forward, the blade
   low and trailing; the left arm swinging;
-- **run** (from `RUN_FROM` m/s, running away): leaning in, knees up,
-  arms pumping, the hoe held near level at his side, handle ahead and
-  blade trailing, keeping its angle as the arm pumps.
+- **run** (from `RUN_FROM` m/s, running away): upright with a slight
+  lean, eyes ahead and the head level, each foot only briefly on the
+  ground (`RUN_DUTY`) with both off between steps, the heel kicked up
+  behind and the knee leading forward, arms pumping; the hoe held near
+  level at his side, handle ahead and blade trailing, keeping its angle
+  as the arm pumps. A deep lean, a crouch or long reaching steps read as
+  a lunge, not a run.
 
 What makes it hold together (each of these was once a visible fault):
 
@@ -272,7 +326,9 @@ dev/model-lab.html?model=rig-farmer&look=round          head turning to and fro 
 For the farmer, J (or **Look round**) turns his head from side to side
 and G (**Work**) starts or stops him hoeing.
 
-`&slow=0.25` slows it down; `&lines=480` gives a finer picture. Drag,
+The lab animates at 15 fps like the game; **15 fps** (F) switches it
+off and on, and `&fps=0` opens it off. `&slow=0.25` slows it down;
+`&lines=480` gives a finer picture. Drag,
 zoom, pause (K) and step frames (`,` `.`) to look closely; a link from
 **Copy view link** reopens the same view at the same moment, which is
 what a bug report should carry.

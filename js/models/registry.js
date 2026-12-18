@@ -131,6 +131,9 @@
   // points, then lift it just enough that none of them is below the
   // ground. On a twisted patch some points float a little; none sinks.
   //
+  // It stands on what you would (Game.world.standAt): a bridge's deck,
+  // or the ground.
+  //
   // contacts: [[lx, ly, lz], ...] in the thing's own space (front +z),
   // usually with ly = 0 where it meets the ground. The tilt goes into
   // rotation (pitch, rotY, roll) with rotation.order "YXZ".
@@ -142,7 +145,7 @@
       let mx = 0, mz = 0, mh = 0;
       const pts = contacts.map(function (p) {
         const lx = p[0] * k, lz = p[2] * k;
-        const h = Game.world.heightAt(x + lx * c + lz * s, z - lx * s + lz * c);
+        const h = Game.world.standAt(x + lx * c + lz * s, z - lx * s + lz * c);
         mx += lx; mz += lz; mh += h;
         return [lx, lz, h];
       });
@@ -170,7 +173,7 @@
       for (let i = 0; i < contacts.length; i++) {
         const p = contacts[i];
         tiltV.set(p[0] * k, p[1] * k, p[2] * k).applyQuaternion(tiltQ);
-        y = Math.max(y, Game.world.heightAt(x + tiltV.x, z + tiltV.z) - tiltV.y);
+        y = Math.max(y, Game.world.standAt(x + tiltV.x, z + tiltV.z) - tiltV.y);
       }
       return y;
     },

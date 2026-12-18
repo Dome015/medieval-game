@@ -79,7 +79,7 @@
   // walls and the edge of the world.
   const steepest = Math.tan(cfg.maxSlope * Math.PI / 180);
   function holdOnSteepGround(fromX, fromZ) {
-    const h = Game.world.heightAt, x = position.x, z = position.z, e = 0.5;
+    const h = Game.world.standAt, x = position.x, z = position.z, e = 0.5; // a bridge's deck, or the ground
     const gx = (h(x + e, z) - h(x - e, z)) / (2 * e), gz = (h(x, z + e) - h(x, z - e)) / (2 * e);
     const slope = Math.hypot(gx, gz);
     if (slope <= steepest) return;
@@ -93,7 +93,7 @@
   // Water deeper than this can't be walked into: no swimming (yet).
   function tooDeep(x, z) {
     const w = Game.world.waterAt(x, z);
-    return !!w && w.y - Game.world.heightAt(x, z) > 1.1;
+    return !!w && w.y - Game.world.standAt(x, z) > 1.1;
   }
   function keepOutOfDeepWater(fromX, fromZ) {
     if (!tooDeep(position.x, position.z) || tooDeep(fromX, fromZ)) return;
@@ -205,7 +205,7 @@
       position.set(spawn.x, 0, spawn.z);
       yaw = spawn.yaw;
       pitch = -0.02;
-      eyeY = Game.world.heightAt(spawn.x, spawn.z) + cfg.eyeHeight;
+      eyeY = Game.world.standAt(spawn.x, spawn.z) + cfg.eyeHeight;
 
       document.getElementById("start-btn").addEventListener("click", function () {
         start();
@@ -343,7 +343,7 @@
       position.set(x, 0, z);
       yaw = newYaw;
       pitch = newPitch || 0;
-      eyeY = Game.world.heightAt(x, z) + cfg.eyeHeight;
+      eyeY = Game.world.standAt(x, z) + cfg.eyeHeight;
       velocity.set(0, 0, 0);
     },
 
@@ -396,7 +396,7 @@
       // Wading through a lake or river (old ponds have slow areas).
       const wading = Game.world.waterAt(position.x, position.z);
       if (wading && wading.water.kind !== "pond") {
-        const depth = wading.y - Game.world.heightAt(position.x, position.z);
+        const depth = wading.y - Game.world.standAt(position.x, position.z); // 0 or less on a bridge
         if (depth > 0.15) speed *= Math.max(0.45, 1 - depth * 0.6);
       }
 
@@ -421,7 +421,7 @@
       bobStrength = Math.min(horizontalSpeed / cfg.walkSpeed, 1);
       const bobY = Game.player.bob.y * cfg.headBobAmount;
       const groundEyeY =
-        Game.world.heightAt(position.x, position.z) + cfg.eyeHeight + bobY;
+        Game.world.standAt(position.x, position.z) + cfg.eyeHeight + bobY;
       eyeY = Game.lerp(eyeY, groundEyeY, 1 - Math.exp(-dt * 11));
 
       camera.position.set(position.x, eyeY, position.z);

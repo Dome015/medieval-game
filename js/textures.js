@@ -31,6 +31,10 @@
     pine: ["#0c100d", "#151b15", "#1f271e", "#2c3527", "#3d4533"],
     moss: ["#222619", "#343923", "#494d30", "#5f613f"],
     rust: ["#1f0e0b", "#371711", "#522419", "#6d3524", "#874a33"],
+    // Dyed wool, as a village could have it: woad's dull blue, madder's
+    // brick red (js/models/peasant.js).
+    woad: ["#14171b", "#20262d", "#2e3740", "#3e4955", "#525d68"],
+    madder: ["#220f0c", "#3a1913", "#55251b", "#6f3425", "#874536"],
     cloth: ["#383128", "#564c3d", "#756953", "#92856b", "#ada084"],
     iron: ["#0f0f10", "#1b1b1c", "#2a2a2a", "#3d3c3a"],
     water: ["#12150f", "#1c2119", "#292f25", "#3a4034", "#565a49"],
@@ -49,6 +53,7 @@
   });
 
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  Game.RAMPS = RAMPS; // (the model editor's palette)
 
   Game.textures = {};   // name -> THREE texture
   Game.textureInfo = {}; // name -> options
@@ -90,6 +95,23 @@
       }
     });
     ctx.putImageData(image, 0, 0);
+    finishTexture(name, canvas, options, w, h);
+  };
+
+  // A texture from its pixels as they are (the model editor's pictures,
+  // js/models/edited.js): `rgba` holds w * h * 4 bytes, row 0 at the top.
+  // Defining a name again replaces it.
+  Game.defineTexturePixels = function (name, w, h, options, rgba) {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d"), image = ctx.createImageData(w, h);
+    image.data.set(rgba);
+    ctx.putImageData(image, 0, 0);
+    finishTexture(name, canvas, Object.assign({}, options), w, h);
+  };
+
+  function finishTexture(name, canvas, options, w, h) {
     const texture = new THREE.CanvasTexture(canvas);
     texture.magFilter = THREE.NearestFilter;
     // Hard pixels up close; pre-shrunk copies only stop distant
@@ -103,7 +125,7 @@
     options.height = h;
     Game.textures[name] = texture;
     Game.textureInfo[name] = options;
-  };
+  }
 
   // ---- Drawing helpers --------------------------------------------
   const rand = Game.rand;

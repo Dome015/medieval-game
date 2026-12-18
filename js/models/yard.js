@@ -97,4 +97,26 @@
       site.mark("mud", 0, 0, 0.6, 0.6, { soft: 0.5, strength: 0.55, round: true });
     },
   });
+
+  // A fallen log, bark half gone, sunk into the ground (or washed up on
+  // a bank), with a snapped branch or two. Lies along its x.
+  Game.defineModel("log", {
+    label: "Fallen log", category: "Nature",
+    labRadius: 4, labTargetY: 0.3,
+    defaults: { length: 3.2 },
+    fields: [{ key: "length", label: "Length", type: "number", min: 1, max: 8, step: 0.1 }],
+    build: function (b, site, p) {
+      const L = p.length / 2, r = Game.rand(0.17, 0.26);
+      const ya = site.ground(-L, 0), yb = site.ground(L, 0);
+      b.grime = { from: Math.min(ya, yb) - 0.2, to: Math.max(ya, yb) + r * 2, dark: 0.55 };
+      b.tube("bark", V(-L, ya + r * 0.55, 0), V(L, yb + r * 0.45, Game.rand(-0.2, 0.2)), r, r * 0.8, 6, { cap: "endgrain" });
+      for (let i = 0; i < 2; i++) {
+        const t = Game.rand(-0.6, 0.7), x = t * L, y = ya + (yb - ya) * (t + 1) / 2 + r * 0.6, s = Game.rng() < 0.5 ? -1 : 1;
+        b.tube("bark", V(x, y, 0), V(x + Game.rand(0.1, 0.5), y + Game.rand(0.2, 0.6), s * Game.rand(0.4, 0.9)), r * 0.35, 0.03, 3);
+      }
+      site.blockBox(0, 0, L, r);
+      site.mark("mud", 0, 0, L + 0.2, r + 0.3, { soft: 0.5, strength: 0.6 });
+      site.mark("shade", 0, 0.15, L, r + 0.2, { soft: 0.5, strength: 0.5 });
+    },
+  });
 })();

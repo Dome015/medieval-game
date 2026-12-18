@@ -15,7 +15,7 @@
   #panel button:hover, #motion button:hover { color: #e09a3c; border-color: #e09a3c; }
   #motion { position: fixed; right: 12px; top: 44px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
   #motion button { font: 13px "Courier New", monospace; color: #beb29a; background: #1b1916; border: 1px solid #4a4236; padding: 5px 9px; cursor: pointer; }
-  #motion button.on { color: #e09a3c; border-color: #e09a3c; }
+  #motion button.on, #panel button.on { color: #e09a3c; border-color: #e09a3c; }
   #motion[hidden] { display: none; }
   #help { white-space: pre; position: fixed; left: 12px; top: 84px; max-width: 34ch; color: #8a8070; line-height: 1.35; }
   canvas { touch-action: none; cursor: grab; }
@@ -33,6 +33,8 @@
   <button data-do="forward" title="One frame on (.)">frame &#9654;</button>
   <button data-do="reset">Reset view</button>
   <button data-do="copy" title="Copy a link to exactly this view (C)">Copy view link</button>
+  <button data-do="fps" title="Animate at 15 frames a second, as the game does; things still move smoothly (F)">15 fps</button>
+  <button data-do="full" title="Draw at the screen's own resolution instead of the game's coarse pixels (P)">Full res</button>
 </div>
 <div id="motion" hidden>
   <button data-speed="0">Stand</button>
@@ -82,9 +84,13 @@
 <script src="../js/models/fence.js"></script>
 <script src="../js/models/tree.js"></script>
 <script src="../js/models/rocks.js"></script>
+<script src="../js/models/bridge.js"></script>
 <script src="../js/models/horse.js"></script>
 <script src="../js/models/wagon.js"></script>
 <script src="../js/models/farmer.js"></script>
+<script src="../js/models/peasant.js"></script>
+<script src="../js/models/edited/list.js"></script>
+<script src="../js/models/edited.js"></script>
 <script src="rig-check.js"></script>
 <script src="../js/held.js"></script>
 <script src="../js/sound.js"></script>
@@ -100,12 +106,17 @@
 //   Drag to turn the view, wheel to zoom, right-drag to move; Space
 //   spins, K pauses, , and . step one frame, R resets.
 //   &lines=480    finer picture, for checking joints and gaps
+//   &full=1       the screen's full resolution (button or P switches)
 //   ?model=rig-horse  a rig (js/rig.js), posed by its own code:
 //   &speed=1.2    m/s; the horse walks (trots from 2.7), wheels turn
 //   &circle=8     go round a circle of that radius, the camera along;
 //                 without it, it moves on the spot
 //   &graze=1  &look=0.5   head down / turned (the farmer: at work)
 //   &phase=0.3    stop the stride at that point   &slow=0.25  slow motion
+//   &fps=0        animate every frame; by default, as in the game, the
+//                 poses, fire, smoke and wind change only 15 times a
+//                 second (CONFIG.animationFps) while things still move
+//                 smoothly. The 15 fps button (F) switches.
 //   &rear=1.2  &hit=0.3   stopped that many seconds into rearing / a blow
 //                         (&from=-1: struck from the right)
 (function () {
@@ -154,7 +165,8 @@
   if (q.has("hit")) horse.hit = { t: Number(q.get("hit")), from: Number(q.get("from") || 1) };
   // What the motion buttons ask for; the rig eases towards it, so a
   // change of gait shows its transition too.
-  const want = { speed: moving.speed, graze: horse.graze, circle: moving.circle || 8, slow: Number(q.get("slow") || 1), look: q.get("look") === "round" };
+  const want = { speed: moving.speed, graze: horse.graze, circle: moving.circle || 8, slow: Number(q.get("slow") || 1), look: q.get("look") === "round",
+    fps: q.has("fps") ? Number(q.get("fps")) : Game.CONFIG.animationFps };
   if (!moving.circle) want.circle = 0;
   if (rigName) {
     rig = Game.buildRig(rigName, Number(q.get("seed") || 1000));
@@ -179,6 +191,7 @@
   const base = (def.labRadius || 12) * (count > 1 ? 1.3 : 1);
   const groundY = Game.world.heightAt(at[0], at[1]);
   const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 300);
+  Game.lab = { scene: scene, camera: camera }; // (for poking at from the console)
   const pan = (q.get("target") || "0,0,0").split(",").map(Number); // offset from the model's own target
   const view = { angle: 0.6, up: 0.3, zoom: 1, spin: true, pan: new THREE.Vector3(pan[0] || 0, pan[1] || 0, pan[2] || 0) };
   function resetView() {
@@ -192,6 +205,7 @@
 
   // Animation: rigs move, the world's wind blows. K stops it all.
   let paused = q.has("phase") || q.has("rear") || q.has("hit"), stepBy = 0, t = 0;
+  let full = q.has("full") && q.get("full") !== "0";
   if (rigName === "horse") {
     horse.speed = moving.speed;
     Game.horseStep(horse, 0);
@@ -252,6 +266,10 @@
   function showHoles() { Game.uniforms.uHoles.value = holes ? 1 : 0; }
   showHoles();
   const actions = {
+    fps: function () {
+      want.fps = want.fps ? 0 : Game.CONFIG.animationFps || 15;
+      flash(want.fps ? "Animation at " + want.fps + " fps" : "Animation at every frame");
+    },
     holes: function () { holes = !holes; showHoles(); flash(holes ? "Holes show magenta" : "Holes off"); },
     spin: function () { view.spin = !view.spin; },
     pause: function () { paused = !paused; },
@@ -259,6 +277,10 @@
     forward: function () { paused = true; stepBy += 1 / 60; },
     reset: function () { resetView(); },
     help: function () { const h = document.getElementById("help"); h.hidden = !h.hidden; },
+    full: function () {
+      full = !full;
+      resize();
+    },
     copy: function () {
       const link = viewLink();
       (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () {
@@ -267,7 +289,7 @@
     },
   };
   addEventListener("keydown", function (e) {
-    const key = { Space: "spin", KeyK: "pause", Comma: "back", Period: "forward", KeyR: "reset", KeyC: "copy", KeyH: "help", KeyV: "holes" }[e.code];
+    const key = { Space: "spin", KeyK: "pause", Comma: "back", Period: "forward", KeyR: "reset", KeyC: "copy", KeyH: "help", KeyV: "holes", KeyF: "fps", KeyP: "full" }[e.code];
     if (!key || e.metaKey || e.ctrlKey) return;
     e.preventDefault();
     actions[key]();
@@ -287,8 +309,10 @@
     out.set("angle", (((view.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)).toFixed(3));
     out.set("up", Math.tan(view.up).toFixed(3));
     out.set("zoom", view.zoom.toFixed(3));
+    if (full) out.set("full", "1"); else out.delete("full");
     if (view.pan.lengthSq() > 1e-6) out.set("target", view.pan.toArray().map(function (v) { return v.toFixed(2); }).join(","));
     else out.delete("target");
+    setOrDrop(out, "fps", want.fps, Game.CONFIG.animationFps);
     if (rig) {
       setOrDrop(out, "speed", want.speed, 0);
       setOrDrop(out, "graze", want.graze, 0);
@@ -378,6 +402,8 @@
   function showState() {
     panel.querySelector('[data-do="spin"]').textContent = view.spin ? "Stop spinning" : "Spin";
     panel.querySelector('[data-do="pause"]').textContent = paused ? "Play" : "Pause";
+    panel.querySelector('[data-do="fps"]').classList.toggle("on", !!want.fps);
+    panel.querySelector('[data-do="full"]').classList.toggle("on", full);
     if (rig) {
       motion.querySelectorAll("[data-speed]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.speed) === want.speed); });
       const g = motion.querySelector('[data-toggle="graze"]');
@@ -396,15 +422,28 @@
     document.getElementById("info").innerHTML = bits.join("<br>");
   }
   document.getElementById("help").textContent =
-    "drag: turn\nwheel/pinch: zoom\nright-drag or shift-drag: move\nSpace: spin  K: pause\n, and . : one frame back / on\nR: reset view  C: copy view link  H: hide this\nV: show holes (inside faces magenta)" +
+    "drag: turn\nwheel/pinch: zoom\nright-drag or shift-drag: move\nSpace: spin  K: pause\n, and . : one frame back / on\nR: reset view  C: copy view link  H: hide this\nV: show holes (inside faces magenta)\nF: 15 fps animation, on / off  P: full resolution" +
     (rig ? "\n" + (def.labSpeeds ? "1-" + def.labSpeeds.length + ": " + def.labSpeeds.map(function (g) { return g[0].toLowerCase(); }).join(" / ")
       : "1-6: stand / back / walk / slow trot / trot / fast trot") + "\n" +
       (rigName === "horse" ? "G: graze  X: hit  U: rear up  " : def.labAct ? "G: " + def.labAct.toLowerCase() + "  " : "") +
       (rigName === "farmer" ? "J: look round  " : "") + "O: go round  L: slow motion" : "");
 
+  // Full resolution: one picture pixel to a screen pixel; the panels
+  // keep the size they have at the game's resolution.
   function resize() {
-    camera.aspect = screen.resize(Number(q.get("lines") || 240));
+    const lines = Number(q.get("lines") || 240);
+    if (full) {
+      const ui = getComputedStyle(document.documentElement);
+      screen.resize(lines);
+      const px = ui.getPropertyValue("--px"), uiPx = ui.getPropertyValue("--ui");
+      camera.aspect = screen.resize(Math.round(innerHeight * (devicePixelRatio || 1)));
+      document.documentElement.style.setProperty("--px", px);
+      document.documentElement.style.setProperty("--ui", uiPx);
+    } else camera.aspect = screen.resize(lines);
     camera.updateProjectionMatrix();
+    // The motion buttons go under the panel, however many rows it wraps to.
+    const below = document.getElementById("panel");
+    if (below) document.getElementById("motion").style.top = below.getBoundingClientRect().bottom + 6 + "px";
   }
   addEventListener("resize", resize);
   resize();
@@ -423,8 +462,9 @@
     camera.updateMatrixWorld();
   }
 
-  // Moves the rig on by `step` seconds of its own time and poses it.
-  function stepRig(step) {
+  // Moves the rig on by `step` seconds of its own time and poses it
+  // (unless `hold`: then it moves on, keeping the pose it had).
+  function stepRig(step, hold) {
     // Ease towards the chosen speed and head height (in rig time, so
     // frame stepping steps through a change too).
     moving.speed = A_approach(moving.speed, want.speed, 2.2 * step);
@@ -462,7 +502,7 @@
       });
       wheels.steer = Number(q.get("steer") || 0);
     }
-    rig.def.pose(rig, rigName === "horse" ? horse : rigName === "farmer" ? farmer : wheels);
+    if (!hold) rig.def.pose(rig, rigName === "horse" ? horse : rigName === "farmer" ? farmer : wheels);
   }
 
   // The farmer's feet are where his steps have taken them, so he is
@@ -500,6 +540,43 @@
     box.textContent = "Checking...";
     document.body.appendChild(box);
     setTimeout(function () { box.textContent = Game.reportFarmer(q.get("check") || undefined); }, 50);
+  }
+  // A turnaround: one still model from all round, in one picture.
+  //   &turn=0,0.785,1.571,3.142,-1.571   one column per camera angle
+  //   &ups=0,0.6,-0.4                    one row per camera height (default: the view's)
+  // With &full=1 and a small &zoom and a &target on the face, it is the
+  // way to check heads and faces: every side at once, at full resolution.
+  if (q.has("turn")) {
+    const angles = q.get("turn").split(",").map(Number);
+    const ups = (q.get("ups") || String(Math.tan(view.up))).split(",").map(function (u) { return Math.atan(Number(u)); });
+    const src = screen.renderer.domElement;
+    const cellW = Math.floor(innerWidth / angles.length), cellH = Math.floor(Math.min(cellW * Number(q.get("tall") || 1.25), innerHeight / ups.length));
+    const cropW = src.height * cellW / cellH, cropX = (src.width - cropW) / 2;
+    const out = document.createElement("canvas");
+    const dpr = full ? devicePixelRatio || 1 : 1;
+    out.width = cellW * angles.length * dpr;
+    out.height = cellH * ups.length * dpr;
+    out.style.cssText = "position:fixed;left:0;top:0;z-index:5;image-rendering:pixelated;background:#222;width:" + cellW * angles.length + "px;height:" + cellH * ups.length + "px";
+    const g = out.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.font = 11 * dpr + "px monospace";
+    if (rig) stepRig(0);
+    ups.forEach(function (up, row) {
+      angles.forEach(function (angle, i) {
+        placeCamera(angle, up);
+        Game.world.update(0, t, camera);
+        screen.render(scene, camera);
+        g.drawImage(src, cropX, 0, cropW, src.height, i * cellW * dpr, row * cellH * dpr, cellW * dpr, cellH * dpr);
+        g.fillStyle = "#000a"; g.fillRect(i * cellW * dpr, row * cellH * dpr, cellW * dpr, 14 * dpr);
+        g.fillStyle = "#e8dcc0"; g.fillText("@" + angle.toFixed(2) + " up " + Math.tan(up).toFixed(2), i * cellW * dpr + 3, row * cellH * dpr + 11 * dpr);
+        g.strokeStyle = "#000"; g.strokeRect(i * cellW * dpr + 0.5, row * cellH * dpr + 0.5, cellW * dpr, cellH * dpr);
+      });
+    });
+    const backdrop = document.createElement("div");
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:4;background:#222";
+    document.body.appendChild(backdrop);
+    document.body.appendChild(out);
+    return;
   }
   const sheet = rig && q.has("sheet") ? Math.max(1, Number(q.get("sheet")) || 8) : 0;
   if (sheet) {
@@ -565,6 +642,7 @@
     return;
   }
 
+  let poseClock = 0;
   (function animate() {
     requestAnimationFrame(animate);
     const real = Math.min(clock.getDelta(), 0.05);
@@ -573,9 +651,21 @@
     t += dt;
     if (view.spin) view.angle += real * 0.35;
     placeCamera(view.angle, view.up);
-    if (heldItem && Game.items[heldItem].animate) Game.items[heldItem].animate(t);
-    if (rig) stepRig(dt * want.slow);
-    Game.world.update(dt, t, camera);
+    // Animated by frames, as in the game (Game.time.frame).
+    const frameT = want.fps > 0 ? Math.floor(t * want.fps) / want.fps : t;
+    if (heldItem && Game.items[heldItem].animate) Game.items[heldItem].animate(frameT);
+    if (rig) {
+      // Low-res animation: posed only on the ticks of a slower clock (in
+      // the rig's own time, so slow motion slows the ticks too).
+      let hold = false;
+      if (want.fps > 0 && dt > 0) {
+        poseClock += dt * want.slow;
+        hold = poseClock < 1 / want.fps;
+        if (!hold) poseClock %= 1 / want.fps;
+      }
+      stepRig(dt * want.slow, hold);
+    }
+    Game.world.update(dt, frameT, camera);
     screen.render(scene, camera);
     if (++shown % 10 === 0) showState(); // phase and angle move by themselves
   })();
