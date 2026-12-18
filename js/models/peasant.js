@@ -95,38 +95,39 @@
   const SMOCK = [H(0, -0.45, 0.016, 0.24, 0.2), H(0, -0.6, 0.016, 0.262, 0.222), H(0, -0.8, 0.016, 0.275, 0.24)];
 
   // ---- Heads ---------------------------------------------------------------
-  // A block of a head, in profile one wedge: the forehead slopes
-  // forward in a straight line to the tip of the nose, the face runs
-  // straight back from there to the foot of the chin, and the jaw's
-  // underside goes flat back to the neck. k: the head's size, jaw: how
-  // broad the jaw, nose: how far its tip stands out.
-  // The profile: how far forward the front of each ring comes (metres,
-  // before k), from the crown down; null keeps the ring's own round.
+  // A head of flat planes, as the farmer's: eight corners round, the
+  // front one down the middle of the face (the line of brow, bridge,
+  // lip and chin), the two either side of it the outer corners of the
+  // face (brow ridge, eye socket, cheekbone, jaw), then the sides, the
+  // back corners and the back. The nose and the ears are pieces of
+  // their own (noseOf, earOf), so the face behind them can stand
+  // upright and take the light, and is not one wedge from brow to chin.
   // Low-poly: every outline straight, no run of rings bending round a
-  // curve. Seen from the front the sides go straight down from the
-  // crown's bevel to the cheekbones, then in a straight line to the chin;
-  // in profile the back of the head is upright, then cut in one plane to
-  // the nape, and the face is the wedge above.
-  // Each ring: its height, half width, the back of it and the front of
-  // it (z, metres before k); "line" puts it on the straight line between
-  // the rings either side of the run it is in.
+  // curve. From the front the sides go straight up from the jaw to the
+  // cheekbones, then out a little to the temples, in at the crown's
+  // bevel; from the back the skull is widest above the ears and narrows
+  // to the nape; in profile the back of the head is upright, then cut
+  // in one plane to the nape, the jaw's underside flat back to the neck.
+  // Each ring: its height, half width, the back of it, the front corner
+  // and the face's outer corners (z, metres before k); b2: the back
+  // corners, out (over 1) or in; "line" puts it on the straight line
+  // between the rings either side of the run it is in.
   const HEADB = [
-    { y: 0.262, w: 0.072, back: -0.088, front: 0.072 },   // 0 the flat of the crown
-    { y: 0.24, w: 0.1, back: -0.115, front: 0.098 },      // 1 its edge: the forehead starts back here
-    { y: 0.17, w: 0.1, back: -0.115, front: "line" },     // 2 brow
-    { y: 0.145, w: 0.1, back: -0.115, front: "line" },    // 3 eyes
-    { y: 0.095, w: 0.1, back: -0.115, front: 0.13 },      // 4 the tip of the nose (P.nose), the cheekbones
-    { y: 0.07, w: "line", back: "line", front: "line" },  // 5 on the straight lines from there to the chin
-    { y: 0.045, w: 0.07, back: -0.063, front: 0.087 },    // 6 the foot of the chin
+    { y: 0.262, w: 0.07, back: -0.088, front: 0.07, d: 0.052, b2: 1.0 },      // 0 the flat of the crown
+    { y: 0.24, w: 0.094, back: -0.108, front: 0.097, d: 0.077, b2: 1.0 },     // 1 its edge: the forehead starts back here
+    { y: 0.17, w: 0.098, back: -0.12, front: 0.12, d: 0.096, b2: 1.03 },      // 2 brow ridge
+    { y: 0.145, w: 0.096, back: -0.117, front: 0.114, d: 0.087, b2: 1.03 },   // 3 eyes: the sockets under the brow, the bridge
+    { y: 0.095, w: 0.088, back: -0.096, front: 0.115, d: 0.09, b2: 0.98 },    // 4 cheekbones, the foot of the nose
+    { y: 0.07, w: "line", back: "line", front: 0.111, d: 0.081, b2: 0.97 },   // 5 the mouth
+    { y: 0.045, w: 0.066, back: -0.062, front: 0.103, d: 0.069, b2: 0.96 },   // 6 the foot of the chin
     // 7 under the jaw: its cap is the jaw's underside, flat back to the
     // neck (every ring on one upright line, below, keeps it level).
-    { y: 0.04, w: 0.052, back: -0.038, front: 0.062 },
+    { y: 0.04, w: 0.05, back: -0.038, front: 0.068, d: 0.045, b2: 1.0 },
   ];
-  // The front corner takes the profile; the corners either side follow
-  // it halfway, so the face is a broad plane, not a ridge down the middle.
-  const faceShape = function (f) {
-    const d = 1 + (f - 1) * 0.5;
-    return function (a) { const s = Math.sin(a); return s > 0.99 ? f : s > 0.7 ? d : 1; };
+  // A ring's corners as scales of its oval: f the front one, d the two
+  // either side of it, b2 the back two (sides and back on the oval).
+  const faceShape = function (f, d, b2) {
+    return function (a) { const s = Math.sin(a); return s > 0.99 ? f : s > 0.7 ? d : s < -0.7 && s > -0.99 ? b2 : 1; };
   };
   // The face is drawn out a little below the brow: everything under
   // FACE_FROM goes FACE_LONG times as far down from it. Pictures and the
@@ -135,39 +136,204 @@
   const FACE_FROM = 0.17, FACE_LONG = 1.12;
   const longer = function (y) { return y < FACE_FROM ? FACE_FROM - (FACE_FROM - y) * FACE_LONG : y; };
   const faceY = function (y) { return y < FACE_FROM ? FACE_FROM - (FACE_FROM - y) / FACE_LONG : y; };
-  function headOf(P) {
-    const k = P.headK, jaw = P.jaw || 1, CENTRE = 0.006;
-    // The rings' final sizes: the nose, the jaw (narrower or broader from
-    // the mouth down, and shallower or deeper), then the "line" rings put
-    // on their straight lines.
+  const CENTRE = 0.006;
+  // The rings' final sizes, in head units: the jaw (narrower or broader
+  // from the mouth down, and shallower or deeper), then the "line" rings
+  // put on their straight lines.
+  function headRings(P) {
+    const jaw = P.jaw || 1;
     const R0 = HEADB.map(function (r, i) {
       const o = Object.assign({}, r);
-      if (i === 4) o.front = 0.122 + (P.nose || 0.3) * 0.03; // a longer or shorter nose
       if (i >= 6) {
-        const hk = (1 + jaw) / 2;
+        const hk = (1 + jaw) / 2, fk = (3 + jaw) / 4; // (a small jaw is narrow more than short)
         o.w *= jaw;
         o.back = CENTRE + (o.back - CENTRE) * hk;
-        o.front = CENTRE + (o.front - CENTRE) * hk;
+        o.front = CENTRE + (o.front - CENTRE) * fk;
+        o.d = CENTRE + (o.d - CENTRE) * fk;
       }
       return o;
     });
+    // The brow ridge heavier or lighter (P.brow, metres); a woman's
+    // brow and cheekbones softer and her face narrower below the eyes;
+    // the old with sunken eyes and hollow cheeks.
+    const brow = (P.brow || 0) - (P.woman ? 0.005 : 0);
+    R0[2].front += brow; R0[2].d += brow * 0.8;
+    if (P.woman) {
+      for (let i = 1; i <= 6; i++) if (typeof R0[i].w === "number") R0[i].w *= i >= 4 ? 0.94 : 0.97;
+      R0[4].d -= 0.002;
+    }
+    if (P.old) { R0[3].d -= 0.003; R0[5].d -= 0.004; }
     const onLine = function (i, key, a, b) {
       R0[i][key] = Game.lerp(R0[a][key], R0[b][key], (R0[a].y - R0[i].y) / (R0[a].y - R0[b].y));
     };
-    onLine(2, "front", 1, 4); onLine(3, "front", 1, 4);
-    ["w", "back", "front"].forEach(function (key) { onLine(5, key, 4, 6); });
+    ["w", "back"].forEach(function (key) { onLine(5, key, 4, 6); });
+    return R0;
+  }
+  function headOf(P) {
+    const k = P.headK;
     // Every ring centred on one upright line (CENTRE ahead): a loft tilts
     // each ring to follow its line, and on a line that wanders forward
     // and back the tilt moves the front corners up and down, bending the
-    // straight profile from the nose to the chin. The front corner is
-    // pushed out to the ring's front (the corners either side halfway).
-    return R0.map(function (r) {
+    // straight profiles. The corners are pushed out to their places.
+    return headRings(P).map(function (r) {
       const depth = CENTRE - r.back;
       const ring = R(0, longer(r.y) * k, CENTRE * k, r.w * k, depth * k);
-      ring.shape = faceShape((r.front - CENTRE) / depth);
+      ring.shape = faceShape((r.front - CENTRE) / depth, (r.d - CENTRE) / (depth * Math.SQRT1_2), r.b2);
       ring.plain = ring.shape; // (for shells over it)
       return ring;
     });
+  }
+  // Half the head's width (its side corners) and depth (to the back) at
+  // height y (head units, before longer and k).
+  function headAt(P, y) {
+    const H0 = headRings(P);
+    for (let i = 1; i < H0.length; i++) if (y >= H0[i].y) {
+      const t = (y - H0[i].y) / (H0[i - 1].y - H0[i].y);
+      return { w: Game.lerp(H0[i].w, H0[i - 1].w, t), h: CENTRE - Game.lerp(H0[i].back, H0[i - 1].back, t) };
+    }
+    const r = H0[H0.length - 1];
+    return { w: r.w, h: CENTRE - r.back };
+  }
+  // Where a point by the head falls on its picture: round from the side
+  // (+x at the picture's left edge), down from the crown.
+  const HEAD_TOP = HEADB[0].y, HEAD_FOOT = longer(HEADB[HEADB.length - 1].y);
+  function headUV(P, p) {
+    const r = headAt(P, p[1]);
+    let a = Math.atan2((p[2] - CENTRE) / r.h, p[0] / r.w) / TAU;
+    if (a < 0) a += 1;
+    return [a, (HEAD_TOP - longer(p[1])) / (HEAD_TOP - HEAD_FOOT)];
+  }
+  // A closed solid of a few triangles, each turned to face out from its
+  // middle (corners in head units; y drawn out with the face, k
+  // applied), painted with the head's own picture where it stands, or
+  // at the places given.
+  function solid(b, P, pts, tris) {
+    const k = P.headK;
+    const v = pts.map(function (p) { return V(p[0] * k, longer(p[1]) * k, p[2] * k); });
+    const mid = V(0, 0, 0);
+    v.forEach(function (p) { mid.add(p); });
+    mid.multiplyScalar(1 / v.length);
+    tris.forEach(function (t) {
+      const A = v[t[0]], B = v[t[1]], C = v[t[2]];
+      const uv = t[3] || [headUV(P, pts[t[0]]), headUV(P, pts[t[1]]), headUV(P, pts[t[2]])];
+      const n = B.clone().sub(A).cross(C.clone().sub(A)), c = A.clone().add(B).add(C).multiplyScalar(1 / 3);
+      if (n.dot(c.sub(mid)) < 0) b.tri(P.id + "Head", A, C, B, { uv: [uv[0], uv[2], uv[1]] });
+      else b.tri(P.id + "Head", A, B, C, { uv: uv });
+    });
+  }
+  // The nose: a ridge from the bridge to the tip, its wings either side
+  // and its foot back into the lip.
+  function noseOf(b, P) {
+    const tip = 0.126 + (P.nose || 0.3) * 0.026, wide = 0.016 + (P.jaw || 1) * 0.003;
+    solid(b, P, [
+      [0, 0.153, 0.108],        // 0 the bridge, in the face between the eyes
+      [0, 0.1, tip],            // 1 the tip
+      [wide, 0.097, 0.109],     // 2 the wings
+      [-wide, 0.097, 0.109],    // 3
+      [0, 0.09, 0.112],         // 4 its foot, into the lip
+      [0, 0.12, 0.09],          // 5 deep inside
+    ], [[0, 2, 1], [0, 1, 3], [2, 4, 1], [3, 1, 4], [0, 5, 2], [0, 3, 5], [2, 5, 4], [3, 4, 5]]);
+  }
+  // An ear: a flap standing out from the side of the head just behind
+  // its middle, from the brow's height down to the nose's foot, its rim
+  // broad at the top and narrowing to the lobe. Its face takes the
+  // picture painted for it (EAR) on the side of the head it closes over.
+  const EAR = { top: 0.163, foot: 0.097, front: 1.64, back: 1.94 };
+  function earOf(b, P, s) {
+    const yt = EAR.top, yb = EAR.foot, ym = 0.135;
+    const x = function (y, out) { return s * (headAt(P, y).w + out); };
+    const u = function (side) { const a = (-s * side + Math.PI / 2) / TAU; return a < 0 ? a + 1 : a; };
+    const v = function (y) { return (HEAD_TOP - longer(y)) / (HEAD_TOP - HEAD_FOOT); };
+    const uvAt = function (f, y) { return [u(Game.lerp(EAR.front, EAR.back, f)), v(y)]; };
+    // its face, front to back: [x out, y, z]; and its back, into the head
+    const F = [
+      [x(yt, -0.004), yt, -0.002],          // 0 front, top (in the head)
+      [x(yt + 0.002, 0.008), yt + 0.002, -0.022], // 1 the top of the rim
+      [x(ym, 0.014), ym, -0.038],           // 2 the back of the rim, standing out
+      [x(yb, 0.008), yb, -0.02],            // 3 the lobe
+      [x(yb, -0.004), yb + 0.004, -0.004],  // 4 front, foot (in the head)
+      [x(yt, -0.014), yt - 0.004, -0.03],   // 5 behind it, back into the head
+      [x(yb, -0.012), yb + 0.006, -0.022],  // 6
+    ];
+    const UV = [uvAt(0, yt), uvAt(0.65, yt + 0.002), uvAt(1, ym), uvAt(0.6, yb), uvAt(0, yb + 0.004), uvAt(1, yt), uvAt(1, yb)];
+    const t = function (a, b2, c) { return [a, b2, c, [UV[a], UV[b2], UV[c]]]; };
+    const skin = headUV(P, [0.055, 0.125, 0.085]); // its back: plain skin, from the cheek
+    const k = function (a, b2, c) { return [a, b2, c, [skin, skin, skin]]; };
+    solid(b, P, F, [
+      t(0, 4, 3), t(0, 3, 2), t(0, 2, 1),               // the ear's face
+      k(1, 2, 5), k(2, 6, 5), k(2, 3, 6), k(3, 4, 6),   // behind it
+      k(0, 1, 5), k(0, 5, 6), k(0, 6, 4),               // inside the head
+    ]);
+  }
+  // Ears are built where they show: not under a hood, coif, veil, band
+  // or kerchief, nor long hair.
+  const earsShow = function (P) {
+    return P.gugel !== true && P.hairStyle !== "long" && (!P.headwear || P.headwear === "cap" || P.headwear === "straw");
+  };
+  // Where the back of the body is, a distance x to the side, at height
+  // y over the hips: on the torso's eight flat sides as built (turned
+  // half a side, so the back is one flat face).
+  function backOf(P, x, y) {
+    const T = torsoOf(P);
+    let i = 1;
+    while (i < T.length - 1 && T[i].at[1] - HIP > y) i++;
+    const A = T[i - 1], B = T[i], t = Math.max(0, Math.min(1, (A.at[1] - HIP - y) / (A.at[1] - B.at[1])));
+    const w = Game.lerp(A.w, B.w, t), h = Game.lerp(A.h, B.h, t), cz = Game.lerp(A.at[2], B.at[2], t);
+    const ax = Math.min(Math.abs(x), w * 0.98);
+    for (let j = 0; j < SIDES; j++) {
+      const a0 = (j + TURN) / SIDES * TAU, a1 = (j + 1 + TURN) / SIDES * TAU;
+      const x0 = Math.cos(a0) * w, x1 = Math.cos(a1) * w, z0 = Math.sin(a0) * h, z1 = Math.sin(a1) * h;
+      if (z0 > 0.001 || z1 > 0.001) continue; // the back half only
+      if (ax >= Math.min(x0, x1) && ax <= Math.max(x0, x1) && x0 !== x1) return cz + Game.lerp(z0, z1, (ax - x0) / (x1 - x0));
+    }
+    return cz - h;
+  }
+  // A braid: from behind the ear, hanging free past the neck, then lying
+  // on the back to below the shoulder blades, half sunk in it so it
+  // neither floats off it nor cuts through; the ribbon at its end. In the
+  // head's place (y from the neck's foot, z from the neck).
+  function braidOf(P, s) {
+    const k = P.headK, top = 0.6, dz = 0.022, out = [];
+    out.push(R(s * 0.058 * k, 0.128 * k, -0.07 * k, 0.026, 0.026));     // in the head, behind the ear
+    out.push(R(s * 0.07, 0.055, -0.098, 0.025, 0.024));                  // past the neck, free
+    // On the back it runs straight, resting on whatever stands out most
+    // (the shoulder blades), never into it.
+    const L = [[0.555, 0.024], [0.5, 0.023], [0.43, 0.022], [0.36, 0.02], [0.3, 0.016], [0.28, 0.01]].map(function (q, j) {
+      const x = s * (0.072 - j * 0.003);
+      return { x: x, y: q[0], r: q[1], z: backOf(P, x, q[0]) + q[1] * 0.3 };
+    });
+    const n = L.length - 1;
+    let z0 = L[0].z, z1 = L[n].z;
+    for (let pass = 0; pass < 2; pass++) L.forEach(function (q, j) {
+      const t = j / n, z = Game.lerp(z0, z1, t);
+      if (q.z < z) { if (t < 0.5) z0 -= (z - q.z) / (1 - t); else z1 -= (z - q.z) / t; }
+    });
+    L.forEach(function (q, j) { out.push(R(q.x, q.y - top, Game.lerp(z0, z1, j / n) - dz, q.r, q.r * 0.9)); });
+    return out;
+  }
+  // A full beard's rings (head place): the first inside the jaw, the
+  // second its own breadth under the chin, then down and forward.
+  function beardOf(P) {
+    const k = P.headK, H0 = headRings(P), j = H0[6];
+    const jw = j.w * k, jy = longer(j.y) * k, jf = j.front * k;
+    const ring = function (y, z, w, h, f, d) { return Object.assign(R(0, y, z, w, h), { shape: faceShape(f, d, 1) }); };
+    return [
+      ring(jy + 0.016 * k, 0.03 * k, jw * 0.96, 0.06 * k, 1.05, 1.0),        // in the jaw
+      ring(jy - 0.012, 0.034, jw * 0.98, jf - 0.034 - 0.002, 1.0, 1.04),    // under the chin, along the jaw
+      ring(jy - 0.042, 0.05, jw * 0.72, 0.042, 1.08, 1.0),                  // lower, narrower
+      ring(jy - 0.062, 0.062, jw * 0.3, 0.016, 1.1, 1.0),                   // its point, on the chest
+    ];
+  }
+  // The flat of the crown, closing the head's loft, in the hair painted
+  // round its first ring (the loft's own cap would take the picture
+  // flat across, wherever it falls).
+  function crownOf(b, P) {
+    const r = headOf(P)[0], c = V(r.at[0], r.at[1], r.at[2]), pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = i / 8 * TAU, f = r.shape(a);
+      pts.push(V(Math.cos(a) * r.w * f, r.at[1], r.at[2] + Math.sin(a) * r.h * f));
+    }
+    for (let i = 0; i < 8; i++) b.tri(P.id + "Head", c, pts[i + 1], pts[i], { uv: [[(i + 0.5) / 8, 0.004], [(i + 1) / 8, 0.004], [i / 8, 0.004]] });
   }
   // A shell round the head (hood, coif, veil...): the head's rings grown,
   // and over `open` (the y range of the face, unscaled) the front
@@ -589,29 +755,43 @@
         if (side > 0.3 && side < 0.7 && y > 0.085 && y < 0.115) s += W ? 0.03 : 0.015; // colour in the cheeks
         if (side > 0.9 && side < 1.25 && y > 0.15 && y < 0.2) s -= 0.04;             // temples
         if (side > 1.2) s -= 0.08;
+        if (y < 0.095 && y > 0.047 && side < 1.1) s += 0.04;                         // (the lower face turns from the light)
         if (y < 0.047) s -= 0.1;                                                     // under the jaw
         const hv = hair[1] + (m(x, row) - 0.5) * 0.12 + (strand(x, row) - 0.5) * 0.14;
+        // The ears, where they are built: their faces take this picture.
+        const ears = earsShow(P);
+        if (ears && side >= EAR.front && side <= EAR.back && y >= EAR.foot && y <= EAR.top) {
+          const ex = (side - EAR.front) / (EAR.back - EAR.front), ey = (y - EAR.foot) / (EAR.top - EAR.foot);
+          // (its outline as built: the rim's top, its back, the lobe)
+          const out = ey > 0.58 ? Game.lerp(1, 0.65, (ey - 0.58) / 0.42) : Game.lerp(0.6, 1, ey / 0.58);
+          const rim = Math.min(out - ex, (1 - ey) * 1.5);
+          if (rim < 0.16) return ["skin", sk - 0.02];                                    // the rim, lit
+          if (rim < 0.3) return ["skin", sk - 0.19];                                     // its shadow
+          if (ex < 0.3 && ey > 0.3 && ey < 0.58) return ["skin", sk - (ex < 0.12 ? 0.08 : 0.24)]; // the hole, before it the tragus
+          if (ey < 0.25) return ["skin", sk - 0.05];                                     // the lobe
+          return ["skin", sk - 0.12];                                                    // the bowl
+        }
         // The hair.
         if (P.hairStyle === "bald") {
-          if (side > 1.0 && y > 0.07 && y < 0.18 && !(side > 1.35 && side < 1.75 && y > 0.1 && y < 0.16)) return [hair[0], hv];
+          // a fringe round the back, over the ears, grey
+          if (side > 1.25 && y > 0.07 && y < 0.18 - (side < 1.6 ? 0.025 : 0)) return [hair[0], hv];
         } else if (P.hairStyle === "long") {
-          const line = 0.215 - (side > 0.5 ? 0.025 : 0) - (side > 0.9 ? 0.03 : 0);
-          if (y > line || side > 1.05) {
+          // parted, drawn down over the temples and the ears to the braids
+          const line = 0.214 - Math.min(1, side / 1.2) * 0.05;
+          const behind = 1.12 + Math.max(0, 0.15 - y) * 9; // drawn back behind the ears into the braids
+          if (y > line || side > behind && y > 0.05 || side > 2.2) {
             if (side < 0.04 && y > 0.22) return [hair[0], hair[1] - 0.16];                // the parting
-            return [hair[0], hv + (x % 3 === 0 ? -0.05 : 0.02)];
+            return [hair[0], hv + (x % 3 === 0 ? -0.05 : 0.02) - (y < line + 0.006 && side < 1.12 || side < behind + 0.04 && y < 0.15 ? 0.08 : 0)];
           }
         } else {
-          const line = (P.hairLine || 0.205) + (side > 0.6 ? -0.02 : 0) + Math.floor(m(x, row) * 3) * 0.006;
-          if (y > line || (side > 1.3 && y > 0.075 && !(side > 1.4 && side < 1.75 && y > 0.1 && y < 0.16))) return [hair[0], hv];
+          // cropped: a ragged line over the brow, the temples, sideburns
+          // in front of the ears, short behind them down to the nape
+          const ragged = Math.floor(m(x, row) * 3) * 0.006;
+          const line = (P.hairLine || 0.205) + (side > 0.55 ? 0.008 : 0) + ragged;
+          if (y > line || side > 1.25 && y > 0.1 + ragged || side > 1.9 && y > 0.07 + ragged - (side > 2.5 ? 0.012 : 0)) return [hair[0], hv];
+          if (side > 1.25 && y > 0.09) s -= 0.04; // shaven
         }
-        // The ears (left bare by the cropped hair).
-        if (side > 1.4 && side < 1.75 && y > 0.1 && y < 0.16) {
-          const e = Math.min(side - 1.4, 1.75 - side) * 40, ey = Math.min(y - 0.1, 0.16 - y) * 300;
-          if (e < 1.2 || ey < 1.2) return ["skin", sk - 0.02];   // the rim, lit
-          if (e < 2.4 || ey < 2.4) return ["skin", sk - 0.18];   // the hollow
-          return ["skin", sk - 0.1];
-        }
-        if (side > 1.3) return ["skin", s];
+        if (side > 1.25) return ["skin", s];
         // Brows.
         if (side > 0.24 && side < 0.68 && (W ? y > 0.166 && y < 0.172 : y > 0.162 && y < 0.173 - (side > 0.55 ? 0.003 : 0)))
           return [hair[0], Math.max(0.06, hair[1] - 0.18) + (hash(x, row, 4) - 0.5) * 0.08];
@@ -625,32 +805,42 @@
             if (Math.abs(c) < 2.8) return ["pale", 0.24 + (y < 0.145 ? -0.06 : 0)];
             return ["skin", sk - 0.22];                                      // the corners
           }
-          if (eye && y >= 0.137 && y <= 0.141) return ["skin", sk - 0.12];  // the lower lid
-          return ["skin", y > 0.15 ? sk - 0.2 : sk - 0.12];                  // the socket
+          if (eye && y >= 0.137 && y <= 0.141) return ["skin", s - 0.1];    // the lower lid
+          // the socket: deep under the brow, less beside the eye, a little under it
+          const edge = side < 0.26 || side > 0.64 ? 0.5 : 1;
+          return ["skin", s - (y > 0.156 ? 0.13 : y > 0.141 ? 0.08 : 0.035) * edge];
         }
         // Age: a furrowed brow, crow's feet, lines from the nose, a lean jaw.
         if (P.old) {
           if (side > 0.15 && side < 0.8 && (Math.abs(y - 0.185) < 0.0025 || Math.abs(y - 0.196) < 0.0025)) return ["skin", s - 0.12];
           if (side > 0.68 && side < 0.82 && y > 0.135 && y < 0.16 && (row + x) % 3 === 0) return ["skin", s - 0.12];
-          if (side > 0.17 && side < 0.23 && y > 0.06 && y < 0.098) return ["skin", s - 0.14];
+          if (side > 0.17 && side < 0.23 && y > 0.06 && y < 0.098 && !(P.beard && P.beard[2])) return ["skin", s - 0.14];
           if (side > 0.6 && side < 0.95 && y > 0.04 && y < 0.09) s -= 0.05;
         }
-        // The nose: a lit ridge down the front corner, one side in shade.
-        // (No mouth or nostrils: painted across the corners of the
-        // wedge they fold and warp; the shape is the face.)
-        if (y >= 0.096 && y < 0.165 && side < 0.08) return ["skin", s + 0.08];
-        if (y >= 0.096 && y < 0.15 && side < 0.18) return ["skin", s - (a < 0 ? 0.1 : 0.03)];
-        if (y > 0.07 && y < 0.096 && side < 0.18) s -= 0.05; // under the nose, in its shadow
-        // The beard and moustache, in strands.
+        // The beard and moustache, in strands: the moustache over the lip
+        // and down past the mouth's corners, the beard on the chin and
+        // along the jaw (a full one up the cheeks), the mouth showing.
         if (P.beard) {
-          const B = P.beard, bv = B[1] + (m(x, row) - 0.5) * 0.1 + (strand(x, row) - 0.5) * 0.16;
-          if (y > 0.07 && y < 0.087 && side < 0.3 - (0.087 - y) * 3) return [B[0], bv];   // moustache
-          if (y < (B[2] ? 0.1 : 0.072 - side * 0.02) && side < (B[2] ? 1.3 : 0.95)) {
-            return [B[0], bv + (x % 2 ? -0.04 : 0.02)];
+          const B = P.beard, bv = B[1] + (m(x, row) - 0.5) * 0.1 + (strand(x, row) - 0.5) * 0.16 - (B[2] ? 0.06 : 0);
+          if (side < (B[2] ? 0.1 : 0.15) && Math.abs(y - 0.079) < (B[2] ? 0.0014 : 0.002)) return ["skin", sk - 0.3]; // the mouth
+          if (y > 0.0805 && y < 0.092 && side < 0.28 - (y - 0.0805) * 6) return [B[0], bv - 0.05 + (y > 0.088 ? 0.03 : 0)]; // moustache
+          if (!B[2] && side > 0.17 && side < 0.27 && y > 0.066 && y <= 0.0805) return [B[0], bv - 0.05];     // its ends
+          // (a full beard's edge runs up the cheek from the moustache's corner to the ear)
+          const top = B[2] ? Math.min(0.135, 0.083 + Math.max(0, side - 0.25) * 0.045) : 0.073 - Math.max(0, side - 0.5) * 0.03;
+          if (y < top && side < (B[2] ? 1.5 : 1.35) && (B[2] || !(side < 0.17 && y > 0.07))) {
+            return [B[0], bv + (hash(x, row >> 1, 37) - 0.5) * 0.07 - (y < 0.05 ? 0.04 : 0)];
           }
         }
+        // The nose is built; under it, in its shadow, the groove of the lip.
+        if (y > 0.083 && y < 0.094 && side < 0.16) s -= 0.04;
+        if (y > 0.083 && y < 0.094 && side < 0.03) s -= 0.03;
+        // The mouth: a straight dark line, the lower lip a little lit.
+        const mouth = 0.079, mw = W ? 0.2 : 0.23;
+        if (side < mw && Math.abs(y - mouth) < 0.0022) return ["skin", sk - (side > mw - 0.04 ? 0.18 : 0.26)];
+        if (side < mw - 0.05 && y < mouth - 0.0022 && y > mouth - 0.008) s += W ? 0.02 : 0.03;
+        if (side < mw - 0.04 && y > mouth + 0.0022 && y < mouth + 0.005) s -= 0.04;
         if (y > 0.047 && y < 0.062 && side < 0.1) s += 0.04;                                    // the chin, lit
-        if (P.freckles && side > 0.15 && side < 0.75 && y > 0.09 && y < 0.14 && hash(x, row, 13) < 0.12) return ["skin", s - 0.1];
+        if (P.freckles && side > 0.15 && side < 0.75 && y > 0.09 && y < 0.14 && hash(x, row, 13) < 0.07) return ["skin", s - 0.07];
         if (P.stubble && y < 0.08 && side < 0.95 && hash(x, row, 31) < 0.22) return ["skin", s - 0.06];
         return ["skin", s];
       };
@@ -692,7 +882,7 @@
     });
     if (P.beard) tex(id + "Beard", 32, 48, function (w, h) {
       const strand = noise(w, h, 16, 2, P.seed + 23);
-      return function (x, row) { return [P.beard[0], P.beard[1] + (strand(x, row) - 0.5) * 0.2 - row / h * 0.08 + (x % 2 ? -0.03 : 0.02)]; };
+      return function (x, row) { return [P.beard[0], P.beard[1] - (P.beard[2] ? 0.06 : 0) + (strand(x, row) - 0.5) * 0.2 - row / h * 0.08 + (hash(x, row >> 1, 37) - 0.5) * 0.07]; };
     });
     if (P.cap) plain(id + "Cap", P.cap[0], P.cap[1], P.seed + 32, P.headwear === "gebende");
   }
@@ -726,7 +916,10 @@
       });
       r.part("head", "torso", J.head, function (b) {
         b.at(0, HIP + 0.6, 0.022, 0, function () {
-          b.loft(id + "Head", HEADR, 8, { fit: true, start: true, end: id + "Skin", fan: true });
+          b.loft(id + "Head", HEADR, 8, { fit: true, start: false, end: P.beard ? id + "Beard" : id + "Skin", fan: true });
+          crownOf(b, P);
+          noseOf(b, P);
+          if (earsShow(P)) { earOf(b, P, 1); earOf(b, P, -1); }
           const hw = P.headwear;
           if (hw === "straw") b.lathe("strawHat", [[0.215, -0.032], [0.13, 0.004], [0.118, 0.098], [0.06, 0.108]].map(function (p) { return [p[0] * k, p[1] * k]; }), 8, { y: 0.236 * k, z: -0.006, cap: "strawHat", bottom: true });
           if (hw === "cap") b.lathe(id + "Cap", [[0.124, 0], [0.128, 0.045], [0.112, 0.085], [0.06, 0.1]].map(function (p) { return [p[0] * k, p[1] * k]; }), 8, { y: 0.19 * k, z: -0.008, cap: id + "Cap", bottom: true });
@@ -764,18 +957,11 @@
             // Her hair gathered in a net at the nape.
             b.loft(id + "Braid", [R(0, 0.12, -0.095, 0.04, 0.03), R(0, 0.09, -0.13, 0.055, 0.04), R(0, 0.05, -0.12, 0.04, 0.03)], 6, { fit: true, start: true, end: true });
           }
-          if (P.braids) [1, -1].forEach(function (s) {
-            b.loft(id + "Braid", [
-              R(s * 0.06 * k, 0.13 * k, -0.075 * k, 0.026, 0.026), R(s * 0.072, 0.04, -0.105, 0.025, 0.025),
-              R(s * 0.07, -0.06, -0.13, 0.023, 0.023), R(s * 0.066, -0.18, -0.152, 0.021, 0.021),
-              R(s * 0.062, -0.3, -0.16, 0.016, 0.016), R(s * 0.06, -0.33, -0.158, 0.01, 0.01),
-            ], 5, { fit: true, start: true, end: true });
-          });
-          // A full beard: a wedge from inside the chin, down to the chest
-          // and no further.
-          if (P.beard && P.beard[2]) b.loft(id + "Beard", [
-            R(0, 0.052 * k, 0.0, 0.066 * k, 0.074 * k), R(0, 0.02, 0.022, 0.066, 0.074), R(0, -0.008, 0.045, 0.045, 0.045), R(0, -0.02, 0.055, 0.014, 0.014),
-          ], 6, { fit: true, start: true, end: true });
+          if (P.braids) [1, -1].forEach(function (s) { b.loft(id + "Braid", braidOf(P, s), 5, { fit: true, start: true, end: true }); });
+          // A full beard: from inside the jaw, under the chin and along
+          // both sides of it, its back into the throat, hanging to a
+          // blunt point on the chest and no further.
+          if (P.beard && P.beard[2]) b.loft(id + "Beard", beardOf(P), 8, { fit: true, start: true, end: true });
         });
       });
       [["L", 1], ["R", -1]].forEach(function (e) {
@@ -822,7 +1008,7 @@
       headK: 1.03, skin: 0.45, hair: ["bark", 0.3], stubble: true, pouch: true, nose: 0.26 },
     { name: "Elis", what: "old man, russet cote to the calf, linen coif, grey beard",
       cote: ["rust", 0.36], length: "calf", sleeves: "long", hose: ["stone", 0.3], headwear: "coif", linen: 0.36,
-      headK: 1.05, skin: 0.42, hair: ["plaster", 0.6], hairStyle: "bald", beard: ["plaster", 0.6, true], old: true, pouch: true, jaw: 0.95, nose: 0.38 },
+      headK: 1.05, skin: 0.42, hair: ["stone", 0.74], hairStyle: "bald", beard: ["stone", 0.78, true], old: true, pouch: true, jaw: 0.95, nose: 0.38 },
     { name: "Gilot", what: "stout woodman, moss-green cote, leather apron, felt cap, red beard",
       cote: ["moss", 0.4], length: "knee", sleeves: "rolled", hose: ["earth", 0.2], headwear: "cap", cap: ["soot", 0.75], bib: ["wood", 0.3], apron: ["wood", 0.3],
       girth: 1.1, headK: 1.1, skin: 0.46, hair: ["rust", 0.55], beard: ["rust", 0.5, false], knife: true, jaw: 1.08, nose: 0.28 },
