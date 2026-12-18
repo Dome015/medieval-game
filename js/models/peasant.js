@@ -58,21 +58,100 @@
 
   // ---- Bodies ----------------------------------------------------------------
   // A man's body is Wat's, fuller or leaner at the belly; a woman's is
-  // narrower in the shoulders, with a bust and a waist.
+  // narrower in the shoulders, with a bust and a waist. Rings from the
+  // neck down. The shoulders slope from the neck to the shoulder's point
+  // and the arm carries on from under it, so the line runs on into the
+  // sleeve: the body's sides below the shoulder are inside the arm.
   function torsoOf(P) {
     if (P.woman) return [
-      H(0, 0.59, 0.012, 0.064, 0.06),
-      H(0, 0.55, -0.006, 0.15, 0.1),
-      H(0, 0.47, -0.006, 0.212, 0.128),
-      H(0, 0.31, 0.03, 0.19, 0.15),    // bust
-      H(0, 0.17, 0.018, 0.165, 0.128), // waist
-      H(0, 0.1, 0.018, 0.17, 0.132),
+      H(0, 0.585, 0.012, 0.056, 0.054),  // 0 neck (inside the neck piece)
+      H(0, 0.56, 0.004, 0.11, 0.08),     // 1 the slope of the shoulders
+      H(0, 0.505, -0.004, 0.172, 0.1),   // 2 the shoulder's point
+      H(0, 0.43, 0.004, 0.176, 0.118),   // 3 under the arms
+      Object.assign(H(0, 0.34, 0.022, 0.17, 0.132), { shape: bust(1.16) }), // 4 the bust
+      H(0, 0.24, 0.012, 0.152, 0.11),    // 5 under it
+      H(0, 0.16, 0.012, 0.142, 0.104),   // 6 the waist
+      H(0, 0.1, 0.014, 0.136, 0.098),    // 7 into the skirt
     ];
     const g = P.girth || 1;
-    return K.TORSO.map(function (r, i) {
-      const k = i < 3 ? 1 : g, dz = i === 3 || i === 4 ? (g - 1) * 0.12 : 0;
-      return R(r.at[0], r.at[1], r.at[2] + dz, r.w * k, r.h * k);
-    });
+    return [
+      H(0, 0.59, 0.012, 0.066, 0.062),           // 0 neck (inside the neck piece)
+      H(0, 0.565, 0.002, 0.135, 0.095),          // 1 the slope of the shoulders
+      H(0, 0.515, -0.006, 0.205 * (1 + (g - 1) * 0.4), 0.125), // 2 the shoulder's point
+      H(0, 0.44, -0.002, 0.214 * (1 + (g - 1) * 0.6), 0.145 * g), // 3 under the arms
+      H(0, 0.27, 0.026 + (g - 1) * 0.12, 0.214 * g, 0.163 * g),  // 4 belly
+      H(0, 0.16, 0.024 + (g - 1) * 0.12, 0.21 * g, 0.16 * g),    // 5 over the belt
+      H(0, 0.1, 0.02 + (g - 1) * 0.1, 0.194 * g, 0.15 * g),      // 6 its lower edge, just over the skirt
+    ];
+  }
+  // The bust: the front corners of an eight-sided ring pushed forward.
+  function bust(f) {
+    return function (a) { const s = Math.sin(a); return s > 0.9 ? f : s > 0.3 ? 1 + (f - 1) * 0.35 : 1; };
+  }
+  // The arm, left side (x > 0), hanging easy: the upper arm from deep in
+  // the body under the shoulder's slope to the elbow, the forearm from up
+  // inside it to the wrist, the hand from up inside the sleeve. The
+  // joints (J) stay the farmer's; the arm lies a little inside them, a
+  // body's width from the hips and skirt.
+  function armOf(P) {
+    const W = P.woman, g = W ? 1 : P.girth || 1;
+    const x = W ? 0.89 : 1 + (g - 1) * 0.5, t = W ? 0.86 : 1 + (g - 1) * 0.6; // across, thickness
+    const A = function (ax, y, z, w, h) { return H(ax * x, y, z, w * t, h * t); };
+    const rolled = P.sleeves === "rolled";
+    const upper = [
+      A(0.09, 0.505, -0.008, 0.05, 0.05),     // 0 inside the body
+      A(0.19, 0.455, -0.01, 0.062, 0.066),    // 1 the shoulder, under its point
+      A(0.238, 0.32, -0.016, 0.056, 0.058),   // 2 the upper arm
+      A(0.256, 0.215, -0.02, rolled ? 0.056 : 0.05, rolled ? 0.057 : 0.052), // 3 elbow
+      A(0.258, 0.18, -0.02, rolled ? 0.05 : 0.046, rolled ? 0.051 : 0.048),  // 4 its end (inside the forearm's top)
+    ];
+    const fore = rolled ? [
+      A(0.252, 0.25, -0.019, 0.044, 0.046),   // 0 inside the sleeve
+      A(0.258, 0.205, -0.019, 0.06, 0.06),    // 1 the sleeve rolled back to the elbow
+      A(0.261, 0.17, -0.017, 0.06, 0.06),     // 2
+      A(0.262, 0.16, -0.016, 0.048, 0.048),   // 3 the forearm, out from under it
+      A(0.27, -0.045, 0.018, 0.036, 0.03),    // 4 the wrist (the hand goes up inside it)
+    ] : [
+      A(0.252, 0.25, -0.019, 0.042, 0.044),   // 0 inside the upper sleeve
+      A(0.258, 0.17, -0.019, 0.048, 0.05),    // 1 out from under it at the elbow
+      A(0.264, 0.06, -0.006, 0.046, 0.043),   // 2 the forearm
+      A(0.27, -0.035, 0.016, 0.04, 0.034),    // 3 the cuff
+      A(0.27, -0.05, 0.02, 0.039, 0.033),     // 4 its edge (the hand goes up inside it)
+    ];
+    // The hand, hanging open, palm to the thigh, the fingers a little
+    // curled; the thumb forward.
+    const hk = W ? 0.9 : 1, hx = 0.27 * x;
+    const B = function (dx, y, z, w, h) { return H(hx + dx * hk, -0.03 + (y + 0.03) * hk, z, w * hk, h * hk); };
+    const hand = [
+      B(0, -0.02, 0.02, 0.026, 0.02),          // 0 up inside the sleeve
+      B(0, -0.07, 0.022, 0.028, 0.019),        // 1 the wrist
+      B(-0.002, -0.105, 0.026, 0.042, 0.019),  // 2 the palm
+      B(-0.004, -0.15, 0.03, 0.044, 0.015),    // 3 the knuckles
+      B(-0.01, -0.192, 0.036, 0.037, 0.012),   // 4 the fingers, curling in
+      B(-0.017, -0.215, 0.04, 0.026, 0.009),   // 5 their tips
+    ];
+    const thumb = [ // along the front edge of the palm, on its inner side
+      B(-0.012, -0.082, 0.05, 0.012, 0.011),
+      B(-0.016, -0.112, 0.07, 0.011, 0.01),
+      B(-0.02, -0.136, 0.074, 0.008, 0.008),
+    ];
+    return { upper: upper, fore: fore, hand: hand, thumb: thumb };
+  }
+  // A turnshoe round the foot of the leg (x: the leg's line): low, close
+  // to the foot, its sole flat on the ground, the toe a little pointed.
+  function shoeOf(P, x, s) {
+    const f = P.woman ? 0.9 : 1;
+    // Eight-sided, flat on top, bottom and sides: each ring's sole on
+    // the ground (y = 0.924 h).
+    const S = function (dx, z, w, h) { return R(x + s * dx, 0.924 * h + 0.002, z * f, w * f, h); };
+    return [
+      S(0, -0.07, 0.024, 0.03),     // the back of the heel
+      S(0, -0.055, 0.037, 0.052),   // the heel, up round the ankle
+      S(0.002, 0.03, 0.041, 0.04),  // the instep
+      S(0.006, 0.1, 0.042, 0.025),  // the ball of the foot
+      S(0.01, 0.15, 0.032, 0.018),  // the toes
+      S(0.012, 0.172, 0.013, 0.011), // the point
+    ];
   }
   // The skirt of the cote or kirtle, from up inside the body to the hem:
   // to the knee, the calf, or the ankle.
@@ -80,7 +159,7 @@
     const g = P.woman ? 1 : P.girth || 1;
     const top = P.woman ? [
       // (up inside the body, clear of its lower edge)
-      H(0, 0.24, 0.02, 0.14, 0.105), H(0, 0.1, 0.018, 0.155, 0.118), H(0, 0.04, 0.018, 0.185, 0.145), H(0, 0.0, 0.018, 0.205, 0.16),
+      H(0, 0.24, 0.016, 0.128, 0.094), H(0, 0.12, 0.016, 0.152, 0.114), H(0, 0.04, 0.018, 0.185, 0.145), H(0, 0.0, 0.018, 0.205, 0.16),
     ] : K.SKIRT.slice(0, 4).map(function (r) { return R(0, r.at[1], r.at[2] + (g - 1) * 0.1, r.w * g, r.h * g); });
     const hem = { knee: -0.44, calf: -0.62, ankle: -0.8 }[P.length || "knee"];
     const out = top.slice();
@@ -92,7 +171,46 @@
     return out;
   }
   // The linen smock showing under a hitched-up kirtle.
+  // The thigh: the farmer's, its top lower and slimmer, well inside the
+  // skirt at the hips (its corners showed through behind).
+  const THIGH = [
+    R(0.088, 0.925, 0, 0.074, 0.078),
+    R(0.1, 0.74, 0.008, 0.086, 0.09),
+    R(0.1, 0.56, 0.014, 0.07, 0.074),
+    R(0.1, 0.47, 0.012, 0.062, 0.066),
+    R(0.1, 0.43, 0.01, 0.056, 0.06),
+  ];
+  // The shin: the farmer's, slimmer at the ankle, so the shoe closes round it.
+  const SHIN = [
+    R(0.1, 0.54, 0.012, 0.052, 0.056),  // inside the thigh
+    R(0.1, 0.47, 0.012, 0.064, 0.068),  // knee
+    R(0.1, 0.36, -0.012, 0.064, 0.072), // calf
+    R(0.1, 0.1, 0.0, 0.036, 0.04),      // ankle
+    R(0.1, 0.05, 0.0, 0.031, 0.033),    // inside the shoe
+  ];
   const SMOCK = [H(0, -0.45, 0.016, 0.24, 0.2), H(0, -0.6, 0.016, 0.262, 0.222), H(0, -0.8, 0.016, 0.275, 0.24)];
+
+  // Where the front of the skirt is, x across at height y (over the
+  // hips): its eight-sided rings have a flat front and flat sides, and
+  // flat faces slanting between them.
+  function skirtRing(S, y) {
+    let i = 0;
+    while (i < S.length - 2 && S[i + 1].at[1] - HIP > y) i++;
+    const a = S[i], b = S[i + 1], t = Game.clamp((a.at[1] - HIP - y) / (a.at[1] - b.at[1]), 0, 1);
+    return { z: Game.lerp(a.at[2], b.at[2], t), w: Game.lerp(a.w, b.w, t), h: Game.lerp(a.h, b.h, t) };
+  }
+  const C1 = Math.cos(Math.PI / 8), C3 = Math.cos(3 * Math.PI / 8);
+  function onSkirt(S, x, y) {
+    const r = skirtRing(S, y), ax = Math.abs(x);
+    if (ax <= C3 * r.w) return r.z + C1 * r.h;
+    return r.z + C1 * r.h - (ax - C3 * r.w) / ((C1 - C3) * r.w) * (C1 - C3) * r.h;
+  }
+  // How far round (about y) the skirt's face there is turned.
+  function skirtFacing(S, x, y) {
+    const r = skirtRing(S, y);
+    if (Math.abs(x) <= C3 * r.w) return 0;
+    return Math.sign(x) * Math.atan2(r.h, r.w);
+  }
 
   // ---- Heads ---------------------------------------------------------------
   // A block of a head, in profile one wedge: the forehead slopes
@@ -263,7 +381,7 @@
 
   function paint(P) {
     const id = P.id, C = P.cote, HEADR = headOf(P);
-    const T = torsoOf(P), S = skirtOf(P);
+    const T = torsoOf(P), S = skirtOf(P), ARM = armOf(P);
     const body = P.shirtOnly ? ["pale", 0.36] : C;
     // ---- The body -------------------------------------------------------
     tex(id + "Torso", 192, 128, function (w, h) {
@@ -294,17 +412,20 @@
             if (y - low < 2 * dy) v[1] -= 0.08;                           // its point, below
             return v;
           }
-          if (y < low && low - y < 2 * dy) return [body[0], body[1] - 0.15]; // its shadow
+          if (y < low && low - y < 2 * dy) { const v = y > capeY(a) ? cape(x, row, 0.9) : [body[0], body[1]]; v[1] -= 0.15; return v; } // its shadow
         }
-        // The veil's fall down the back.
-        if (veil && back < 1.15) {
-          const half = 0.55 + (0.58 - y) * 3.2, bottom = 0.41 - 0.025 * (1 - (back / 1.15) * (back / 1.15));
+        // The veil's fall down the back: from the nape over the shoulder
+        // blades, its hem curving lower in the middle.
+        if (veil && back < 1.2) {
+          const half = Math.min(1.05, 0.62 + (0.58 - y) * 2.6), e = back / half, bottom = 0.355 + 0.075 * e * e;
           if (back < half && y > bottom) {
             const v = veil(x, row, 1.1);
-            if (half - back < 0.08 || y - bottom < 2 * dy) v[1] -= 0.09;  // its hem
+            if ((half - back) * w / TAU < 1.5 || y - bottom < 2 * dy) v[1] -= 0.09;  // its hem
+            else if ((half - back) * w / TAU < 2.5 && row % 3 === 0) v[1] += 0.05;   // stitched
             return v;
           }
-          if (y < bottom && bottom - y < 2.5 * dy && back < half) return [body[0], body[1] - 0.16];
+          if (y < bottom && bottom - y < 2.5 * dy && back < half) return [body[0], body[1] - 0.16]; // its shadow
+          if (back > half && back - half < 0.06 && y > bottom) return [body[0], body[1] - 0.1];
         }
         if (cape) {
           const v = capeOver(P, cape, x, row, y, a, dy, body);
@@ -313,7 +434,7 @@
             return v;
           }
         }
-        let v = c(x, row, 0.8)[1];
+        let v = c(x, row, 0.55)[1];
         const r = body[0];
         // The neck's hem: a band, stitches under it.
         if (k < cut + 0.09) v -= 0.12;
@@ -362,10 +483,10 @@
             return [P.patch[2], P.patch[3] + (hash(x, row, 9) - 0.5) * 0.06 + ((x + row) % 4 < 2 ? 0.02 : -0.02)];
           }
         }
-        if (P.woman && k > 2.4 && k < 3.6) v += 0.03 * Math.cos((k - 3) * 3); // the bust caught by light
+        if (P.woman && k > 3.4 && k < 4.6) v += 0.03 * Math.cos((k - 4) * 3); // the bust caught by light
         if (side > 1.3 && side < 1.85 && y > 0.36 && y < 0.46) v -= 0.06;        // under the arms
-        // Bunched over the belt: blousing folds, darker.
-        if (y < 0.2) {
+        // Bunched over the belt: blousing folds, darker (a man's cote).
+        if (y < 0.2 && !P.woman) {
           v -= 0.16 * Math.min(1, (0.2 - y) / 0.07);
           if (row % 5 === 0 && hash(x >> 3, row, 5) > 0.35) v -= 0.07;
         }
@@ -439,7 +560,7 @@
         if (up < 1.2) return [body[0], body[1] - 0.22];
         if (up < 3.2) v -= 0.06;
         else if (up < 4.2 && x % 3 === 0) v += 0.06;
-        if (y < hemY + 0.12 && hash(x >> 1, row, 4 + P.seed) < (hemY + 0.12 - y) * 5) return ["mud", 0.28 + hash(x, row, 3) * 0.1];
+        if (y < hemY + 0.1 && hash(x >> 2, row >> 1, 4 + P.seed) < (hemY + 0.1 - y) * 4) return ["mud", 0.34 + hash(x, row, 3) * 0.08];
         return [body[0], v];
       };
     });
@@ -449,7 +570,7 @@
         const y = along(row, h) - HIP;
         if (y < -0.785) return ["pale", 0.14];
         if (y < -0.765 && x % 3 === 0) return ["pale", 0.4];
-        if (y < -0.7 && hash(x >> 1, row, 6) < 0.15) return ["mud", 0.3];
+        if (y < -0.72 && hash(x >> 2, row >> 1, 6) < (-0.72 - y) * 4) return ["mud", 0.3 + hash(x, row, 2) * 0.06];
         return c(x, row, 0.9);
       };
     });
@@ -459,7 +580,7 @@
     tex(id + "Upper", 64, 96, function (w, h) {
       const c = wool(body[0], body[1], w, h, P.seed + 9, { folds: 8, foldRows: 4 });
       const cape = P.gugel ? wool(P.hood[0], P.hood[1], w, h, P.seed + 33, { folds: 10 }) : null;
-      const along = yAlong(K.UPPER), dy = (along(0, h) - along(h - 1, h)) / h;
+      const along = yAlong(ARM.upper), dy = (along(0, h) - along(h - 1, h)) / h;
       return function (x, row) {
         const y = along(row, h) - HIP, ang = sleeveAngle(x, w);
         if (cape) { const v = capeOver(P, cape, x, row, y, Math.PI / 2, dy, body); if (v) return v; }
@@ -472,29 +593,49 @@
     });
     tex(id + "Fore", 64, 128, function (w, h) {
       const c = wool(body[0], body[1], w, h, P.seed + 11, { folds: 8, foldRows: 5 });
-      const shirt = wool("pale", 0.36, w, h, P.seed + 12, { folds: 8, weave: 0.5 }), at = ringAt(K.FORE);
+      const shirt = wool("pale", 0.36, w, h, P.seed + 12, { folds: 8, weave: 0.5 }), at = ringAt(ARM.fore), along = yAlong(ARM.fore);
+      const dy = (along(0, h) - along(h - 1, h)) / h, end = ARM.fore[ARM.fore.length - 1].at[1] - HIP;
       return function (x, row) {
-        const k = at(row, h), ang = sleeveAngle(x, w), d = round(ang, Math.PI, w);
+        const k = at(row, h), y = along(row, h) - HIP, ang = sleeveAngle(x, w), d = round(ang, Math.PI, w);
         if (P.sleeves === "rolled") {
           if (k < 0.85) return c(x, row, 0.4);
           if (k < 2) { // the turned-back cuff: rolls of linen
             const roll = (k - 0.85) * 9;
             return ["pale", 0.36 + (roll % 3 < 1 ? -0.14 : roll % 3 < 2 ? 0.05 : -0.02) + (hash(x, row, 7) - 0.5) * 0.04];
           }
-          if (k < 3) return ["pale", 0.18];
+          if (k < 2.6) return ["pale", 0.2];
           const v = shirt(x, row, 0.5);
-          if (k < 3.12 || k > 3.9) v[1] -= 0.1;
+          if (y - end < 2.5 * dy) v[1] -= 0.1; // its hem at the wrist
           return v;
         }
         // Close to the wrist: buttoned up the back seam (the better off), a cuff.
         let v = c(x, row, 0.5)[1];
-        if (P.buttons && k > 3.1 && d < 1.6) return row % 3 === 0 ? [P.buttons[0], P.buttons[1]] : [body[0], v - 0.18];
+        const up = (y - end) / dy; // pixels up from the sleeve's end
+        if (P.buttons && y < 0.07 && up > 4 && d < 1.6) return row % 3 === 0 ? [P.buttons[0], P.buttons[1]] : [body[0], v - 0.18];
         v = seam(d, row, v);
-        if (k > 1.2 && k < 2.6 && row % 9 === 0) v -= 0.12;
-        if (k > 3.82) v -= 0.12;
-        else if (k > 3.74 && x % 3 === 0) v += 0.06;
-        if (k > 3.3 && hash(x, row, 21) < 0.1) v -= 0.08; // grubby at the wrist
+        if (y > 0.09 && y < 0.17 && row % 9 === 0) v -= 0.12; // creased at the elbow
+        if (up < 2) v -= 0.12;                                 // the turned hem
+        else if (up < 3 && x % 3 === 0) v += 0.06;
+        if (y < 0.02 && hash(x, row, 21) < 0.1) v -= 0.08;     // grubby at the wrist
         return [body[0], v];
+      };
+    });
+    // The hand: the back and palm, knuckles, the fingers apart, nails.
+    tex(id + "Hand", 32, 48, function (w, h) {
+      const n = noise(w, h, 4, 6, P.seed + 19), at = ringAt(ARM.hand);
+      return function (x, row) {
+        const k = at(row, h), a = x / w * TAU, side = Math.abs(Math.sin(a)); // 1 on the palm and the back
+        let v = P.skin + 0.03 + (n(x, row) - 0.5) * 0.06;
+        if (k < 1.05) return ["skin", v - 0.08];                   // in the cuff's shadow
+        if (side < 0.6) v -= 0.05;                                 // its edges, in shade
+        if (k > 2.8 && k < 3.15 && side > 0.6) v += 0.05;          // the knuckles, lit
+        if (k > 3.15 && side > 0.6) {                               // the fingers
+          const f = ((Math.cos(a) * 0.5 + 0.5) * 4) % 1;
+          if (f < 0.16) v -= 0.14;
+          if (k > 4.6) v += 0.04;                                   // the nails
+        }
+        if (P.old && hash(x, row, 23) < 0.1) v -= 0.06;            // spots of age
+        return ["skin", v];
       };
     });
     // ---- Legs ------------------------------------------------------------------
@@ -502,7 +643,7 @@
     // braies and bare shins on a haymaker.
     tex(id + "Thigh", 48, 96, function (w, h) {
       const c = P.shirtOnly ? wool("pale", 0.32, w, h, P.seed + 13, { folds: 6, foldRows: 5, weave: 0.5 }) : wool(P.hose[0], P.hose[1], w, h, P.seed + 13, { folds: 5, weave: 0.7 });
-      const along = yAlong(K.THIGH);
+      const along = yAlong(THIGH);
       return function (x, row) {
         const y = along(row, h), ang = x / w * TAU;
         const v = c(x, row, P.shirtOnly ? 1 : 0.4);
@@ -512,7 +653,7 @@
       };
     });
     tex(id + "Shin", 48, 96, function (w, h) {
-      const c = wool(P.hose[0], P.hose[1], w, h, P.seed + 14, { folds: 5, foldRows: 6, weave: 0.7 }), along = yAlong(K.SHIN), n = noise(w, h, 3, 6, P.seed + 15);
+      const c = wool(P.hose[0], P.hose[1], w, h, P.seed + 14, { folds: 5, foldRows: 6, weave: 0.7 }), along = yAlong(SHIN), n = noise(w, h, 3, 6, P.seed + 15);
       return function (x, row) {
         const y = along(row, h), ang = x / w * TAU, frontD = round(ang, Math.PI / 2, w);
         if (P.bareShins) {
@@ -700,22 +841,34 @@
   // ---- Building one ----------------------------------------------------------
   function build(P) {
     const id = P.id, T = torsoOf(P), S = skirtOf(P), HEADR = headOf(P), k = P.headK;
-    const armK = P.woman ? 0.88 : 1 + ((P.girth || 1) - 1) * 0.5;
+    const ARM = armOf(P);
     return function (r) {
       r.part("hips", null, J.hips, function (b) {
         b.loft(id + "Skirt", S, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: true });
         if (P.hitched) b.loft(id + "Smock", SMOCK, SIDES, { fit: true, start: true, end: true, turn: TURN });
-        if (P.pouch) b.at(-0.16 * (P.woman ? 0.92 : P.girth || 1), HIP + 0.06, 0.12, { y: -0.75, z: 0.12 }, function () {
-          b.loft(id + "Pouch", [R(0, 0.03, 0, 0.045, 0.02), R(0, -0.035, 0.006, 0.052, 0.028), R(0, -0.09, 0, 0.038, 0.02)], 6, { fit: true, start: true, end: true });
+        // Things hung from the belt lie on the skirt: each is set on its
+        // surface where it hangs (onSkirt), tilted out as the skirt flares
+        // and turned to face as the skirt's side does.
+        const hang = function (x, top, bottom, depth, fn) {
+          const z0 = onSkirt(S, x, top), z1 = onSkirt(S, x, bottom);
+          b.at(x, HIP + top, z0 + depth, { x: -Math.atan2(z1 - z0, top - bottom), y: skirtFacing(S, x, top) }, fn);
+        };
+        const g = P.woman ? 1 : P.girth || 1;
+        if (P.pouch) hang(-0.15 * g, 0.075, -0.06, 0.016, function () {
+          b.loft(id + "Pouch", [R(0, 0.01, 0, 0.04, 0.014), R(0, -0.05, 0.004, 0.05, 0.024), R(0, -0.1, 0.002, 0.036, 0.016)], 6, { fit: true, start: true, end: true });
         });
-        if (P.knife) b.at(0.15 * (P.girth || 1), HIP + 0.05, 0.11, { y: 0.7, z: -0.25 }, function () {
-          b.box(id + "Pouch", 0.035, 0.05, 0.022, 0, 0.0, 0);                       // the handle
-          b.box("pzSheath", 0.03, 0.17, 0.016, 0, -0.11, 0, { taper: 0.5 });       // the sheath
+        // A knife in its sheath, the grip standing out of it over the belt.
+        if (P.knife) hang(0.13 * g, 0.05, -0.12, 0.014, function () {
+          b.at(0, 0, 0, { z: 0.16 }, function () {
+            b.box(id + "Pouch", 0.026, 0.048, 0.02, 0, 0.0, 0);                       // the grip
+            b.loft("pzSheath", [R(0, 0.004, 0, 0.017, 0.01), R(0, -0.06, 0, 0.015, 0.009), R(0, -0.15, 0, 0.006, 0.006)], 4, { start: true, end: true, turn: 0.5 });
+          });
         });
-        if (P.keys) b.at(0.1, HIP + 0.03, 0.182, 0, function () { // hung from the girdle, clear of the skirt
-          b.box("pzIron", 0.006, 0.14, 0.006, 0, -0.05, 0);
-          b.box("pzIron", 0.035, 0.012, 0.004, 0.012, -0.13, 0);
-          b.box("pzIron", 0.03, 0.012, 0.004, -0.01, -0.11, 0.01);
+        // Keys on a ring hung from the girdle.
+        if (P.keys) hang(0.06, 0.07, -0.07, 0.004, function () {
+          b.box("pzIron", 0.006, 0.14, 0.006, 0, -0.14, 0);
+          b.box("pzIron", 0.035, 0.012, 0.004, 0.012, -0.14, 0);
+          b.box("pzIron", 0.03, 0.012, 0.004, -0.01, -0.118, 0);
         });
       });
       r.part("torso", "hips", J.torso, function (b) {
@@ -781,29 +934,24 @@
       [["L", 1], ["R", -1]].forEach(function (e) {
         const n = e[0], s = e[1];
         r.part("arm" + n, "torso", at3(J.shoulder, s), function (b) {
-          b.loft(id + "Upper", mirror(K.UPPER, s, armK), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
+          b.loft(id + "Upper", mirror(ARM.upper, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
         });
         r.part("fore" + n, "arm" + n, at3(J.elbow, s), function (b) {
-          b.loft(id + "Fore", mirror(K.FORE, s, armK), 6, { fit: true, start: id + "Upper", end: true, side: [0, 0, 1] });
+          b.loft(id + "Fore", mirror(ARM.fore, s), 6, { fit: true, start: id + "Upper", end: true, side: [0, 0, 1] });
         });
+        // The hand, in the face's skin: open, hanging from the cuff.
         r.part("hand" + n, "fore" + n, at3(K.WRIST, s), function (b) {
-          b.at(s * K.FIST[0], K.FIST[1], K.FIST[2], { x: -Math.PI / 2, y: -s * Math.PI / 2 }, function () {
-            b.tinted(0.68 * (P.woman ? 0.92 : 1), function () { Game.drawFist(b, -s, true); });
-          });
+          b.loft(id + "Hand", mirror(ARM.hand, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
+          b.loft(id + "Hand", mirror(ARM.thumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
-          b.loft(id + "Thigh", mirror(K.THIGH, s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true });
+          b.loft(id + "Thigh", mirror(THIGH, s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true });
         });
         r.part("shin" + n, "thigh" + n, at3(J.knee, s), function (b) {
-          b.loft(id + "Shin", mirror(K.SHIN, s, P.woman ? 0.9 : 1), 6, { fit: true, start: true, end: true });
+          b.loft(id + "Shin", mirror(SHIN, s, P.woman ? 0.9 : 1), 6, { fit: true, start: true, end: true });
         });
         r.part("foot" + n, "shin" + n, at3(J.ankle, s), function (b) {
-          const x = s * 0.1, f = P.woman ? 0.9 : 1;
-          b.loft(id + "Shoe", [
-            R(x, 0.048, -0.078 * f, 0.03 * f, 0.03), R(x, 0.056, -0.058 * f, 0.053 * f, 0.056),
-            R(x, 0.05, 0.05 * f, 0.057 * f, 0.05), R(x + s * 0.004, 0.036, 0.145 * f, 0.047 * f, 0.035),
-            R(x + s * 0.008, 0.028, 0.195 * f, 0.022 * f, 0.02),
-          ], 6, { fit: true, start: true, end: true });
+          b.loft(id + "Shoe", shoeOf(P, s * 0.1, s), 8, { fit: true, start: true, end: true, turn: 0.5 });
         });
       });
     };
