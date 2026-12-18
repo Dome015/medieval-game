@@ -169,39 +169,303 @@
       return ring;
     });
   }
-  // A shell round the head (hood, coif, veil...): the head's rings grown,
-  // and over `open` (the y range of the face, unscaled) the front
-  // corners drawn back inside the head, so the face shows. `more`: rings
-  // that carry on below (throat, cape, drape), in head space.
-  function shellOf(P, grow, add, open, more, from, to) {
-    const k = P.headK, out = [], head = headOf(P);
-    head.forEach(function (r, i) {
-      if (i < (from || 0) || i > (to == null ? head.length - 1 : to)) return;
-      const w = r.w * grow + add, h = r.h * grow + add, y = faceY(r.at[1] / k);
-      const ring = R(0, r.at[1] + (i === 0 ? add * 0.8 : 0), r.at[2], w, h);
-      if (open && y <= open[0] && y >= open[1]) {
-        const f = 0.84 * r.h / h;
-        ring.shape = function (a) { const s = Math.sin(a); return s > 0.99 ? f : s > 0.7 ? f * 0.97 : 1; };
-      } else ring.shape = i >= 5 ? r.shape : r.plain; // down to the chin, the face's own shape
-      out.push(ring);
+  // ---- Headwear ----------------------------------------------------------------
+  // Built over the head's own corners: eight round it (j, at j * 45
+  // degrees from across: 2 the front, 6 the back), read off headOf at any
+  // height, so headwear hugs whatever head it is given and follows it
+  // when the head changes. A ring of headwear is eight points. A face
+  // opening is made in a ring by setting its front corner deep inside the
+  // head and the corners either side on the opening's rim, just off the
+  // head: the cloth turns in there round the face, and the turn shows as
+  // its edge (a lining, a hem). Above and below the opening a closed ring
+  // a few millimetres away makes a straight edge across the forehead and
+  // under the chin. Every piece is closed, its ends capped inside the
+  // head or the body.
+  function gauge(P) {
+    const HR = headOf(P), k = P.headK, zc = HR[0].at[2];
+    const C = HR.map(function (r) {
+      const out = [];
+      for (let j = 0; j < 8; j++) {
+        const a = j / 8 * TAU;
+        if (r.pts) out.push([r.pts[j][0], r.pts[j][1]]);
+        else { const f = r.shape ? r.shape(a) : 1; out.push([Math.cos(a) * r.w * f, Math.sin(a) * r.h * f]); }
+      }
+      return out;
     });
-    return out.concat(more || []);
+    // The head's corner j at height y: [across, ahead of its middle].
+    function corner(j, y) {
+      j = ((j % 8) + 8) % 8;
+      if (y >= HR[0].at[1]) return C[0][j];
+      for (let i = 0; i + 1 < HR.length; i++) {
+        const y0 = HR[i].at[1], y1 = HR[i + 1].at[1];
+        if (y >= y1) {
+          const t = (y0 - y) / (y0 - y1);
+          return [Game.lerp(C[i][j][0], C[i + 1][j][0], t), Game.lerp(C[i][j][1], C[i + 1][j][1], t)];
+        }
+      }
+      return C[C.length - 1][j];
+    }
+    const G = {
+      k: k, zc: zc, top: HR[0].at[1], y: function (i) { return HR[i].at[1]; }, last: HR.length - 1,
+      // A height on the face, as the pictures give it, as built.
+      Y: function (fy) { return longer(fy) * k; },
+      // Corner j at height y (the head's there, or at height `from`),
+      // `out` metres off it, away from the head's middle.
+      at: function (j, y, out, from) {
+        const c = corner(j, from == null ? y : from), l = Math.hypot(c[0], c[1]) || 1;
+        return [c[0] * (1 + out / l), y, zc + c[1] * (1 + out / l)];
+      },
+      // ... or s of the way out from the middle: inside the head for s < 1.
+      inside: function (j, y, s, from) {
+        const c = corner(j, from == null ? y : from);
+        return [c[0] * s, y, zc + c[1] * s];
+      },
+      // All eight `out` off the head; f(j, point) may put one elsewhere.
+      ring: function (y, out, f, from) {
+        const r = [];
+        for (let j = 0; j < 8; j++) { const p = G.at(j, y, out, from); r.push((f && f(j, p)) || p); }
+        return r;
+      },
+      // Open over the face: the corners beside it on the rim (`rim` off
+      // the head, brought `fwd` forward), the front one deep inside.
+      open: function (y, out, rim, fwd, f, from) {
+        return G.ring(y, out, function (j, p) {
+          if (j === 2) return G.inside(2, y, 0.25, from);
+          if (j === 1 || j === 3) { const q = G.at(j, y, rim, from); q[2] += fwd || 0; return q; }
+          return f && f(j, p);
+        }, from);
+      },
+      // Drawn in under itself: every corner inside the head (or the neck).
+      tuck: function (y, s, from) {
+        return G.ring(y, 0, function (j) { return G.inside(j, y, j === 2 ? 0.25 : s, from); });
+      },
+    };
+    return G;
   }
-  // The gugel's hood in one piece: from its point, up and behind the
-  // crown, round the head and the face, closed under the chin, its neck
-  // tucked down into the body (the cape is painted on the shoulders).
+  // Eight corners on an oval (below the head: a throat, a cape).
+  const oval = function (y, w, h, z, f) {
+    const r = [];
+    for (let j = 0; j < 8; j++) {
+      const a = j / 8 * TAU, p = [Math.cos(a) * w, y, z + Math.sin(a) * h];
+      r.push((f && f(j, p)) || p);
+    }
+    return r;
+  };
+  // Rings of points to a closed surface, top ring first, corners round
+  // from across through the front, the picture fitted (u round, v down,
+  // one band of it to each pair of rings), each face in four triangles
+  // round its middle so the facets fall the same on both sides; ends
+  // capped (`start`, `end`) in the colours of their edge.
+  function sheet(b, tex, rings, o) {
+    o = o || {};
+    const n = rings[0].length, m = rings.length, P3 = function (p) { return V(p[0], p[1], p[2]); };
+    for (let k = 0; k + 1 < m; k++) {
+      const v0 = k / (m - 1), v1 = (k + 1) / (m - 1);
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n, u0 = i / n, u1 = (i + 1) / n;
+        const p = [rings[k][i], rings[k][i1], rings[k + 1][i1], rings[k + 1][i]].map(P3);
+        const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        const c = p[0].clone().add(p[1]).add(p[2]).add(p[3]).multiplyScalar(0.25), cu = [(u0 + u1) / 2, (v0 + v1) / 2];
+        for (let q = 0; q < 4; q++) {
+          if (p[q].distanceToSquared(p[(q + 1) % 4]) < 1e-10) continue; // a corner shared: no sliver
+          b.tri(tex, p[q], p[(q + 1) % 4], c, { uv: [uv[q], uv[(q + 1) % 4], cu] });
+        }
+      }
+    }
+    const cap = function (ring, v, outward) {
+      const c = ring.reduce(function (s, p) { return s.add(P3(p)); }, V(0, 0, 0)).multiplyScalar(1 / n);
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n, a = P3(ring[i]), bb = P3(ring[i1]), uv = [[i / n, v], [(i + 1) / n, v], [(i + 0.5) / n, v]];
+        if (outward) b.tri(tex, c, a, bb, { uv: [uv[2], uv[0], uv[1]] });
+        else b.tri(tex, c, bb, a, { uv: [uv[2], uv[1], uv[0]] });
+      }
+    };
+    if (o.start !== false) cap(rings[0], 0, false);
+    if (o.end !== false) cap(rings[m - 1], 1, true);
+  }
+
+  // The gugel's hood: a full crown, the face opening framed by its
+  // turned edge, closed under the chin, the throat, then out over the
+  // shoulders and down inside the body (the rest of the shoulder cape is
+  // painted on). `mark`: which rings the picture needs to know.
   function hoodRings(P) {
-    const k = P.headK, pt = P.point || 1;
-    return [
-      R(0, (0.3 + 0.02 * pt) * k, (-0.07 - 0.06 * pt) * k, 0.012, 0.012),
-      R(0, 0.288 * k, -0.045 * k, 0.07 * k, 0.085 * k),
-    ].concat(shellOf(P, 1.16, 0.008, [0.15, 0.042], [
-      R(0, -0.035, 0.004, 0.088, 0.095), R(0, -0.075, -0.008, 0.085, 0.08),
-    ], 1));
+    const G = gauge(P), o = 0.018, top = G.top, yA = G.Y(0.2), y7 = G.y(G.last);
+    const rings = [
+      G.ring(top + 0.028, 0, function (j) { return G.inside(j, top + 0.028, 0.62); }),
+      G.ring(top + 0.016, o * 0.8),
+      G.ring(G.y(1), o),
+      G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.004); }),
+      G.open(yA - 0.007, o, o + 0.002, 0.004),
+    ];
+    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.012) rings.push(G.open(G.y(i), o, o + 0.002, 0.004));
+    const mark = { brow: 3, chin: rings.length };
+    rings.push(G.ring(y7 - 0.012, o * 0.8, function (j) { if (j === 2) return G.at(2, y7 - 0.012, o * 0.7, y7); }, y7));
+    mark.throat = rings.length;
+    rings.push(oval(-0.015, 0.09, 0.09, -0.007));
+    rings.push(oval(-0.04, 0.17, 0.125, -0.022));
+    rings.push(oval(-0.07, 0.205, 0.14, -0.026));
+    rings.push(oval(-0.1, 0.165, 0.1, -0.028));
+    mark.n = rings.length;
+    return { rings: rings, mark: mark };
   }
-  // Open in front: a drape hanging behind (a veil), its front corners
-  // tucked away inside the body.
-  const openFront = function (f, d) { return function (a) { const s = Math.sin(a); return s > 0.99 ? f : s > 0.7 ? d : 1; }; };
+  // Its point, the liripipe: out of the back of the crown, over, and
+  // hanging straight down the back of the head to lie on the cape.
+  function pointRings(P) {
+    const G = gauge(P), top = G.top, back = G.at(6, G.y(1), 0.018)[2];
+    return [
+      R(0, top - 0.01, back + 0.04, 0.034, 0.03),       // up inside the hood
+      R(0, top + 0.012, back - 0.002, 0.034, 0.028),
+      R(0, top - 0.008, back - 0.026, 0.026, 0.022),    // over
+      R(0, G.y(4), back - 0.028, 0.02, 0.016),
+      R(0, 0.0, back - 0.02, 0.014, 0.012),
+      R(0, -0.045, back - 0.012, 0.007, 0.006),         // its end, on the cape
+    ];
+  }
+  // A linen coif: close over the crown, the ears and the nape, open from
+  // the brow down, its hem along the jaw (tied under the beard).
+  function coifRings(P) {
+    const G = gauge(P), o = 0.008, top = G.top, yA = G.Y(0.205), yH = G.y(5);
+    const rings = [
+      G.ring(top + 0.012, 0, function (j) { return G.inside(j, top + 0.012, 0.7); }),
+      G.ring(top + 0.003, o),
+      G.ring(G.y(1), o),
+      G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.002); }),
+      G.open(yA - 0.005, o, o, 0.002),
+    ];
+    for (let i = 2; i <= 4; i++) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002));
+    const mark = { brow: 3, hem: rings.length };
+    rings.push(G.open(yH, o, o, 0.002));
+    rings.push(G.tuck(yH - 0.006, 0.8));
+    mark.n = rings.length;
+    return { rings: rings, mark: mark };
+  }
+  // The wimple: from under the veil round the face, under the chin, down
+  // the throat and onto the breast, into the kirtle's neck.
+  function wimpleRings(P) {
+    const G = gauge(P), o = 0.007, yA = G.Y(0.2), y7 = G.y(G.last);
+    const rings = [
+      G.tuck(G.Y(0.236), 0.8),
+      G.ring(G.Y(0.224), o),
+      G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.002); }),
+      G.open(yA - 0.005, o, o, 0.002),
+    ];
+    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002));
+    const mark = { brow: 2, chin: rings.length };
+    rings.push(G.ring(y7 - 0.012, o, function (j) { if (j === 2) return G.at(2, y7 - 0.012, o + 0.006, y7); }, y7));
+    rings.push(oval(-0.015, 0.075, 0.078, -0.005));
+    rings.push(oval(-0.045, 0.112, 0.095, -0.012));
+    rings.push(oval(-0.075, 0.11, 0.075, -0.016));
+    mark.n = rings.length;
+    return { rings: rings, mark: mark };
+  }
+  // The veil over it: on the head, its edge across the brow above the
+  // wimple's, its sides falling straight from the temples past the
+  // cheeks, and behind straight down past the nape onto the shoulders,
+  // into the body (its fall down the back is painted there).
+  function veilRings(P) {
+    const G = gauge(P), o = 0.016, top = G.top, yA = G.Y(0.215), y4 = G.y(4);
+    const fall = function (y) { return Math.max(y, y4); };
+    const hang = function (y, out, s) {
+      const F = fall(y);
+      return G.ring(y, out, function (j, p) {
+        if (j === 2) return [0, y, G.zc];
+        if (j === 1 || j === 3) { const a = G.at(j === 1 ? 0 : 4, y, out, F), b = G.at(j, y, out, F); return [Game.lerp(a[0], b[0], 0.45), y, Game.lerp(a[2], b[2], 0.45)]; }
+        if (s) return [p[0] * s, y, G.zc + (p[2] - G.zc) * s];
+      }, F);
+    };
+    const rings = [
+      G.ring(top + 0.022, 0, function (j) { return G.inside(j, top + 0.022, 0.7); }),
+      G.ring(top + 0.006, o * 0.85),
+      G.ring(G.y(1), o),
+      G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.002); }),
+      hang(yA - 0.005, o),
+    ];
+    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.01) rings.push(hang(G.y(i), o));
+    rings.push(hang(-0.02, o, 1.02));
+    rings.push(hang(-0.06, 0, 0.8));
+    return { rings: rings, mark: { brow: 3, n: rings.length } };
+  }
+  // The Gebende: the barbette, a linen band from the crown down before
+  // the ears and under the chin, and behind it her hair gathered in a
+  // net, full at the nape; then the fillet on top.
+  function gebendeRings(P) {
+    const G = gauge(P), o = 0.006, top = G.top, yA = G.Y(0.205), y7 = G.y(G.last);
+    // How far the net stands off the head at the back, ring by ring (the knot of hair in it).
+    const bun = function (o5, o6) { return function (j, p) { if (j === 6) return G.at(6, p[1], o6); if (j === 5 || j === 7) return G.at(j, p[1], o5); }; };
+    const rings = [
+      G.ring(top + 0.01, 0, function (j) { return G.inside(j, top + 0.01, 0.7); }),
+      G.ring(top + 0.002, o),
+      G.ring(G.y(1), o),
+      G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.002); }),
+      G.open(yA - 0.005, o, o, 0.002),
+    ];
+    const back = { 2: [0.008, 0.01], 3: [0.012, 0.016], 4: [0.02, 0.026], 5: [0.024, 0.032], 6: [0.016, 0.024] };
+    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002, bun(back[i][0], back[i][1])));
+    const mark = { brow: 3, chin: rings.length };
+    rings.push(G.ring(y7 - 0.01, o, function (j) { if (j === 2) return G.at(2, y7 - 0.01, o + 0.004, y7); }, y7));
+    rings.push(G.tuck(y7 - 0.016, 0.62, y7));
+    mark.n = rings.length;
+    return { rings: rings, mark: mark };
+  }
+  // The fillet: a stiff linen band round the head over the barbette,
+  // a little wider at the top, pleated, closed by a flat top sunk inside
+  // its rim. Sixteen corners: the head's eight and one between each,
+  // stood out, so the pleats show in its outline.
+  function filletRings(P) {
+    const G = gauge(P), y0 = G.Y(0.215), y1 = G.top + 0.034;
+    const ring = function (y, out, flute, s) {
+      const r = [];
+      for (let j = 0; j < 8; j++) {
+        const a = G.at(j, y, out, y0), b = G.at(j + 1, y, out, y0);
+        const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, l = Math.hypot(mx, mz - G.zc);
+        r.push(a, [mx + mx / l * flute, y, mz + (mz - G.zc) / l * flute]);
+      }
+      return r.map(function (p) { return [p[0] * s, y, G.zc + (p[2] - G.zc) * s]; });
+    };
+    return [ring(y1 - 0.007, 0.02, 0.004, 0.86), ring(y1, 0.02, 0.006, 1), ring(y0, 0.015, 0.005, 1), ring(y0 + 0.004, 0, 0, 0.8)];
+  }
+  // A kerchief: over the head, its hem across the brow, over the ears
+  // and down behind them to the nape, where its ends are knotted. The
+  // hem's height at each corner (on the face, from the top ring down).
+  const KERCHIEF = [
+    [0.21, 0.19, 0.178, 0.168],   // across, over the ear
+    [0.215, 0.205, 0.197, 0.19],
+    [0.215, 0.21, 0.205, 0.2],    // the front
+    [0.215, 0.205, 0.197, 0.19],
+    [0.21, 0.19, 0.178, 0.168],
+    [0.2, 0.14, 0.095, 0.072],
+    [0.2, 0.14, 0.095, 0.045],    // the back, down to the nape
+    [0.2, 0.14, 0.095, 0.072],
+  ];
+  function kerchiefRings(P) {
+    const G = gauge(P), o = 0.008, top = G.top;
+    const rings = [
+      G.ring(top + 0.012, 0, function (j) { return G.inside(j, top + 0.012, 0.7); }),
+      G.ring(top + 0.003, o),
+      G.ring(G.y(1), o),
+    ];
+    for (let s = 0; s < 4; s++) rings.push(G.ring(0, o, function (j) { return G.at(j, G.Y(KERCHIEF[j][s]), o); }));
+    rings.push(G.ring(0, 0, function (j) { const y = G.Y(KERCHIEF[j][3]) - 0.005; return G.inside(j, y, j === 2 ? 0.5 : 0.8); }));
+    return { rings: rings, mark: { hem: rings.length - 2, n: rings.length } };
+  }
+  // The knot at the nape (centre, height and how far back), the ends hanging from it.
+  function knotAt(P) {
+    const G = gauge(P), y = G.Y(0.068);
+    return { y: y, z: G.at(6, y, 0.008)[2] - 0.006, G: G };
+  }
+  // A felt cap: a low dome, its edge rolled up into a thick brim over the brow.
+  function capRings(P) {
+    const G = gauge(P), top = G.top, yR = G.Y(0.222), yB = G.Y(0.196);
+    const rings = [
+      G.ring(top + 0.036, 0, function (j) { return G.inside(j, top + 0.036, 0.5); }),
+      G.ring(top + 0.024, 0.004),
+      G.ring(G.y(1) + 0.004, 0.013),
+      G.ring(yR, 0.024),
+      G.ring(yB, 0.021),
+      G.tuck(yB + 0.004, 0.8),
+    ];
+    return { rings: rings, mark: { roll: 3, n: rings.length } };
+  }
 
   // ---- Pictures ---------------------------------------------------------------
   // Painted as close as the hands (js/textures.js, "fistTop"): about
@@ -656,32 +920,154 @@
       };
     });
     // ---- Headwear cloth -----------------------------------------------------------
-    // The hood: seamed over the crown to its point, a turned hem round
-    // the face with the lining in shadow inside it.
-    if (P.gugel === true) tex(id + "Hood", 96, 128, function (w, h) {
-      const rings = hoodRings(P), c = wool(P.hood[0], P.hood[1], w, h, P.seed + 30, { folds: 12, foldRows: 6 }), at = ringAt(rings);
-      return function (x, row) {
-        const kk = at(row, h), i = Math.min(Math.floor(kk), rings.length - 2);
-        const y0 = Game.lerp(rings[i].at[1], rings[i + 1].at[1], kk - i) / P.headK, y = faceY(y0), a = fromFront(x, w), side = Math.abs(a);
-        const v = c(x, row, 0.9);
-        const open = kk > 3.4 && y > 0.02 && y < 0.16;
-        if (open && side < 0.95) { v[1] -= side < 0.8 ? 0.22 : 0.12; return v; } // the lining, the rim
-        if (open && side < 1.05 && row % 3 === 0) v[1] += 0.08;                   // stitched
-        v[1] = seam(round(a, Math.PI, w), row, v[1]);
-        if (y < 0.0 && hash(x >> 2, row, 5) > 0.5 && row % 4 < 2) v[1] -= 0.08;    // crumpled at the neck
+    // Painted to the rings they are built of: a band of the picture to
+    // each pair of rings (`mark` names the ones that matter: the brow,
+    // the chin, the hem), the eight corners round it, the front at a = 0.
+    const ringOf = function (row, h, n) { return (row + 0.5) / h * (n - 1); };
+    const RIM = Math.PI / 4; // the corners beside the face
+    // In and round a face opening (between rings `from` and `to`): 1 the
+    // turned edge, lit; 2 inside it, in its shadow; 3 the hem along it;
+    // 4 its stitches.
+    const faceEdge = function (kk, side, w, row, from, to) {
+      if (kk < from - 0.3 || kk > to + 1.3) return 0;
+      if (side < RIM) return kk > from && kk < to + 1 ? ((RIM - side) * w / TAU < 1.5 ? 1 : 2) : 3;
+      if (side < RIM + 0.09) return 3;
+      return side < RIM + 0.22 && row % 3 === 0 ? 4 : 0;
+    };
+    const edged = function (e, v, inside) {
+      if (e === 1) v[1] += 0.03;
+      else if (e === 2) v[1] -= inside;
+      else if (e === 3) v[1] -= 0.09;
+      else if (e === 4) v[1] += 0.06;
+      return v;
+    };
+    // The gugel's hood, its lining in the shadow of the face opening; and its point.
+    if (P.gugel === true) {
+      const M = hoodRings(P).mark;
+      tex(id + "Hood", 96, 128, function (w, h) {
+        const c = wool(P.hood[0], P.hood[1], w, h, P.seed + 30, { folds: 12, foldRows: 6 });
+        return function (x, row) {
+          const kk = ringOf(row, h, M.n), a = fromFront(x, w), side = Math.abs(a), v = c(x, row, 0.9);
+          const e = faceEdge(kk, side, w, row, M.brow, M.chin);
+          if (e) return edged(e, v, 0.22);
+          v[1] = seam(round(a, Math.PI, w), row, v[1]);                        // up the back to the point
+          if (kk < 2) v[1] = seam(round(a, 0, w), row, v[1]);                  // and over the crown
+          if (kk > M.throat - 0.6 && kk < M.throat + 0.6 && hash(x >> 2, row >> 1, 5) > 0.55) v[1] -= 0.07; // creased round the throat
+          if (kk > M.throat) v[1] -= 0.05 * Math.max(0, Math.cos(a * 4));      // falling in folds over the shoulders
+          return v;
+        };
+      });
+      tex(id + "Point", 32, 96, function (w, h) {
+        const c = wool(P.hood[0], P.hood[1], w, h, P.seed + 35, { folds: 5, foldRows: 6 });
+        return function (x, row) {
+          const v = c(x, row, 0.8);
+          v[1] = seam(round(x / w * TAU, Math.PI / 2, w), row, v[1]) - (row / h) * 0.04;
+          return v;
+        };
+      });
+    }
+    // Linen: fine, slubby, soft folds, yellowed in places.
+    const linen = function (name, M, seed, folds, paint) {
+      tex(name, 96, 128, function (w, h) {
+        const c = wool("pale", P.linen, w, h, P.seed + seed, { folds: folds, foldRows: 5, weave: 0.5 }), yel = noise(w, h, 3, 3, P.seed + seed + 3);
+        return function (x, row) {
+          const kk = ringOf(row, h, M.n), a = fromFront(x, w), side = Math.abs(a), v = c(x, row, 0.7);
+          v[1] -= (yel(x, row) - 0.5) * 0.08;
+          return paint(kk, a, side, x, row, v, w) || v;
+        };
+      });
+    };
+    // Along a hem at ring `at` (the cloth's last before it turns under): turned, stitched.
+    const hemAt = function (kk, at, row, x, v) {
+      if (kk > at + 0.75) v[1] -= 0.1;
+      else if (kk > at + 0.55 && x % 3 === 0) v[1] += 0.06;
+      return v;
+    };
+    const hw = P.headwear;
+    if (hw === "coif") {
+      const M = coifRings(P).mark;
+      linen(id + "Linen", M, 31, 10, function (kk, a, side, x, row, v, w) {
+        const e = faceEdge(kk, side, w, row, M.brow, M.hem);
+        if (e) return edged(e, v, 0.12);
+        if (kk > M.hem - 1) hemAt(kk, M.hem - 1, row, x, v);
+        v[1] = seam(round(a, Math.PI, w), row, v[1]);          // seamed front to back over the crown
+        if (kk < 3) v[1] = seam(round(a, 0, w), row, v[1]);
         return v;
-      };
-    });
-    // Linen: finer, slubby, soft folds, yellowed in places.
-    if (P.linen) tex(id + "Linen", 96, 128, function (w, h) {
-      const c = wool("pale", P.linen, w, h, P.seed + 31, { folds: 10, foldRows: 5, weave: 0.5 }), y0 = noise(w, h, 3, 3, P.seed + 34);
-      return function (x, row) {
-        const v = c(x, row, 0.7);
-        v[1] -= (y0(x, row) - 0.5) * 0.08;
-        if (x % 24 === 0) v[1] -= 0.05; // where it was folded in the chest
+      });
+    }
+    if (hw === "veil") {
+      const MW = wimpleRings(P).mark, MV = veilRings(P).mark;
+      linen(id + "Wimple", MW, 36, 12, function (kk, a, side, x, row, v, w) {
+        const e = faceEdge(kk, side, w, row, MW.brow, MW.chin);
+        if (e) return edged(e, v, 0.12);
+        if (kk > MW.chin + 0.5 && side < 1.2 && (x + (row >> 2)) % 9 === 0) v[1] -= 0.08; // drawn in folds under the chin
         return v;
-      };
-    });
+      });
+      linen(id + "Linen", MV, 31, 8, function (kk, a, side, x, row, v, w) {
+        const e = faceEdge(kk, side, w, row, MV.brow, MV.n);
+        if (e) return edged(e, v, 0.14);
+        if (kk > MV.brow + 1 && side > 2.2) v[1] -= 0.04 * Math.max(0, Math.cos(a * 8)); // falling in folds behind
+        if (kk > MV.brow - 0.4 && kk < MV.brow + 0.4 && side > 0.9 && side < 1.0) return ["iron", 0.55]; // a pin at the temple
+        return v;
+      });
+    }
+    if (hw === "gebende") {
+      const M = gebendeRings(P).mark;
+      const strand = noise(96, 128, 30, 4, P.seed + 37);
+      linen(id + "Linen", M, 31, 10, function (kk, a, side, x, row, v, w) {
+        const e = faceEdge(kk, side, w, row, M.brow, M.chin);
+        if (e) return edged(e, v, 0.12);
+        // Behind the barbette, the net over her hair: linen thread knotted in lozenges.
+        if (side > 2.0 && kk > M.brow - 0.6) {
+          if (side < 2.08) return ["bark", 0.3];                                       // its drawstring edge
+          const d1 = (x + row) % 6, d2 = (x - row + 600) % 6;
+          if (d1 === 0 && d2 === 0) return ["pale", 0.38];
+          if (d1 === 0 || d2 === 0) return ["pale", 0.26];
+          return [P.hair[0], P.hair[1] - 0.03 + (strand(x, row) - 0.5) * 0.16];
+        }
+        if (side > 1.9 && side <= 2.0) v[1] -= 0.08;                                    // the barbette's edge
+        return v;
+      });
+      // The fillet: stiff, pleated, crimped along its top edge.
+      tex(id + "Cap", 64, 32, function (w, h) {
+        const c = wool("pale", P.cap[1], w, h, P.seed + 32, { folds: 4, foldRows: 2, weave: 0.3 });
+        return function (x, row) {
+          const kk = ringOf(row, h, 4), v = c(x, row, 0.4);
+          if (kk < 1) { v[1] -= 0.1; return v; }                                       // the top, inside its rim
+          const pleat = (x * 16 / w) % 1;
+          v[1] += pleat < 0.2 ? 0.08 : pleat > 0.6 ? -0.07 : 0;
+          if (kk < 1.15) v[1] += x % 2 ? 0.08 : -0.06;                                 // crimped
+          if (kk > 1.9) v[1] -= 0.12;                                                  // its lower edge
+          return v;
+        };
+      });
+    }
+    if (hw === "kerchief") {
+      const M = kerchiefRings(P).mark;
+      linen(id + "Linen", M, 31, 9, function (kk, a, side, x, row, v, w) {
+        if (kk > M.hem - 1) hemAt(kk, M.hem - 1, row, x, v);
+        if (side > 2.7 && kk > 3) v[1] -= 0.05 * (kk - 3);                             // drawn tight to the knot
+        return v;
+      });
+      tex(id + "Knot", 24, 32, function (w, h) {
+        const c = wool("pale", P.linen, w, h, P.seed + 38, { folds: 5, foldRows: 4, weave: 0.5 });
+        return function (x, row) { const v = c(x, row, 1.2); if ((x + row) % 7 === 0) v[1] -= 0.1; return v; };
+      });
+    }
+    // A felt cap: fulled wool, no weave; the rolled brim lit along its top, dark under it.
+    if (hw === "cap") {
+      const M = capRings(P).mark;
+      tex(id + "Cap", 64, 64, function (w, h) {
+        const n = noise(w, h, 8, 6, P.seed + 32);
+        return function (x, row) {
+          const kk = ringOf(row, h, M.n);
+          let v = P.cap[1] + (n(x, row) - 0.5) * 0.1 + (hash(x, row, 7) - 0.5) * 0.05;
+          if (kk > M.roll - 0.5 && kk < M.roll + 0.2) v += 0.06;
+          else if (kk > M.roll + 0.8) v -= 0.08;
+          return [P.cap[0], v];
+        };
+      });
+    }
     // A plait: three strands crossing, seen as a chevron; the ribbon at its end.
     if (P.braids || P.headwear === "gebende") tex(id + "Braid", 24, 96, function (w, h) {
       return function (x, row) {
@@ -694,7 +1080,6 @@
       const strand = noise(w, h, 16, 2, P.seed + 23);
       return function (x, row) { return [P.beard[0], P.beard[1] + (strand(x, row) - 0.5) * 0.2 - row / h * 0.08 + (x % 2 ? -0.03 : 0.02)]; };
     });
-    if (P.cap) plain(id + "Cap", P.cap[0], P.cap[1], P.seed + 32, P.headwear === "gebende");
   }
 
   // ---- Building one ----------------------------------------------------------
