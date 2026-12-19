@@ -1512,8 +1512,8 @@
           const top = (side < EAR.front ? 0.17 : side < EAR.back + 0.1 ? 0.182 : 0.19) + ragged;
           // (down in front of the ear and under it to the jaw, so it meets
           // the beard with no bare skin between: the ear is painted first)
-          const from = 1.3; // (the sideburn's front edge: behind the eye, on the beard's back)
-          const foot = 0.05;
+          const from = 1.25; // (the sideburn's front edge: behind the eye, over the beard's back, no column of skin between)
+          const foot = side < 2.3 ? -1 : 0.05; // (under the jaw too, as far back as the neck)
           if (side > from && y > foot && y < top) return [hair[0], hv - (y > top - 0.01 ? 0.07 : 0) + (x % 2 ? -0.04 : 0.03)];
         } else if (P.hairStyle === "long") {
           // parted, drawn down over the temples and the ears to the braids
