@@ -395,7 +395,7 @@
       const full = new Uint8Array(w * h * 4);
       for (let y = 0; y < h; y++) full.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
       const levels = [{ w: w, h: h, data: full }];
-      while (!info.cutout && levels.length < COPIES) {
+      while (!info.cutout && !info.sharp && levels.length < COPIES) {
         const last = levels[levels.length - 1];
         if (last.w === 1 && last.h === 1) break;
         const lw = Math.max(1, Math.floor(w / (1 << levels.length))), lh = Math.max(1, Math.floor(h / (1 << levels.length)));

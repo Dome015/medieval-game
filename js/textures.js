@@ -116,8 +116,8 @@
     texture.magFilter = THREE.NearestFilter;
     // Hard pixels up close; pre-shrunk copies only stop distant
     // surfaces from boiling as you walk.
-    texture.minFilter = options.cutout ? THREE.NearestFilter : THREE.NearestMipmapNearestFilter;
-    texture.generateMipmaps = !options.cutout;
+    texture.minFilter = options.cutout || options.sharp ? THREE.NearestFilter : THREE.NearestMipmapNearestFilter;
+    texture.generateMipmaps = !options.cutout && !options.sharp;
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = options.cutout ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     texture.colorSpace = THREE.NoColorSpace;
@@ -126,6 +126,17 @@
     Game.textures[name] = texture;
     Game.textureInfo[name] = options;
   }
+
+  // No shrunk copies for a texture already made: for a thin band of one
+  // colour against another (a collar), which the averaged copies would
+  // smear into a third colour (white on red into pink) at a distance.
+  Game.sharpenTexture = function (name) {
+    const texture = Game.textures[name];
+    Game.textureInfo[name].sharp = true;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+  };
 
   // ---- Drawing helpers --------------------------------------------
   const rand = Game.rand;

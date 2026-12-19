@@ -1228,6 +1228,8 @@
         return [r, v];
       };
     });
+    // (no shrunk copies: they smear the white collar into the red, pink)
+    Game.sharpenTexture(id + "Torso");
     // ---- The skirt: belt or girdle, gores, apron, hem, mud ------------------
     tex(id + "Skirt", 192, 192, function (w, h) {
       const c = wool(body[0], body[1], w, h, P.seed + 1, { folds: 18, foldRows: 2, weave: P.shirtOnly ? 0.6 : 1 });
@@ -1802,10 +1804,9 @@
         if (P.headwear === "veil") sheetLow(b, id + "Linen", veilFall(P), { v: [SPLIT.fall, SPLIT.veil] });
         // The neck: slimmer than the farmer's, a woman's slimmer still.
         const nk = P.woman ? 0.78 : 0.86;
-        // (its foot drawn in steeply under the collar, well inside the body,
-        // so no skin can show through the collar's slope at low resolution)
-        const neck = [H(0, 0.56, 0.008, 0.03 * nk, 0.03 * nk), H(0, 0.6, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.635, 0.022, 0.049 * nk, 0.049 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)];
-        neck.splice(2, 1); // (straight from the collar into the head)
+        // From the collar's top (the body's top ring, just inside it) straight
+        // up into the head: none of it under the collar.
+        const neck = [H(0, P.woman ? 0.594 : 0.598, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)];
         b.loft(id + "Skin", neck, 6, { fit: true, start: true, end: true });
       });
       r.part("head", "torso", J.head, function (b) {
