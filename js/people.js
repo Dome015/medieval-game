@@ -1,12 +1,14 @@
 // ------------------------------------------------------------------
-// People in the world: for now farmers, who wander about near where
-// the map put them, stop now and then (and sometimes hoe the ground),
-// and turn their heads to look at you when you come close in front of
-// them. The model and its motion are in js/models/farmer.js; this file
-// only moves them.
+// People in the world: walkers (the farmer, js/models/farmer.js; any
+// rig with a def.walker, js/models/walker.js), who wander about near
+// where the map put them, stop now and then (and, if they have work,
+// as the farmer his hoeing, sometimes do it), and turn their heads to
+// look at you when you come close in front of them. Their models and
+// motion are in js/models; this file only moves them.
 //
 // Maps place them with "people": [{ id, x, z, rotY, name, kind }]
-// (rotY as for objects: 0 faces +z; kind "farmer", the only one yet).
+// (rotY as for objects: 0 faces +z; kind: the rig, "farmer" if none;
+// a kind not loaded on the page is left out).
 // The editor's Person tool (N) puts them down. See docs/map-format.md.
 // ------------------------------------------------------------------
 (function () {
@@ -55,9 +57,11 @@
 
   function Person(at, scene, seed) {
     this.at = at;
-    this.rig = Game.buildRig("farmer", seed);
+    this.rig = Game.buildRig(at.kind || "farmer", seed);
     scene.add(this.rig.root);
-    this.state = Game.farmerState();
+    this.walker = this.rig.def.walker;
+    this.canWork = !!this.rig.def.labAct; // (something to do while standing)
+    this.state = this.walker.state();
     this.x = at.x; this.z = at.z;
     this.heading = at.rotY || 0;
     this.home = { x: at.x, z: at.z };
@@ -104,7 +108,7 @@
         }
       }
       m.to = null;
-      m.mode = r < 0.85 ? "stand" : "work";
+      m.mode = r < 0.85 || !this.canWork ? "stand" : "work";
       m.left = m.mode === "work" ? 6 + Math.random() * 10 : 2 + Math.random() * 6;
     },
 
@@ -140,10 +144,10 @@
         const rel = wrapAngle(Math.atan2(dx, dz) - this.heading);
         if (d < SEE && d > 0.3 && Math.abs(rel) < SIGHT) s.look = rel; // + is to his left
       }
-      Game.farmerStep(s, dt);
+      this.walker.step(s, dt);
       this.place();
       // A new pose, with his place, only with each animation frame.
-      if (Game.time.tick) Game.farmerPose(this.rig, s);
+      if (Game.time.tick) this.rig.def.pose(this.rig, s);
     },
 
     collider: function () { return { type: "circle", x: this.x, z: this.z, r: RADIUS }; },
@@ -155,7 +159,8 @@
     // Called once the map is open.
     build: function (scene) {
       (Game.land.people || []).forEach(function (at, i) {
-        if ((at.kind || "farmer") !== "farmer") return;
+        const def = Game.rigs[at.kind || "farmer"];
+        if (!def || !def.walker) return;
         list.push(new Person(at, scene, 5300 + i * 11));
       });
     },

@@ -122,7 +122,7 @@
     H(0, 0.04, 0.02, 0.21, 0.164),    // 2 below the belt
     H(0, 0.0, 0.018, 0.214, 0.168),   // 3 hips
     // Corners down the skirt for the knees to push out, as they come
-    // forward (clothOverLegs, below).
+    // forward (Game.walker.cloth, js/models/walker.js).
     H(0, -0.15, 0.018, 0.232, 0.186), // 4
     H(0, -0.3, 0.017, 0.25, 0.204),   // 5
     H(0, -0.44, 0.016, 0.266, 0.222), // 6 hem
@@ -370,6 +370,13 @@
     label: "Farmer (Wat)", labRadius: 3, labTargetY: 0.95, crease: 35,
     labSpeeds: [["Stand", 0], ["Walk", 1.3], ["Run", 4]],
     labAct: "Work",
+    // Driven as every walker is (js/models/walker.js), with his hoe.
+    walker: {
+      state: function () { return Game.farmerState(); },
+      step: function (s, dt) { return Game.farmerStep(s, dt); },
+      pose: function (rig, s) { Game.farmerPose(rig, s); },
+      cycle: function (s) { return Game.farmerCycle(s); },
+    },
     build: function (r) {
       r.part("hips", null, J.hips, function (b) {
         b.loft("watSkirt", SKIRT, SIDES, { fit: true, start: true, end: true, turn: TURN });
@@ -452,81 +459,43 @@
   // contact sheets: see docs/rigs.md.
   const A = Game.anim;
   const WORK_FOR = 1.6;     // seconds for one stroke of the hoe
-  const LOOK_MAX = 1.1;     // radians the head turns either way (63 degrees)
-  const RUN_FROM = 2.2, RUN_BY = 1.4; // m/s: walk turns to run between these
-  // Running, each foot is down for this much of a stride: short, with
-  // both feet off the ground between steps, so a step on the ground is
-  // short too and he runs tall, not in a crouching lunge.
-  const RUN_DUTY = 0.3;
+  // (Strides, feet, legs, arm bending and the skirt are every walker's:
+  // js/models/walker.js. Here: the hoe, and how he works with it.)
+  const WK = function () { return Game.walker; }; // (loaded after this file)
+  let FB = null; // his body, for the walker's pieces
+  const body = function () {
+    return FB || (FB = Game.walker.body({ shoulder: J.shoulder, elbow: J.elbow, wrist: WRIST, fist: FIST,
+      skirts: [{ texture: "watSkirt", ys: SKIRT.map(function (r) { return r.at[1]; }) }] }));
+  };
 
   Game.farmerState = function () {
-    return {
-      speed: 0,       // m/s, set by whoever moves him
+    return Object.assign(WK().state(), {
       working: false, // set: hoe the ground while standing
-      look: 0,        // set: head turned this far, + to his left
-      ground: null,   // optional function (x, z) -> ground height, rig-local
-      phase: 0, workT: 0, work: 0, settle: 1, grip: 0, lookNow: 0, t: 0,
-    };
+      workT: 0, settle: 1, grip: 0,
+    });
   };
-
-  // Stride length (one cycle, both feet) at a speed: short enough that
-  // his legs reach the ground without the hips dropping much (they can't
-  // stretch). Running, he goes faster by quicker steps more than longer
-  // ones: the legs have to stay under the skirt.
-  // Under SLOW he steps at the same pace as at SLOW, the steps shorter:
-  // starting off or coming to a stop, the feet still keep to the ground.
-  const SLOW = 0.7;
-  const strideAt = function (v) {
-    const k = Math.max(v, SLOW);
-    return (0.75 + 0.27 * Math.min(k, 2) + 0.35 * Math.max(0, k - 2)) * Math.min(1, v / SLOW);
-  };
-  const cadence = function (v) { return Math.max(v, SLOW) / strideAt(Math.max(v, SLOW)); }; // strides a second
 
   // Moves him on by dt seconds. Returns the feet ("L", "R") that came
   // down in this step, for footfall sounds.
   Game.farmerStep = function (s, dt) {
-    const v = Math.abs(s.speed), moving = Game.clamp(v / 0.7, 0, 1);
-    const run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1), duty = Game.lerp(0.62, RUN_DUTY, run);
-    const before = s.phase;
-    s.t += dt;
-    // A foot on the ground is where its step says it should be by now, or
-    // the step is hurried along until it is: setting off, the foot he
-    // stood on came down when he wasn't moving, and would otherwise be
-    // dragged far behind him before its heel even began to lift, his
-    // legs splayed, his hips sinking and the skirt pushed out.
-    let hurry = 0;
-    if (s.feet && moving > 0) {
-      const stride = strideAt(v), lands = STEP_AT + stride * duty / 2;
-      s.feet.forEach(function (f, i) {
-        const u = A.wrap(s.phase + i * 0.5);
-        if (f.down && u < duty) hurry = Math.max(hurry, Game.clamp((lands - stride * u - f.flat - 0.02) / 0.04, 0, 1));
-      });
-    }
-    // (Not while he is still leaving off hoeing: the swing of the hoe
-    // coming down to rest goes with the step, and mustn't be rushed.)
-    s.phase += cadence(v) * dt * (1 + 2.5 * hurry * (1 - s.work));
-    // Hoeing: he takes it up at a steady pace and leaves it quickly (he
-    // may be running away). Whenever he isn't at it, the stroke settles
-    // back to the blade in the soil, so the hoe never has to turn the
-    // long way round from wherever it was to how he carries it.
-    const hoeing = s.working && moving < 0.05;
-    if (hoeing && s.work < 0.01) s.workT = 0; // a fresh start, from the blade in the soil
-    s.work = A.approach(s.work, hoeing ? 1 : 0, hoeing ? 1.4 : 1.6, dt);
-    s.settle = A.approach(s.settle, hoeing ? 0 : 1, 1.7, dt);
-    // The left hand takes the shaft, and the strokes start once it has it;
-    // leaving off, it lets go at once, as the hoe comes down to rest.
-    s.grip = A.approach(s.grip, hoeing && s.work > 0.5 ? 1 : 0, 1.5, dt);
-    if (hoeing && s.grip >= 1) s.workT += dt / WORK_FOR;
-    s.lookNow = A.follow(s.lookNow, Game.clamp(s.look, -LOOK_MAX, LOOK_MAX), 5, dt);
-    const landed = [];
-    if (moving > 0.3) {
-      // A foot lands when its own phase passes 0 (left) or 0.5 (right).
-      if (Math.floor(s.phase) > Math.floor(before)) landed.push("L");
-      if (Math.floor(s.phase + 0.5) > Math.floor(before + 0.5)) landed.push("R");
-    }
-    s.duty = duty;
-    stepFeet(s, dt, v, moving, run, duty);
-    return landed;
+    return WK().step(s, dt, {
+      // Hoeing: he takes it up at a steady pace and leaves it quickly (he
+      // may be running away). Whenever he isn't at it, the stroke settles
+      // back to the blade in the soil, so the hoe never has to turn the
+      // long way round from wherever it was to how he carries it.
+      between: function (s, moving) {
+        const hoeing = s.working && moving < 0.05;
+        if (hoeing && s.work < 0.01) s.workT = 0; // a fresh start, from the blade in the soil
+        s.work = A.approach(s.work, hoeing ? 1 : 0, hoeing ? 1.4 : 1.6, dt);
+        s.settle = A.approach(s.settle, hoeing ? 0 : 1, 1.7, dt);
+        // The left hand takes the shaft, and the strokes start once it has it;
+        // leaving off, it lets go at once, as the hoe comes down to rest.
+        s.grip = A.approach(s.grip, hoeing && s.work > 0.5 ? 1 : 0, 1.5, dt);
+        if (hoeing && s.grip >= 1) s.workT += dt / WORK_FOR;
+      },
+      // Where his feet stand: apart for hoeing.
+      home: function (s) { return [Game.lerp(0.03, 0.2, s.work), Game.lerp(-0.02, -0.14, s.work)]; },
+    });
   };
 
   // The stroke of the hoe: where his right hand is (rig space: up, ahead)
@@ -571,38 +540,11 @@
   const mirrorX = function (v, s) { return V(v.x * s, v.y, v.z); };
   // The left arm's, at rest; the right's are their mirror.
   const ARM_UP = sub(J.elbow, J.shoulder), ARM_LOW = sub(WRIST, J.elbow), HAND = sub(FIST, WRIST);
-  const L_UP = ARM_UP.length(), L_LOW = ARM_LOW.length();
   const GRIP_V = V(GRIP[0], GRIP[1], GRIP[2]);
   const OBLIQUE = 0.65; // radians: how far a shaft may slant across his fist
-  // The turn that takes the frame (a, b) onto (c, d): a onto c exactly,
-  // b as near d as it can go.
-  const frame = function (a, b) {
-    const x = a.clone().normalize(), y = b.clone().addScaledVector(x, -b.dot(x)).normalize();
-    return new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y));
-  };
-  const turnOnto = function (a, b, c, d) {
-    return new THREE.Quaternion().setFromRotationMatrix(frame(c, d).multiply(frame(a, b).transpose()));
-  };
-
   // Bends an arm (torso frame) so the wrist reaches `wrist`, the elbow
-  // towards `pole`. Returns the forearm's turn and direction.
-  function bendArm(arm, fore, s, wrist, pole) {
-    const S = arm.position;
-    const up = mirrorX(ARM_UP, s).normalize(), low = mirrorX(ARM_LOW, s).normalize();
-    const hinge0 = V(-1, 0, 0).addScaledVector(up, up.x).normalize(); // folds the forearm forward
-    const to = wrist.clone().sub(S), far = Math.max(to.length(), 1e-6);
-    const d = Game.clamp(far, Math.abs(L_UP - L_LOW) + 1e-3, L_UP + L_LOW - 1e-3);
-    const dir = to.multiplyScalar(1 / far);
-    const pp = pole.clone().addScaledVector(dir, -pole.dot(dir));
-    if (pp.lengthSq() < 1e-8) pp.set(0, 0, -1).addScaledVector(dir, -dir.z);
-    pp.normalize();
-    const a = Math.acos(Game.clamp((L_UP * L_UP + d * d - L_LOW * L_LOW) / (2 * L_UP * d), -1, 1));
-    const u = dir.clone().multiplyScalar(Math.cos(a)).addScaledVector(pp, Math.sin(a));
-    arm.quaternion.copy(turnOnto(up, hinge0, u, pp.clone().cross(dir)));
-    const f = dir.clone().multiplyScalar(d).sub(u.clone().multiplyScalar(L_UP)).normalize();
-    fore.quaternion.setFromUnitVectors(low, f.clone().applyQuaternion(arm.quaternion.clone().invert()));
-    return { q: arm.quaternion.clone().multiply(fore.quaternion), f: f };
-  }
+  // towards `pole` (js/models/walker.js).
+  function bendArm(arm, fore, s, wrist, pole) { return WK().bendArm(body(), arm, fore, s, wrist, pole); }
 
   // Puts an arm's fist at `fist` (torso frame). `along` (unit, or null):
   // the shaft it holds, from the blade towards the hands, to turn the
@@ -635,82 +577,6 @@
     hand.quaternion.copy(r.q.clone().invert().multiply(turn));
   }
 
-  // ---- Legs -------------------------------------------------------------------
-  const LEG_UP = Math.hypot(J.knee[1] - J.hip[1], J.knee[2] - J.hip[2]);
-  const LEG_LOW = Math.hypot(J.ankle[1] - J.knee[1], J.ankle[2] - J.knee[2]);
-  const REST_THIGH = Math.atan2(-(J.knee[2] - J.hip[2]), -(J.knee[1] - J.hip[1]));
-  const REST_SHIN = Math.atan2(-(J.ankle[2] - J.knee[2]), -(J.ankle[1] - J.knee[1]));
-  // The ankle's height; how far ahead of it, and how high, the toe the
-  // foot rolls over as the heel lifts.
-  const ANKLE = J.ankle[1], BALL = 0.18, BALL_Y = 0.006, HEEL = 0.075;
-  // The ankle for a foot whose ball is at z on the ground, the heel
-  // lifted by `pitch` (it rolls over the ball, which stays put).
-  function roll(z, pitch) {
-    const c = Math.cos(pitch), sn = Math.sin(pitch), up = ANKLE - BALL_Y;
-    return { y: up * c + BALL * sn - up, z: z + BALL + up * sn - BALL * c, pitch: pitch };
-  }
-  // The feet are kept in the state (s.feet), moved on by farmerStep: a
-  // foot on the ground stays where it is as the ground goes back under
-  // him (he walks on the spot; whoever moves him moves the ground), so it
-  // never skates, however his speed changes; a foot moves only in the
-  // air. Standing, the same steps (no longer than they need be) take
-  // each foot where it should stand: into the stance for hoeing, say.
-  // Each foot: ankle height above rest (y), ahead (z), pitch (+: toes
-  // down), and `flat`, where the ankle would be with the foot flat.
-  const STEP_AT = -0.03; // his steps are centred a little behind his hips
-  function stepFeet(s, dt, v, moving, run, duty) {
-    const half = strideAt(v) * duty / 2, swingT = (1 - duty) / cadence(v);
-    const lift = Game.lerp(0.075, 0.18, run) * moving, lifts = 0.5 * (1 - 0.4 * run) * moving;
-    const home = [Game.lerp(0.03, 0.2, s.work), Game.lerp(-0.02, -0.14, s.work)]; // where each stands
-    if (!s.feet) s.feet = home.map(function (z) { return { y: 0, z: z, pitch: 0, flat: z, down: true }; });
-    s.feet.forEach(function (f, i) {
-      const u = A.wrap(s.phase + i * 0.5);
-      if (u < duty) { // on the ground
-        // (Landed where the swing ended, some of this frame ago.)
-        if (!f.down) { f.down = true; f.flat = (f.to != null ? f.to : f.z) - v * u / cadence(v) + v * dt; }
-        f.flat -= v * dt;
-        const r = roll(f.flat, lifts * A.ease((u / duty - 0.62) / 0.38));
-        f.y = r.y; f.z = r.z; f.pitch = r.pitch;
-        return;
-      }
-      if (f.down) { // leaving the ground: from where the step on the ground ends
-        f.down = false;
-        f.to = null;
-        // (Where it was at the very moment it left: some of this frame
-        // has gone by since, which the swing below makes up.)
-        f.flat -= v * dt;
-        f.from = { flat: f.flat + v * swingT * (u - duty) / (1 - duty), pitch: lifts };
-      }
-      // Through the air to a long step ahead (or to where it stands),
-      // leaving and landing at the ground's speed, so the toe doesn't
-      // skid as it leaves nor the heel as it lands.
-      // (Running, the foot leaves and lands slower than the ground goes,
-      // or it would kick far back and reach far ahead, a lunge; it's in
-      // the air as it changes, so it doesn't skid.)
-      const w = (u - duty) / (1 - duty), w2 = w * w, w3 = w2 * w, m = -v * swingT * Game.lerp(1, 0.45, run);
-      // Where it lands: chosen as it goes, then held for the last of the
-      // step, so a change of pace can't drag it along as it comes down.
-      if (w < 0.6 || f.to == null) f.to = half + Game.lerp(home[i], STEP_AT, moving);
-      const to = f.to, from = f.from;
-      // (The track is the toe's, as on the ground, and the foot turns about
-      // the toe as the heel comes down: so the toe peels off the ground
-      // where it was, rather than being swept along it.)
-      const zt = (2 * w3 - 3 * w2 + 1) * from.flat + (w3 - 2 * w2 + w) * m + (3 * w2 - 2 * w3) * to + (w3 - w2) * m;
-      const up = Math.max(lift, Math.min(0.05, Math.abs(to - from.flat) * 0.6)); // a step, not a slide
-      const r = roll(zt, from.pitch * (1 - A.ease(w / 0.45)));
-      // Toe up a little, to land heel first (turned about the heel, so the
-      // heel doesn't dip to the ground before the foot lands).
-      const toeUp = 0.06 * moving * A.hump(Game.clamp((w - 0.45) / 0.55, 0, 1));
-      // (Its height falls steeply at the end: the foot is set down on its
-      // spot, not skimmed along the ground into it.)
-      // Running, the foot is highest early on (the heel kicked up behind,
-      // the leg folding), before the knee leads it forward.
-      const wy = Math.pow(w, Game.lerp(1, 0.7, run));
-      f.z = r.z; f.y = r.y + up * Math.pow(A.hump(wy), 0.6) + HEEL * Math.sin(toeUp);
-      f.pitch = r.pitch - toeUp;
-    });
-  }
-
   // ---- The hoe ------------------------------------------------------------------
   const SHAFT = 1.38; // the shaft's length, from the blade
   // Whether a point (torso frame) is in his body, or within `margin` of it.
@@ -730,14 +596,9 @@
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
   };
 
-  // How much of each way of being.
-  function weights(s) {
-    const v = Math.abs(s.speed), moving = Game.clamp(v / 0.7, 0, 1);
-    const run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1), work = s.work, rest = 1 - work;
-    return { moving: moving, run: run, work: work, stand: rest * (1 - moving), walk: rest * moving * (1 - run), running: rest * moving * run };
-  }
+  const weights = function (s) { return WK().weights(s); };
   // Seconds for one whole cycle of what he is doing (for the lab's sheets).
-  Game.farmerCycle = function (s) { return s.working && Math.abs(s.speed) < 0.035 ? WORK_FOR : 1 / cadence(Math.abs(s.speed)); };
+  Game.farmerCycle = function (s) { return s.working && Math.abs(s.speed) < 0.035 ? WORK_FOR : 1 / WK().cadence(Math.abs(s.speed)); };
   // Which hands are on the hoe (for dev/rig-check.js).
   // How far the left hand has gone from his side to the shaft, for how far
   // he is into work: there from 0.9 on.
@@ -750,39 +611,12 @@
     const P = rig.parts, rest = rig.rest, W = weights(s);
     const v = Math.abs(s.speed), moving = W.moving, run = W.run;
     const wStand = W.stand, wWork = W.work, wWalk = W.walk, wRun = W.running;
-    const p = s.phase, duty = s.duty || Game.lerp(0.62, RUN_DUTY, run);
-    const swing = Math.cos(TAU * p); // +1: left foot ahead, right hand ahead
+    const swing = Math.cos(TAU * s.phase); // +1: left foot ahead, right hand ahead
     const st = stroke(s.workT, s.settle);
     const breathe = Math.sin(s.t * 1.7);
 
     // ---- Feet first: where they go says how low the hips must be ----
-    // Walking, the hips rise and fall by themselves (they drop to let the
-    // feet reach); running, they dip as each foot takes his weight.
-    const bob = -0.03 * run * Math.cos(2 * TAU * (p - duty / 2)) * moving;
-    let sink = 0.025 * wRun + (0.02 + 0.04 * st.dip) * wWork;
-    if (!s.feet) stepFeet(s, 0, v, moving, run, duty);
-    const feet = s.feet.map(function (f, i) {
-      const ground = s.ground ? s.ground(J.ankle[0] * (i ? -1 : 1), f.z) : 0;
-      return { y: J.ankle[1] + f.y + ground, z: f.z, pitch: f.pitch };
-    });
-    // A leg can't stretch: drop the hips until both feet are in reach.
-    const most = (LEG_UP + LEG_LOW) * 0.997;
-    feet.forEach(function (f) {
-      const hy = J.hip[1] + bob - sink, dz = f.z;
-      if (Math.abs(dz) < most) sink += Math.max(0, hy - (f.y + Math.sqrt(most * most - dz * dz)));
-    });
-    P.hips.position.set(rest.hips.x, rest.hips.y + bob - sink, rest.hips.z);
-    P.hips.rotation.y = -0.08 * swing * moving;
-    feet.forEach(function (f, i) {
-      const n = i ? "R" : "L";
-      const leg = A.reach([J.hip[1] + bob - sink, 0], [f.y, f.z], LEG_UP, LEG_LOW, 1, 1);
-      const thigh = leg.upper - REST_THIGH, shin = leg.lower - REST_SHIN;
-      // (Turned back against the hips' swing, so a planted foot stays
-      // pointing where it was put.)
-      P["thigh" + n].rotation.set(thigh, -P.hips.rotation.y, 0, "YXZ");
-      P["shin" + n].rotation.x = shin - thigh;
-      P["foot" + n].rotation.x = f.pitch - shin;
-    });
+    WK().legs(rig, s, 0.025 * wRun + (0.02 + 0.04 * st.dip) * wWork);
 
     // ---- The body ----
     const lean = (0.03 + 0.008 * breathe) * wStand + 0.07 * wWalk + 0.13 * wRun + st.lean * wWork; // running: a slight lean from the ankles, not a stoop
@@ -886,75 +720,7 @@
     const nod = 0.04 * wStand + 0.03 * wWalk + 0.06 * wRun + (0.55 + 0.1 * st.dip) * wWork; // running: eyes ahead, the head level
     P.head.rotation.set(nod - lean, s.lookNow, 0, "YXZ");
 
-    clothOverLegs(rig);
+    WK().cloth(rig, body());
   };
 
-  // The skirt drapes over his legs, as cloth does: below the belt, every
-  // corner of it is moved out, straight away from the middle of him,
-  // far enough that the faces either side of it clear the legs. A stiff
-  // tube of a skirt would let one knee or the other through at every
-  // stride; moving only the corner nearest a knee would let it through
-  // the flat face beside that corner.
-  const SKIRT_TOP = HIP + 0.04 - J.hips[1]; // below this, in the hips' frame
-  const AXIS_Z = 0.018;
-  const CLEAR = 1 / Math.cos(Math.PI / SIDES); // a corner this far out keeps its faces clear
-  const legBalls = []; // [x, y, z, r] down each leg, in the hips' frame
-  function clothOverLegs(rig) {
-    const P = rig.parts;
-    let mesh = rig.skirt;
-    if (!mesh) {
-      P.hips.children.forEach(function (m) { if (m.userData.texture === "watSkirt") mesh = m; });
-      if (!mesh) return;
-      mesh.userData.rest = mesh.geometry.attributes.position.array.slice();
-      // Each corner answers for the cloth up to the rings above and below
-      // it: a knee between two rings pushes out both.
-      const ys = SKIRT.map(function (r) { return r.at[1] - J.hips[1]; }), rest = mesh.userData.rest, span = [];
-      for (let i = 0; i < rest.length; i += 3) {
-        let k = 0;
-        while (k < ys.length - 1 && Math.abs(ys[k] - rest[i + 1]) > Math.abs(ys[k + 1] - rest[i + 1])) k++;
-        span.push(k + 1 < ys.length ? ys[k + 1] : ys[k], k > 0 ? ys[k - 1] : ys[k]);
-      }
-      mesh.userData.span = span;
-      mesh.frustumCulled = false; // it grows a little past its first bounds
-      rig.skirt = mesh;
-    }
-    // Each leg as balls along the thigh and shin, a little fatter than
-    // they are (cloth doesn't cling).
-    legBalls.length = 0;
-    ["L", "R"].forEach(function (n) {
-      const t = P["thigh" + n], sh = P["shin" + n];
-      t.updateMatrix(); sh.updateMatrix();
-      const hip = t.position.clone();
-      const knee = sub(J.knee, J.hip).applyMatrix4(t.matrix);
-      const ankle = sub(J.ankle, J.knee).applyMatrix4(sh.matrix).applyMatrix4(t.matrix);
-      for (let j = 0; j <= 10; j++) {
-        const a = hip.clone().lerp(knee, j / 10);
-        legBalls.push([a.x, a.y, a.z - AXIS_Z, 0.1 - 0.025 * j / 10]);
-      }
-      for (let j = 1; j <= 8; j++) {
-        const a = knee.clone().lerp(ankle, j / 8);
-        legBalls.push([a.x, a.y, a.z - AXIS_Z, 0.076 - 0.02 * j / 8]);
-      }
-    });
-    const rest = mesh.userData.rest, span = mesh.userData.span, pos = mesh.geometry.attributes.position, out = pos.array;
-    for (let i = 0; i < rest.length; i += 3) {
-      const lo = span[i / 3 * 2], hi = span[i / 3 * 2 + 1];
-      const x = rest[i], y = rest[i + 1], z = rest[i + 2];
-      out[i] = x; out[i + 1] = y; out[i + 2] = z;
-      if (y > SKIRT_TOP) continue;
-      const dz = z - AXIS_Z, rho = Math.hypot(x, dz);
-      if (rho < 1e-4) continue;
-      const nx = x / rho, nz = dz / rho;
-      // How far out the legs reach in this corner's direction, anywhere
-      // between the rings either side, made enough for the faces beside.
-      let need = rho;
-      for (let k = 0; k < legBalls.length; k++) {
-        const b = legBalls[k];
-        if (b[1] - b[3] >= hi || b[1] + b[3] <= lo) continue;
-        need = Math.max(need, (b[0] * nx + b[2] * nz + b[3] + 0.02) * CLEAR); // (slack: each face is two triangles)
-      }
-      if (need > rho) { out[i] = nx * need; out[i + 2] = AXIS_Z + nz * need; }
-    }
-    pos.needsUpdate = true;
-  }
 })();

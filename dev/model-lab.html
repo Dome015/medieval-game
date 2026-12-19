@@ -88,6 +88,7 @@
 <script src="../js/models/horse.js"></script>
 <script src="../js/models/wagon.js"></script>
 <script src="../js/models/farmer.js"></script>
+<script src="../js/models/walker.js"></script>
 <script src="../js/models/peasant.js"></script>
 <script src="../js/models/edited/list.js"></script>
 <script src="../js/models/edited.js"></script>
@@ -156,7 +157,10 @@
   let rig = null;
   const moving = { speed: Number(q.get("speed") || 0), circle: Number(q.get("circle") || 0), angle: 0, x: 0, z: 0, heading: 0 };
   const horse = Game.horseState();
-  const farmer = Game.farmerState();
+  // A walker (the farmer, the villagers: js/models/walker.js) is driven
+  // through its def.walker; `farmer` is its state.
+  const walkerDef = def && def.walker;
+  const farmer = walkerDef ? walkerDef.state() : Game.farmerState();
   farmer.look = Number(q.get("look")) || 0; // "round": turning to and fro
   const wheels = { steer: 0, shafts: 0, spin: { RL: 0, RR: 0, FL: 0, FR: 0 }, swing: [0, 0] };
   horse.graze = Number(q.get("graze") || 0);
@@ -211,12 +215,12 @@
     Game.horseStep(horse, 0);
     if (q.has("phase")) horse.phase = Number(q.get("phase"));
   }
-  if (rigName === "farmer") {
+  if (walkerDef) {
     farmer.speed = moving.speed;
     farmer.working = !!horse.graze;
     if (farmer.working && !moving.speed) farmer.work = 1; // already at it
     if (q.has("look") && !want.look) farmer.lookNow = farmer.look;
-    Game.farmerStep(farmer, 0); // (played up to &phase below, once it can be)
+    walkerDef.step(farmer, 0); // (played up to &phase below, once it can be)
   }
 
   // ---- Controls -----------------------------------------------------
@@ -320,9 +324,9 @@
       setOrDrop(out, "slow", want.slow, 1);
     }
     if (rigName === "horse" && paused) out.set("phase", Game.anim.wrap(horse.phase).toFixed(3));
-    else if (rigName === "farmer" && paused) out.set("phase", Game.anim.wrap(want.graze ? farmer.workT : farmer.phase).toFixed(3));
+    else if (walkerDef && paused) out.set("phase", Game.anim.wrap(want.graze ? farmer.workT : farmer.phase).toFixed(3));
     else out.delete("phase");
-    if (rigName === "farmer") {
+    if (walkerDef) {
       if (want.look) out.set("look", "round");
       else if (Math.abs(farmer.look) > 1e-3) out.set("look", farmer.look.toFixed(2));
       else out.delete("look");
@@ -355,7 +359,7 @@
       motion.querySelector("[data-do-hit]").remove();
       motion.querySelector("[data-do-rear]").remove();
     }
-    if (rigName !== "farmer") motion.querySelector('[data-toggle="look"]').remove();
+    if (!walkerDef) motion.querySelector('[data-toggle="look"]').remove();
     let hitFrom = -1;
     motion.addEventListener("click", function (e) {
       const b = e.target.closest("button");
@@ -391,7 +395,7 @@
     if (i >= 0) motion.querySelectorAll("[data-speed]")[i].click();
     const act = motion.querySelector('[data-toggle="graze"]');
     if (e.code === "KeyG" && act) act.click();
-    if (e.code === "KeyJ" && rigName === "farmer") motion.querySelector('[data-toggle="look"]').click();
+    if (e.code === "KeyJ" && walkerDef) motion.querySelector('[data-toggle="look"]').click();
     if (e.code === "KeyX" && rigName === "horse") motion.querySelector("[data-do-hit]").click();
     if (e.code === "KeyU" && rigName === "horse") motion.querySelector("[data-do-rear]").click();
     if (e.code === "KeyO") motion.querySelector('[data-toggle="circle"]').click();
@@ -416,7 +420,7 @@
     const bits = [Math.round(triangles / count) + " triangles"];
     if (rig) bits.push("speed " + moving.speed.toFixed(1) + " m/s");
     if (rigName === "horse") bits.push("phase " + Game.anim.wrap(horse.phase).toFixed(3) + (horse.trot > 0.5 ? " (trot)" : horse.moving > 0.3 ? " (walk)" : ""));
-    if (rigName === "farmer") bits.push((farmer.work > 0.5 ? "stroke " + Game.anim.wrap(farmer.workT).toFixed(3) : "phase " + Game.anim.wrap(farmer.phase).toFixed(3)) + "  look " + farmer.lookNow.toFixed(2));
+    if (walkerDef) bits.push((farmer.work > 0.5 ? "stroke " + Game.anim.wrap(farmer.workT).toFixed(3) : "phase " + Game.anim.wrap(farmer.phase).toFixed(3)) + "  look " + farmer.lookNow.toFixed(2));
     bits.push("angle " + (((view.angle % 6.283) + 6.283) % 6.283).toFixed(2) + "  up " + Math.tan(view.up).toFixed(2) + "  zoom " + view.zoom.toFixed(2));
     if (performance.now() < flashUntil) bits.push(flashText);
     document.getElementById("info").innerHTML = bits.join("<br>");
@@ -426,7 +430,7 @@
     (rig ? "\n" + (def.labSpeeds ? "1-" + def.labSpeeds.length + ": " + def.labSpeeds.map(function (g) { return g[0].toLowerCase(); }).join(" / ")
       : "1-6: stand / back / walk / slow trot / trot / fast trot") + "\n" +
       (rigName === "horse" ? "G: graze  X: hit  U: rear up  " : def.labAct ? "G: " + def.labAct.toLowerCase() + "  " : "") +
-      (rigName === "farmer" ? "J: look round  " : "") + "O: go round  L: slow motion" : "");
+      (walkerDef ? "J: look round  " : "") + "O: go round  L: slow motion" : "");
 
   // Full resolution: one picture pixel to a screen pixel; the panels
   // keep the size they have at the game's resolution.
@@ -490,19 +494,19 @@
       horse.ground = ground;
       Game.horseStep(horse, step);
       if (horse.cry && step > 0 && !sheet) Game.sound.preview("scream");
-    } else if (rigName === "farmer") {
+    } else if (walkerDef) {
       farmer.speed = moving.speed;
       farmer.working = !!want.graze;
       if (want.look) farmer.look = Math.sin(t * 0.8) * 1.1;
       farmer.ground = ground;
-      Game.farmerStep(farmer, step);
+      walkerDef.step(farmer, step);
     } else if (rigName === "wagon") {
       ["RL", "RR", "FL", "FR"].forEach(function (k) {
         wheels.spin[k] += moving.speed * step / (k[0] === "R" ? Game.wagonSize.rearR : Game.wagonSize.frontR);
       });
       wheels.steer = Number(q.get("steer") || 0);
     }
-    if (!hold) rig.def.pose(rig, rigName === "horse" ? horse : rigName === "farmer" ? farmer : wheels);
+    if (!hold) rig.def.pose(rig, rigName === "horse" ? horse : walkerDef ? farmer : wheels);
   }
 
   // The farmer's feet are where his steps have taken them, so he is
@@ -516,7 +520,7 @@
       t += 1 / 240; stepRig(1 / 240);
     }
   }
-  if (rigName === "farmer") {
+  if (walkerDef) {
     moving.speed = want.speed;
     for (let i = 0; i < 240; i++) { t += 1 / 60; stepRig(1 / 60); }
     if (q.has("phase")) farmerTo(Number(q.get("phase")));
@@ -534,7 +538,7 @@
   //                         key=value, comma-separated; keys speed, graze)
   // &check (farmer): play every animation and change between them and
   // list every fault found (dev/rig-check.js), over the view.
-  if (rigName === "farmer" && q.has("check")) {
+  if (rigName === "farmer" && q.has("check") /* (dev/rig-check.js: the farmer) */) {
     const box = document.createElement("pre");
     box.style.cssText = "position:fixed;left:12px;top:60px;z-index:6;background:#000c;color:#e8dcc0;padding:8px;font:12px monospace;max-height:80vh;overflow:auto";
     box.textContent = "Checking...";
@@ -613,10 +617,10 @@
         label = clockT.toFixed(2) + " s";
       } else {
         const u = i / sheet;
-        if (rigName === "farmer") { // played through one cycle, from its start
+        if (walkerDef) { // played through one cycle, from its start
           if (i === 0) farmerTo(0);
           else {
-            const until = Game.farmerCycle(farmer) / sheet;
+            const until = walkerDef.cycle(farmer) / sheet;
             for (let k = 0; k < 8; k++) { t += until / 8; stepRig(until / 8); }
           }
           stepRig(0);

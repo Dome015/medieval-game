@@ -161,9 +161,10 @@ js/maps/world/notes.json          notes, for the editor only
 - `wagons` — `{ "id", "x", "z", "rotY" }`, as above, with an `id` like
   `"c1"`: the carts (horse and wagon) the editor's Cart tool put down.
 - `people` — `{ "id", "x", "z", "rotY", "name", "kind" }`: people in the
-  world (js/people.js). `kind` is `"farmer"` (the default, and the only
-  one yet): he wanders within about 9 m of his spot, stops, hoes the
-  ground now and then, and turns his head to look at you when you are
+  world (js/people.js). `kind` is the rig: `"farmer"` (the default), or
+  any other rig with a walker (`"peasant1"` to `"peasant10"`, when the
+  page loads js/models/peasant.js). He wanders within about 9 m of his
+  spot, stops, hoes the ground now and then (the farmer only), and turns his head to look at you when you are
   within 11 m and in front of him. You can't walk through him; he stops
   when you are in his way.
 

@@ -11,6 +11,8 @@ js/rig.js            Game.defineRig, Game.buildRig, Game.anim helpers
 js/models/horse.js   the horse rig, its gaits and its pose
 js/models/wagon.js   the wagon rig and its pose
 js/models/farmer.js  the farmer (Wat): his shape, pictures and motion
+js/models/walker.js  Game.walker: standing, walking and running, shared by
+                     anyone on two legs (the farmer, the ten peasants)
 js/wagon.js          moves both through the world; driving and wandering
 ```
 
@@ -286,6 +288,30 @@ What makes it hold together (each of these was once a visible fault):
   hoeing and off otherwise, and strokes start only once it is on. So
   the hand never chases a shaft that is moving fast, and coming out of
   work it lets go before the hoe swings out of reach.
+
+### Walkers: motion shared between people
+
+js/models/walker.js holds the plain motion every person has: standing
+(breathing, swaying), walking and running (feet planted and stepped,
+legs by IK, arms swinging, a lean and a nod), turning the head to look,
+and skirts that drape over the moving legs. A model gives it its
+joints and skirts once, and gets back a motion to put on its rig def:
+
+```js
+const motion = Game.walker.motion(Game.walker.body({
+  shoulder, elbow, wrist,                 // the left arm's joints, at rest
+  skirts: [{ texture: "pz1Skirt", ys: [ /* ring heights */ ] }],
+  relative: true,                         // skirts follow the legs from rest
+}));
+Game.defineRig("peasant1", { ..., walker: motion, pose: motion.pose });
+// motion.state(), motion.step(s, dt), motion.pose(rig, s), motion.cycle(s)
+```
+
+Arms are swung from how they hang as built, so narrow and wide arms
+stay clear of their own clothes. The farmer uses the same pieces
+(`Game.walker.state/step/legs/cloth`) and adds his hoeing on top.
+js/people.js moves any rig with a `def.walker`; a rig with a
+`labAct` (the farmer) also stops to work now and then.
 
 ### The wagon
 

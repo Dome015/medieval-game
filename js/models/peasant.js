@@ -140,6 +140,10 @@
     return {
       upper: [upper[0], upper[1], upper[3], upper[4]], fore: rolled ? fore : [fore[0], fore[1], fore[3], fore[4]],
       hand: [hand[0], hand[1], hand[3], B(-0.013, -0.205, 0.038, 0.032, 0.01)], thumb: [thumb[0], thumb[2]], few: true,
+      // Its joints (the left's), where this arm bends: at the shoulder's
+      // point, in the elbow, in the cuff. (Not the farmer's: arms set in
+      // narrower would turn about points beside them.)
+      joints: { shoulder: [0.19 * x, HIP + 0.44, -0.01], elbow: [0.256 * x, HIP + 0.205, -0.02], wrist: [0.27 * x, HIP - 0.045, 0.018] },
     };
   }
   // A turnshoe round the foot of the leg (x: the leg's line): low, close
@@ -1860,14 +1864,14 @@
       });
       [["L", 1], ["R", -1]].forEach(function (e) {
         const n = e[0], s = e[1];
-        r.part("arm" + n, "torso", at3(J.shoulder, s), function (b) {
+        r.part("arm" + n, "torso", at3(ARM.joints.shoulder, s), function (b) {
           b.loft(id + "Upper", mirror(ARM.upper, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
         });
-        r.part("fore" + n, "arm" + n, at3(J.elbow, s), function (b) {
+        r.part("fore" + n, "arm" + n, at3(ARM.joints.elbow, s), function (b) {
           b.loft(id + "Fore", mirror(ARM.fore, s), 6, { fit: true, start: id + "Upper", end: true, side: [0, 0, 1] });
         });
         // The hand, in the face's skin: open, hanging from the cuff.
-        r.part("hand" + n, "fore" + n, at3(K.WRIST, s), function (b) {
+        r.part("hand" + n, "fore" + n, at3(ARM.joints.wrist, s), function (b) {
           b.loft(id + "Hand", mirror(ARM.hand, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
           b.loft(id + "Hand", mirror(ARM.thumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
         });
@@ -1928,6 +1932,13 @@
     P.id = "pz" + (i + 1);
     P.seed = 300 + i * 41;
     paint(P);
+    // Their motion: standing, walking, running, looking round, as every
+    // walker does (js/models/walker.js), with this body's own arms and
+    // the skirts (and Alys's smock) drawn over the legs.
+    const joints = armOf(P).joints, ys = function (rings) { return rings.map(function (r) { return r.at[1]; }); };
+    const skirts = [{ texture: P.id + "Skirt", ys: ys(skirtOf(P)) }];
+    if (P.hitched) skirts.push({ texture: P.id + "Smock", ys: ys(SMOCK) });
+    const motion = Game.walker.motion(Game.walker.body({ shoulder: joints.shoulder, elbow: joints.elbow, wrist: joints.wrist, skirts: skirts, relative: true }));
     Game.defineRig("peasant" + (i + 1), {
       label: "Villager " + (i + 1) + ": " + P.name + " (" + P.what + ")",
       // Lit flat, face by face: low-poly, no curves. Smooth lighting
@@ -1935,7 +1946,9 @@
       labRadius: 3, labTargetY: 0.95, smooth: false,
       peasant: P,
       build: build(P),
-      pose: function () {}, // standing at rest, not animated yet
+      labSpeeds: [["Stand", 0], ["Walk", 1.3], ["Run", 4]],
+      walker: motion,
+      pose: motion.pose,
     });
   });
   Game.peasants = PEASANTS;
