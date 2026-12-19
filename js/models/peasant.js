@@ -166,8 +166,10 @@
     ] : K.SKIRT.slice(0, 4).map(function (r) { return R(0, r.at[1], r.at[2] + (g - 1) * 0.1, r.w * g, r.h * g); });
     const hem = { knee: -0.44, calf: -0.62, ankle: -0.8 }[P.length || "knee"];
     const out = top.slice();
-    // (a woman's skirt falls in one straight cone from the hips: one ring at the hem; a man's in fewer rings)
-    const n = P.woman ? 1 : Math.max(2, Math.round(-hem / 0.22)), w0 = top[3].w, h0 = top[3].h;
+    // (a woman's skirt falls in one straight cone from the hips, with a
+    // ring halfway down on the cone's line, where it bends round a knee
+    // as she walks; a man's in fewer rings)
+    const n = Math.max(2, Math.round(-hem / 0.22)), w0 = top[3].w, h0 = top[3].h;
     for (let i = 1; i <= n; i++) {
       const t = i / n, flare = P.woman ? 0.1 : 0.06 + (P.length === "knee" ? 0 : 0.01);
       out.push(H(0, hem * t, 0.018 - 0.002 * t, w0 + flare * t * (1 + 0.15 * (g - 1)), h0 + flare * 1.05 * t));
@@ -1936,8 +1938,23 @@
     // walker does (js/models/walker.js), with this body's own arms and
     // the skirts (and Alys's smock) drawn over the legs.
     const joints = armOf(P).joints, ys = function (rings) { return rings.map(function (r) { return r.at[1]; }); };
-    const skirts = [{ texture: P.id + "Skirt", ys: ys(skirtOf(P)) }];
-    if (P.hitched) skirts.push({ texture: P.id + "Smock", ys: ys(SMOCK) });
+    const S = skirtOf(P), skirts = [{ texture: P.id + "Skirt", ys: ys(S) }];
+    if (P.hitched) {
+      // (her kirtle's corners, drawn up as hitchedSkirt draws them, are
+      // put back level to find their rings; it is worn over the smock)
+      const hem = S[S.length - 1].at[1] - HIP;
+      // (NaN: not a corner of a ring, but of a fold tucked under the girdle)
+      const heights = S.map(function (r) { return r.at[1] - HIP; });
+      skirts[0].level = function (x, y, z) {
+        const y0 = y + J.hips[1] - HIP;
+        if (y0 >= -0.05) return heights.some(function (h) { return Math.abs(h - y0) < 0.003; }) ? y : NaN;
+        const r = skirtRing(S, 0), a = (Math.atan2(z + J.hips[2] - r.z, x) + TAU) % TAU; // (as hitchedSkirt goes round)
+        const k = HITCH(a - Math.PI / 2) / hem;
+        return y0 / k - J.hips[1] + HIP;
+      };
+      skirts[0].under = P.id + "Smock";
+      skirts.push({ texture: P.id + "Smock", ys: ys(SMOCK) });
+    }
     const motion = Game.walker.motion(Game.walker.body({ shoulder: joints.shoulder, elbow: joints.elbow, wrist: joints.wrist, skirts: skirts, relative: true }));
     Game.defineRig("peasant" + (i + 1), {
       label: "Villager " + (i + 1) + ": " + P.name + " (" + P.what + ")",

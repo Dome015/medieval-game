@@ -299,27 +299,120 @@
     const at = function (p) { return V(sd * p[0] - J.hips[0], p[1] - J.hips[1], p[2] - J.hips[2]); };
     ballsDown(restBalls, at(J.hip), at(J.knee), at(J.ankle));
   });
-  // B.relative (a skirt of few rings, narrower at the hips than the balls
-  // are wide): the cloth is pushed only as far as each ball has gone out
-  // past where it is standing, and that push is shared between the rings
-  // above and below it by how near it is to each, so that the face
-  // between them moves out as far as the ball did: a foot stepping out
-  // under a long skirt moves its hem, not its waist.
-  function followLegs(nx, nz, y, lo, hi) {
+  // B.relative (a long skirt of few rings, narrower at the hips than the
+  // balls are wide): a ball pushes the cloth only by as far as it now
+  // reaches past what the skirt already made room for standing (its own
+  // rest place, or the cloth's width there, whichever is more), and that
+  // push is put on the ring below it if the ring above is at the hips, or
+  // on both.
+  // So a leg moving about inside a wide skirt leaves it be,
+  // and only a knee or foot that really meets the cloth moves it.
+  const LOWER_MOST = 2.5;
+  const HIPS_RING = -0.1; // (hips' frame) rings above this are the hips': they give only a little
+  const HIPS_GIVE = 0.025;
+  function followLegs(nx, nz, y, lo, hi, rho, width) {
     let most = 0;
     for (let k = 0; k < legBalls.length; k++) {
       const b = legBalls[k], r = restBalls[k];
-      const out = (b[0] - r[0]) * nx + (b[2] - r[2]) * nz;
+      // (slack: the bent knee stands out past its ball)
+      const now = (b[0] * nx + b[2] * nz + b[3] + 0.045) * CLEAR;
+      const room = Math.max(rho * width(b[1]) / width(y), (r[0] * nx + r[2] * nz + r[3] + 0.045) * CLEAR);
+      const out = now - room;
       if (out <= 0) continue;
+      // Where the ball is between the ring above and the ring below
+      // (u: 0 at the lower, 1 at the upper). The lower ring takes the
+      // push (the hem swings, the waist stays), as much as its face needs
+      // to pass the ball, up to LOWER_MOST times it, if the upper ring is
+      // the hips' (which gives only a little).
       const by = b[1];
-      let t;
-      if (by <= y) t = y - lo > 1e-4 ? (y - by) / (y - lo) : (y - by < b[3] ? 0 : 2);
-      else t = hi - y > 1e-4 ? (by - y) / (hi - y) : (by - y < b[3] ? 0 : 2);
-      if (t > 1) continue;
-      const share = Math.min(1, (1 - t) / ((1 - t) * (1 - t) + t * t));
-      most = Math.max(most, out * share * CLEAR);
+      let u, mine;
+      if (by <= y) { // below this corner: this is the upper ring
+        if (y - lo < 1e-4) { if (y - by < b[3]) most = Math.max(most, out); continue; }
+        u = 1 - (y - by) / (y - lo); mine = "upper";
+      } else {       // above it: this is the lower ring
+        if (hi - y < 1e-4) { if (by - y < b[3]) most = Math.max(most, out); continue; }
+        u = (by - y) / (hi - y); mine = "lower";
+      }
+      if (u < 0 || u > 1) continue;
+      // Under the hips' ring the lower ring takes it all (as far as it
+      // can); further down the two share it, so neither swings far.
+      const upper = mine === "upper" ? y : hi;
+      let low, up;
+      if (upper > HIPS_RING) {
+        low = Math.min(out / Math.max(1 - u, 1e-3), LOWER_MOST * out);
+        up = u > 1e-3 ? Math.min(HIPS_GIVE, Math.max(0, (out - (1 - u) * low) / u)) : 0;
+      }
+      else low = up = out;
+      most = Math.max(most, mine === "lower" ? low : up);
     }
     return most;
+  }
+  const SOFT = [1, 0.6, 0.25]; // how much of a corner's push its neighbours round the ring take
+  const push = new Float32Array(4096);
+  // The corners of each ring, in order round it; corners in the same
+  // place (a seam) are one.
+  function widthOf(rest, rings) {
+    const at = rings.map(function (r) {
+      let y = 0, w = 0;
+      r.forEach(function (g) { const i = g[0] * 3; y += rest[i + 1]; w += Math.hypot(rest[i], rest[i + 2] - AXIS_Z); });
+      return [y / r.length, w / r.length];
+    }).sort(function (a, b) { return a[0] - b[0]; });
+    return function (y) {
+      if (y <= at[0][0]) return at[0][1];
+      for (let k = 1; k < at.length; k++) if (y <= at[k][0]) {
+        const t = (y - at[k - 1][0]) / (at[k][0] - at[k - 1][0]);
+        return at[k - 1][1] + (at[k][1] - at[k - 1][1]) * t;
+      }
+      return at[at.length - 1][1];
+    };
+  }
+  // The corners of each ring, in order round it (corners in the same
+  // place, at a seam, are one), each corner in the ring whose height
+  // its level is nearest (level: as if the hem were not hitched), and
+  // for every corner the heights of the corners above and below it.
+  function ringsOf(rest, ys, level) {
+    const by = [], key = [], lev = [];
+    for (let i = 0; i < rest.length; i += 3) {
+      const x = rest[i], y = rest[i + 1], z = rest[i + 2], dz = z - AXIS_Z;
+      if (Math.hypot(x, dz) < 0.05) { key.push(null); continue; }
+      const ly = level ? level(x, y, z) : y;
+      lev[i / 3] = ly;
+      if (isNaN(ly)) { key.push(null); continue; } // (not a ring's corner)
+      let j = 0;
+      while (j < ys.length - 1 && Math.abs(ys[j] - ly) > Math.abs(ys[j + 1] - ly)) j++;
+      const ka = Math.atan2(x, dz).toFixed(2);
+      ((by[j] = by[j] || {})[ka] = by[j][ka] || []).push(i / 3);
+      key.push([j, ka]);
+    }
+    // (corners matched between rings, and between skirts, by their place
+    // round the ring: their angles differ a little as the rings' shapes do)
+    const order = by.map(function (r) { return r ? Object.keys(r).sort(function (a, b) { return a - b; }) : null; });
+    key.forEach(function (k) { if (k) k[1] = order[k[0]].indexOf(k[1]); });
+    const at = by.map(function (r, j) { return r ? order[j].map(function (ka) { return r[ka]; }) : null; });
+    const yAt = function (j, n) { const g = at[j] && at[j][n]; return g ? rest[g[0] * 3 + 1] : ys[j]; };
+    const span = [];
+    key.forEach(function (k, v) {
+      const y = rest[v * 3 + 1];
+      if (!k) { span.push(y, y); return; }
+      span.push(k[0] + 1 < ys.length ? yAt(k[0] + 1, k[1]) : y, k[0] > 0 ? yAt(k[0] - 1, k[1]) : y);
+    });
+    return { rings: at.filter(Boolean), span: span, key: key, by: at, level: lev };
+  }
+  // How far out a skirt reaches at angle ka (a ring key) and height y,
+  // now (pos) or standing (rest): between its rings' corners there.
+  function reachAt(R, arr, ka, y) {
+    let above = null, below = null;
+    R.by.forEach(function (r) {
+      const g = r && r[ka];
+      if (!g) return;
+      const i = g[0] * 3, cy = arr[i + 1], cr = Math.hypot(arr[i], arr[i + 2] - AXIS_Z);
+      if (cy >= y && (!above || cy < above[0])) above = [cy, cr];
+      if (cy <= y && (!below || cy > below[0])) below = [cy, cr];
+    });
+    if (!above) return below ? below[1] : 0;
+    if (!below || above[0] - below[0] < 1e-4) return above[1];
+    const t = (y - below[0]) / (above[0] - below[0]);
+    return below[1] + (above[1] - below[1]) * t;
   }
   function cloth(rig, B) {
     const P = rig.parts;
@@ -331,18 +424,29 @@
           mesh.userData.rest = mesh.geometry.attributes.position.array.slice();
           // Each corner answers for the cloth up to the rings above and below
           // it: a knee between two rings pushes out both.
-          const ys = k.ys.map(function (y) { return y - J.hips[1]; }), rest = mesh.userData.rest, span = [];
-          for (let i = 0; i < rest.length; i += 3) {
-            let j = 0;
-            while (j < ys.length - 1 && Math.abs(ys[j] - rest[i + 1]) > Math.abs(ys[j + 1] - rest[i + 1])) j++;
-            span.push(j + 1 < ys.length ? ys[j + 1] : ys[j], j > 0 ? ys[j - 1] : ys[j]);
+          const ys = k.ys.map(function (y) { return y - J.hips[1]; }), rest = mesh.userData.rest;
+          const R = ringsOf(rest, ys, k.level);
+          mesh.userData.span = R.span;
+          if (!B.relative) { // (the farmer: every ring level, its own height)
+            const span = [];
+            for (let i = 0; i < rest.length; i += 3) {
+              let j = 0;
+              while (j < ys.length - 1 && Math.abs(ys[j] - rest[i + 1]) > Math.abs(ys[j + 1] - rest[i + 1])) j++;
+              span.push(j + 1 < ys.length ? ys[j + 1] : ys[j], j > 0 ? ys[j - 1] : ys[j]);
+            }
+            mesh.userData.span = span;
           }
-          mesh.userData.span = span;
+          mesh.userData.R = R;
+          mesh.userData.under = k.under || null;
           mesh.frustumCulled = false; // it grows a little past its first bounds
           rig.skirts.push(mesh);
         });
       });
       rig.skirt = rig.skirts[0] || null; // (dev/rig-check.js looks at the first)
+      // (a skirt worn over another is draped after it, so it can clear it)
+      rig.draping = rig.skirts.slice().sort(function (a, b) {
+        return (a.userData.under ? 1 : 0) - (b.userData.under ? 1 : 0);
+      });
     }
     if (!rig.skirts.length) return;
     // Each leg as balls along the thigh and shin, a little fatter than
@@ -356,20 +460,66 @@
       const ankle = sub(J.ankle, J.knee).applyMatrix4(sh.matrix).applyMatrix4(t.matrix);
       ballsDown(legBalls, hip, knee, ankle);
     });
-    rig.skirts.forEach(function (mesh) {
+    rig.draping.forEach(function (mesh) {
       const rest = mesh.userData.rest, span = mesh.userData.span, pos = mesh.geometry.attributes.position, out = pos.array;
+      const R = mesh.userData.R, ring = R.rings;
+      // How wide the skirt is at height y, standing (its rings' mean
+      // reach, between them in a line), so a ball between two rings is
+      // held to the cloth there.
+      const width = B.relative && (mesh.userData.width || (mesh.userData.width = widthOf(rest, ring)));
       for (let i = 0; i < rest.length; i += 3) {
         const lo = span[i / 3 * 2], hi = span[i / 3 * 2 + 1];
         const x = rest[i], y = rest[i + 1], z = rest[i + 2];
         out[i] = x; out[i + 1] = y; out[i + 2] = z;
         if (y > SKIRT_TOP) continue;
         const dz = z - AXIS_Z, rho = Math.hypot(x, dz);
-        if (rho < 1e-4) continue;
+        if (rho < (B.relative ? 0.05 : 1e-4)) continue; // (the middle of a hem's floor has no outward to go)
         const nx = x / rho, nz = dz / rho;
         // How far out the legs reach in this corner's direction, anywhere
         // between the rings either side, made enough for the faces beside.
-        let need = B.relative ? rho + followLegs(nx, nz, y, lo, hi) : reachOut(legBalls, nx, nz, lo, hi, rho);
+        // (a skirt worn over another follows that one, not the legs: below)
+        if (B.relative && mesh.userData.under) { push[i / 3] = 0; continue; }
+        if (B.relative) { push[i / 3] = followLegs(nx, nz, y, lo, hi, rho, width); if (y > HIPS_RING) push[i / 3] = Math.min(push[i / 3], HIPS_GIVE); continue; }
+        const need = reachOut(legBalls, nx, nz, lo, hi, rho);
         if (need > rho) { out[i] = nx * need; out[i + 2] = AXIS_Z + nz * need; }
+      }
+      // B.relative: a corner pushed out takes the corners either side of
+      // it along a little, so the hem bends round the knee in a curve, not
+      // a point.
+      if (B.relative) {
+        const soft = push.slice(0, rest.length / 3);
+        ring.forEach(function (r) {
+          const n = r.length;
+          for (let k = 0; k < n; k++) {
+            let m = 0;
+            for (let d = -2; d <= 2; d++) {
+              const g = r[(k + d + n) % n];
+              const p = g.reduce(function (a, v) { return Math.max(a, push[v]); }, 0);
+              m = Math.max(m, p * SOFT[Math.abs(d)]);
+            }
+            r[k].forEach(function (v) { soft[v] = m; });
+          }
+        });
+        // Worn over another skirt: kept as far outside it as it is standing.
+        const under = mesh.userData.under && rig.skirts.find(function (m) { return m.userData.texture === mesh.userData.under; });
+        for (let i = 0; i < rest.length; i += 3) {
+          const v = i / 3, x = rest[i], y = rest[i + 1], z = rest[i + 2], dz = z - AXIS_Z, rho = Math.hypot(x, dz);
+          if (rho < 0.05 || y > SKIRT_TOP) continue;
+          if (y > HIPS_RING) soft[v] = Math.min(soft[v], HIPS_GIVE);
+          let need = rho + soft[v];
+          if (under && R.key[v]) {
+            const U = under.userData.R, ka = R.key[v][1];
+            // (at the height it would hang if it were not hitched: a ring
+            // moves as one, round, and not corner by corner)
+            const ly = R.level[v];
+            const was = reachAt(U, under.userData.rest, ka, ly), now = reachAt(U, under.geometry.attributes.position.array, ka, ly);
+            if (was > 0) need = Math.max(need, now + Math.max(0.012, rho - was));
+          }
+          if (y > HIPS_RING) need = Math.min(need, rho + HIPS_GIVE);
+          if (need <= rho) continue;
+          out[i] = x / rho * need; out[i + 2] = AXIS_Z + dz / rho * need;
+        }
+        push.fill(0);
       }
       pos.needsUpdate = true;
     });
@@ -413,10 +563,10 @@
     // running, the elbows are bent and the forearms pump, a little out.)
     [["L", 1], ["R", -1]].forEach(function (e) {
       const n = e[0], sd = e[1], f = -sd * swing; // this hand: +1 forward
-      const upper = -0.3 * f * wWalk - (0.6 * f - 0.15) * wRun + 0.012 * breathe * wStand;
+      const upper = -0.3 * f * wWalk - (0.6 * f - 0.15) * wRun;
       const fore = -(0.06 + 0.16 * Math.max(0, f)) * wWalk - 1.3 * wRun;
       // (a little out as it swings, past a skirt pushed out by the legs)
-      const out = 0.015 * wStand + (0.025 + 0.07 * Math.max(0, f) + 0.11 * Math.max(0, -f)) * wWalk + (0.07 + 0.05 * Math.max(0, f) + 0.2 * Math.max(0, -f)) * wRun;
+      const out = (0.025 + 0.07 * Math.max(0, f) + 0.11 * Math.max(0, -f)) * wWalk + (0.07 + 0.05 * Math.max(0, f) + 0.2 * Math.max(0, -f)) * wRun;
       P["arm" + n].rotation.set(upper, 0, sd * out);
       P["fore" + n].rotation.set(fore, 0, 0);
       P["hand" + n].rotation.set(-0.12 * wRun, 0, 0);
