@@ -134,12 +134,28 @@
       B(-0.016, -0.112, 0.07, 0.011, 0.01),
       B(-0.02, -0.136, 0.074, 0.008, 0.008),
     ];
+    // The same hand closed, for running: the fingers folded in towards
+    // the palm (towards the thigh), so the fist is deeper there and
+    // shorter; the thumb laid down across the front of the folded index
+    // finger.
+    const fist = [
+      B(0, -0.02, 0.02, 0.026, 0.02),          // 0 up inside the sleeve
+      B(0, -0.07, 0.022, 0.028, 0.02),         // 1 the wrist
+      B(-0.004, -0.1, 0.026, 0.04, 0.024),     // 2 the palm
+      B(-0.01, -0.13, 0.03, 0.044, 0.029),     // 3 the knuckles, the fingers folded under them
+      B(-0.013, -0.157, 0.03, 0.037, 0.025),   // 4 the curled fingers' bottom
+      B(-0.013, -0.168, 0.03, 0.02, 0.013),    // 5 closed
+    ];
+    const fistThumb = [
+      B(-0.01, -0.085, 0.054, 0.011, 0.011),
+      B(-0.022, -0.127, 0.069, 0.009, 0.009),
+    ];
     // A man's hand in fewer rings: the palm on the line from the wrist
     // to the knuckles, the fingers' curl in one ring; the thumb one piece.
     // (and the upper arm, and a long sleeve, straight past their middles)
     return {
       upper: [upper[0], upper[1], upper[3], upper[4]], fore: rolled ? fore : [fore[0], fore[1], fore[3], fore[4]],
-      hand: [hand[0], hand[1], hand[3], B(-0.013, -0.205, 0.038, 0.032, 0.01)], thumb: [thumb[0], thumb[2]], few: true,
+      hand: [hand[0], hand[1], hand[3], B(-0.013, -0.205, 0.038, 0.032, 0.01)], thumb: [thumb[0], thumb[2]], few: true, fist: fist, fistThumb: fistThumb,
       // Its joints (the left's), where this arm bends: at the shoulder's
       // point, in the elbow, in the cuff. (Not the farmer's: arms set in
       // narrower would turn about points beside them.)
@@ -1385,6 +1401,25 @@
         return ["skin", v];
       };
     });
+    // The fist: knuckles lit across the back, the folded fingers' lines
+    // under them.
+    tex(id + "Fist", 32, 32, function (w, h) {
+      const n = noise(w, h, 4, 6, P.seed + 29), at = ringAt(ARM.fist);
+      return function (x, row) {
+        const k = at(row, h), a = x / w * TAU, side = Math.abs(Math.sin(a));
+        let v = P.skin + 0.03 + (n(x, row) - 0.5) * 0.06;
+        if (k < 1.05) return ["skin", v - 0.08];                   // in the cuff's shadow
+        if (side < 0.6) v -= 0.05;                                 // its edges, in shade
+        if (k > 2.7 && k < 3.2) v += 0.05;                         // the knuckles, lit
+        if (k > 3.2) {                                             // the folded fingers
+          const f = ((Math.cos(a) * 0.5 + 0.5) * 4) % 1;
+          if (f < 0.18) v -= 0.12;
+          v -= 0.03;
+        }
+        if (P.old && hash(x, row, 23) < 0.1) v -= 0.06;            // spots of age
+        return ["skin", v];
+      };
+    });
     // ---- Legs ------------------------------------------------------------------
     // Hose: cut on the cross, seamed up the back, gartered under the knee;
     // braies and bare shins on a haymaker.
@@ -1876,6 +1911,11 @@
         r.part("hand" + n, "fore" + n, at3(ARM.joints.wrist, s), function (b) {
           b.loft(id + "Hand", mirror(ARM.hand, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
           b.loft(id + "Hand", mirror(ARM.thumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
+        });
+        // The same hand closed, shown instead of it while running (js/models/walker.js).
+        r.part("fist" + n, "hand" + n, at3(ARM.joints.wrist, s), function (b) {
+          b.loft(id + "Fist", mirror(ARM.fist, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
+          b.loft(id + "Fist", mirror(ARM.fistThumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
           b.loft(id + "Thigh", mirror([THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true }); // (a man's straight, under his skirt)

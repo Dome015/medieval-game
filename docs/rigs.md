@@ -308,7 +308,9 @@ Game.defineRig("peasant1", { ..., walker: motion, pose: motion.pose });
 ```
 
 Arms are swung from how they hang as built, so narrow and wide arms
-stay clear of their own clothes. The farmer uses the same pieces
+stay clear of their own clothes. A rig with a `fistL`/`fistR` part
+under each hand (same pivot, the hand drawn closed) runs with its fists
+clenched: the walker shows the fist and hides the open hand. The farmer uses the same pieces
 (`Game.walker.state/step/legs/cloth`) and adds his hoeing on top.
 js/people.js moves any rig with a `def.walker`; a rig with a
 `labAct` (the farmer) also stops to work now and then.

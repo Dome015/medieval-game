@@ -20,6 +20,8 @@
 //   skirts                   [{ texture, ys }]: meshes on the hips that
 //                            drape over the legs, and their rings' heights
 // The legs are the farmer's (Game.farmerKit.J) for all.
+// A part "fistL"/"fistR" under the hand (same pivot) is the hand closed:
+// shown while running, the hand's own mesh hidden.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -570,6 +572,14 @@
       P["arm" + n].rotation.set(upper, 0, sd * out);
       P["fore" + n].rotation.set(fore, 0, 0);
       P["hand" + n].rotation.set(-0.12 * wRun, 0, 0);
+      // Running, the hand is closed: a rig with a "fist" part under the
+      // hand shows that instead of the hand's own open mesh.
+      const F = P["fist" + n];
+      if (F) {
+        const closed = wRun > 0.5;
+        F.visible = closed;
+        P["hand" + n].children.forEach(function (c) { if (c !== F) c.visible = !closed; });
+      }
     });
 
     // ---- Head: turned by `look`, nodding a little ----
