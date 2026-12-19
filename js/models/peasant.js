@@ -64,7 +64,7 @@
   // sleeve: the body's sides below the shoulder are inside the arm.
   function torsoOf(P) {
     if (P.woman) return [
-      H(0, 0.585, 0.014, 0.043, 0.041),  // 0 neck (inside the neck piece, so no top of the body shows round it)
+      H(0, 0.594, 0.014, 0.039, 0.038),  // 0 neck (inside the neck piece, so no top of the body shows round it)
       H(0, 0.56, 0.004, 0.11, 0.08),     // 1 the slope of the shoulders
       H(0, 0.505, -0.004, 0.172, 0.1),   // 2 the shoulder's point
       H(0, 0.43, 0.004, 0.176, 0.118),   // 3 under the arms
@@ -74,7 +74,7 @@
     ];
     const g = P.girth || 1;
     return [
-      H(0, 0.59, 0.014, 0.049, 0.047),           // 0 neck (inside the neck piece, so no top of the body shows round it)
+      H(0, 0.598, 0.014, 0.044, 0.043),          // 0 neck (inside the neck piece, so no top of the body shows round it)
       H(0, 0.565, 0.002, 0.135, 0.095),          // 1 the slope of the shoulders
       H(0, 0.515, -0.006, 0.205 * (1 + (g - 1) * 0.4), 0.125), // 2 the shoulder's point
       H(0, 0.44, -0.002, 0.214 * (1 + (g - 1) * 0.6), 0.145 * g), // 3 under the arms
@@ -1802,7 +1802,9 @@
         if (P.headwear === "veil") sheetLow(b, id + "Linen", veilFall(P), { v: [SPLIT.fall, SPLIT.veil] });
         // The neck: slimmer than the farmer's, a woman's slimmer still.
         const nk = P.woman ? 0.78 : 0.86;
-        const neck = [H(0, 0.5, 0.0, 0.058 * nk, 0.056 * nk), H(0, 0.59, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.635, 0.022, 0.049 * nk, 0.049 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)];
+        // (its foot drawn in steeply under the collar, well inside the body,
+        // so no skin can show through the collar's slope at low resolution)
+        const neck = [H(0, 0.56, 0.008, 0.03 * nk, 0.03 * nk), H(0, 0.6, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.635, 0.022, 0.049 * nk, 0.049 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)];
         neck.splice(2, 1); // (straight from the collar into the head)
         b.loft(id + "Skin", neck, 6, { fit: true, start: true, end: true });
       });
