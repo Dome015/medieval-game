@@ -1154,11 +1154,9 @@
         // (the same way round the neck, on one row of the picture, so its
         // edge runs even along the body's ring, not in steps across it)
         const cut = P.woman ? 0.8 : 0.66;
-        if (k < cut) {
-          const v = shirt(x, row, 0.4);
-          if (k > cut - 0.12) v[1] -= 0.06; // its own hem, just showing
-          return v;
-        }
+        // (plain: no hem or stitches along it, which at the game's few
+        // pixels blur into a muddy brown rim)
+        if (k < cut) return ["pale", 0.38 + (hash(x, row, P.seed + 7) - 0.5) * 0.03];
         // The shadow under the veil's fall (built: veilFall), at its hem.
         if (veil && back < 0.75 && y < 0.42 && y > 0.34) {
           const hemAt = 0.38 + 0.035 * (back / 0.75) * (back / 0.75);
@@ -1174,8 +1172,7 @@
         let v = c(x, row, 0.55)[1];
         const r = body[0];
         // The neck's hem: a band, stitches under it.
-        if (k < cut + 0.12) v -= 0.12;
-        else if (k < cut + 0.24 && x % 3 === 0) v += 0.06;
+        // (the neck's hem: plain, for the same reason)
         // A man's cote: a slit at the throat, the shirt in it; a brooch.
         if (!P.woman && !P.shirtOnly && y > 0.44) {
           const d = round(a, 0, w);
