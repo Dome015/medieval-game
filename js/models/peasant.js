@@ -734,9 +734,18 @@
     const throat = 0.6 - 0.014, tz = -0.008 + zh, k = 1 / Math.cos(Math.PI / 8); // round the hood's throat
     // (its back corners round the hood's foot, which falls loose behind)
     const nape = function (r, z) { [4, 5, 6, 7].forEach(function (j) { r[j][2] = Math.min(r[j][2], j === 5 || j === 6 ? z : tz + (z - tz) * 0.45); }); return r; };
+    // (its front corners close round the hood's throat, not standing out
+    // past it and the cape below as a lip under the chin)
+    const chest = function (r) {
+      r.forEach(function (p, j) {
+        const a = (j + TURN) / SIDES * TAU, sn = Math.sin(a);
+        if (sn > 0.2) { const w = 0.098 * k + 0.008 - 0.016 * sn; /* (in under the hood's edge) */ p[0] = Math.cos(a) * w; p[2] = tz + sn * w; }
+      });
+      return r;
+    };
     return [
       ring(throat + 0.006, 0.09, 0.09, tz),                                 // inside the hood
-      nape(ring(throat + 0.008, 0.098 * k + 0.008, 0.098 * k + 0.008, tz), HOOD_NAPE + zh - 0.008), // the collar, round the hood's throat
+      chest(nape(ring(throat + 0.008, 0.098 * k + 0.008, 0.098 * k + 0.008, tz), HOOD_NAPE + zh - 0.008)), // the collar, round the hood's throat
       nape(body(0.566, 0.014), HOOD_NAPE + zh - 0.012),
       body(0.525, 0.008), body(0.495, 0.003),
       body(0.48, -0.012),                                                   // into the body
@@ -773,25 +782,6 @@
       if (y >= y1) return Game.lerp(len[i - 1], len[i], (y0 - y) / (y0 - y1)) / len[len.length - 1];
     }
     return 1;
-  }
-  // Its point, the liripipe: a tail of cloth from the back of the crown,
-  // a flattened tube, that lies down the back of the hood, hangs across
-  // the nape and lies down the cape. Each ring a little out from the
-  // hood, half sunk in it, so it lies on it and does not stand off.
-  function pointRings(P) {
-    const G = gauge(P), top = G.top, back = function (y) { return G.at(6, y, 0.018)[2]; };
-    const y1 = G.y(1), y3 = G.y(3);
-    // (down the hood's back, which falls straight from the skull to its foot: hoodRings)
-    const fall = function (y) { return Game.lerp(back(y3), HOOD_NAPE, (y3 - y) / (y3 + 0.014)) - 0.004; };
-    return [
-      // (from the back of the crown, under its top: no point standing up)
-      R(0, y1 - 0.004, back(y1) + 0.03, 0.03, 0.012),       // in the hood
-      R(0, y1 - 0.012, back(y1) - 0.006, 0.034, 0.015),     // out of the back of it
-      R(0, y3, fall(y3), 0.031, 0.013),
-      R(0, 0.0, fall(0), 0.026, 0.012),                     // down the hood's foot
-      R(0, -0.075, -0.148, 0.018, 0.009),                   // over the collar, on the cape
-      R(0, -0.11, -0.152, 0.008, 0.005),                    // its end
-    ];
   }
   // A linen coif: close over the crown, the ears and the nape, open from
   // the brow down, its hem along the jaw (tied under the beard).
@@ -1834,7 +1824,6 @@
           if (hw === "cap") sheet(b, id + "Cap", capRings(P).rings, { two: true });
           if (P.gugel === true) {
             sheet(b, id + "Hood", hoodRings(P).rings, { two: true, v: [0, SPLIT.hood] });
-            sheet(b, id + "Hood", tube(pointRings(P), 4), { two: true, v: [SPLIT.hood, 1] });
           }
           if (hw === "coif") sheet(b, id + "Linen", coifRings(P).rings, { two: true });
           if (hw === "veil") {
