@@ -135,6 +135,13 @@
       B(-0.016, -0.112, 0.07, 0.011, 0.01),
       B(-0.02, -0.136, 0.074, 0.008, 0.008),
     ];
+    // A man's hand in fewer rings: the palm on the line from the wrist
+    // to the knuckles, the fingers' curl in one ring; the thumb one piece.
+    // (and the upper arm, and a long sleeve, straight past their middles)
+    if (!W) return {
+      upper: [upper[0], upper[1], upper[3], upper[4]], fore: rolled ? fore : [fore[0], fore[1], fore[3], fore[4]],
+      hand: [hand[0], hand[1], hand[3], B(-0.013, -0.205, 0.038, 0.032, 0.01)], thumb: [thumb[0], thumb[2]], few: true,
+    };
     return { upper: upper, fore: fore, hand: hand, thumb: thumb };
   }
   // A turnshoe round the foot of the leg (x: the leg's line): low, close
@@ -144,6 +151,11 @@
     // Eight-sided, flat on top, bottom and sides: each ring's sole on
     // the ground (y = 0.924 h).
     const S = function (dx, z, w, h) { return R(x + s * dx, 0.924 * h + 0.002, z * f, w * f, h); };
+    // A man's: six-sided, flat on top and on the sole, fewer rings.
+    if (!P.woman) {
+      const M = function (dx, z, w, h) { return R(x + s * dx, 0.866 * h + 0.002, z, w, h); };
+      return [M(0, -0.07, 0.024, 0.032), M(0, -0.055, 0.04, 0.056), M(0.002, 0.03, 0.044, 0.044), M(0.006, 0.105, 0.044, 0.028), M(0.012, 0.172, 0.013, 0.012)];
+    }
     return [
       S(0, -0.07, 0.024, 0.03),     // the back of the heel
       S(0, -0.055, 0.037, 0.052),   // the heel, up round the ankle
@@ -163,7 +175,7 @@
     ] : K.SKIRT.slice(0, 4).map(function (r) { return R(0, r.at[1], r.at[2] + (g - 1) * 0.1, r.w * g, r.h * g); });
     const hem = { knee: -0.44, calf: -0.62, ankle: -0.8 }[P.length || "knee"];
     const out = top.slice();
-    const n = Math.max(2, Math.round(-hem / 0.15)), w0 = top[3].w, h0 = top[3].h;
+    const n = P.woman ? Math.max(2, Math.round(-hem / 0.15)) : Math.max(2, Math.round(-hem / 0.22)), w0 = top[3].w, h0 = top[3].h; // (a man's skirt in fewer rings)
     for (let i = 1; i <= n; i++) {
       const t = i / n, flare = P.woman ? 0.1 : 0.06 + (P.length === "knee" ? 0 : 0.01);
       out.push(H(0, hem * t, 0.018 - 0.002 * t, w0 + flare * t * (1 + 0.15 * (g - 1)), h0 + flare * 1.05 * t));
@@ -365,13 +377,13 @@
     const uvAt = function (f, y) { return [u(Game.lerp(EAR.front, EAR.back, f)), v(y)]; };
     // its face, front to back: [x out, y, z]; and its back, into the head
     const F = [
-      [x(yt, -0.004), yt, -0.002],          // 0 front, top (in the head)
+      [x(yt, -0.01), yt, -0.002],           // 0 front, top (in the head)
       [x(yt + 0.002, 0.008), yt + 0.002, -0.022], // 1 the top of the rim
       [x(ym, 0.014), ym, -0.038],           // 2 the back of the rim, standing out
       [x(yb, 0.008), yb, -0.02],            // 3 the lobe
-      [x(yb, -0.004), yb + 0.004, -0.004],  // 4 front, foot (in the head)
-      [x(yt, -0.014), yt - 0.004, -0.03],   // 5 behind it, back into the head
-      [x(yb, -0.012), yb + 0.006, -0.022],  // 6
+      [x(yb, -0.01), yb + 0.004, -0.004],   // 4 front, foot (in the head)
+      [x(yt, -0.024), yt - 0.004, -0.03],   // 5 behind it, back into the head
+      [x(yb, -0.022), yb + 0.006, -0.022],  // 6 (well in, so nothing of it shows through)
     ];
     const UV = [uvAt(0, yt), uvAt(0.65, yt + 0.002), uvAt(1, ym), uvAt(0.6, yb), uvAt(0, yb + 0.004), uvAt(1, yt), uvAt(1, yb)];
     const t = function (a, b2, c) { return [a, b2, c, [UV[a], UV[b2], UV[c]]]; };
@@ -429,17 +441,24 @@
     L.forEach(function (q, j) { out.push(R(q.x, q.y - top, Game.lerp(z0, z1, j / n) - dz, q.r, q.r * 0.9)); });
     return out;
   }
-  // A full beard's rings (head place): the first inside the jaw, the
-  // second its own breadth under the chin, then down and forward.
-  function beardOf(P) {
-    const k = P.headK, H0 = headRings(P), j = H0[6];
-    const jw = j.w * k, jy = longer(j.y) * k, jf = j.front * k;
-    const ring = function (y, z, w, h, f, d) { return Object.assign(R(0, y, z, w, h), { shape: faceShape(f, d, 1) }); };
+  // A full beard, built over the head's corners: from inside the face,
+  // out round the chin's own corners (so it carries on the chin's planes
+  // with no step), under the chin and along the jaw, its back into the
+  // throat, to a blunt point on the chest and no further.
+  function beardRings(P) {
+    const G = gauge(P), y6 = G.y(6), j6 = function (j) { return G.at(j, y6, 0); };
+    const front = j6(2)[2], wide = j6(0)[0], d = j6(1);
+    // A ring: across, the front, the corners either side; its back corners in the throat.
+    const ring = function (y, w, f, dx, dz, bz) {
+      const sz = (dz + bz) / 2;
+      return [[w, y, sz], [dx, y, dz], [0, y, f], [-dx, y, dz], [-w, y, sz], [-w * 0.55, y, bz], [0, y, bz - 0.006], [w * 0.55, y, bz]];
+    };
     return [
-      ring(jy + 0.016 * k, 0.03 * k, jw * 0.96, 0.06 * k, 1.05, 1.0),        // in the jaw
-      ring(jy - 0.012, 0.034, jw * 0.98, jf - 0.034 - 0.002, 1.0, 1.04),    // under the chin, along the jaw
-      ring(jy - 0.042, 0.05, jw * 0.72, 0.042, 1.08, 1.0),                  // lower, narrower
-      ring(jy - 0.062, 0.062, jw * 0.3, 0.016, 1.1, 1.0),                   // its point, on the chest
+      G.ring(y6 + 0.016, 0, function (j) { return G.inside(j, y6 + 0.016, 0.8); }),   // in the face
+      G.ring(y6, 0, function (j) { if (j >= 5) return G.inside(j, y6, 0.7); }),         // round the chin
+      ring(y6 - 0.02, wide * 0.9, front - 0.005, d[0] * 0.9, d[2] - 0.005, 0.004),    // under it, along the jaw
+      ring(y6 - 0.046, wide * 0.64, front - 0.013, d[0] * 0.64, d[2] - 0.008, 0.026),
+      ring(y6 - 0.066, wide * 0.24, front - 0.026, d[0] * 0.24, d[2] - 0.016, 0.04),  // its point, on the chest
     ];
   }
   // The flat of the crown, closing the head's loft, in the hair painted
@@ -544,29 +563,47 @@
     o = o || {};
     const n = rings[0].length, m = rings.length, P3 = function (p) { return V(p[0], p[1], p[2]); };
     const VV = o.v || [0, 1], vAt = function (t) { return Game.lerp(VV[0], VV[1], t); };
+    const vOf = function (k) { return o.vs ? o.vs[k] : vAt(k / (m - 1)); };
     for (let k = 0; k + 1 < m; k++) {
-      const v0 = vAt(k / (m - 1)), v1 = vAt((k + 1) / (m - 1));
+      const v0 = vOf(k), v1 = vOf(k + 1);
       for (let i = 0; i < n; i++) {
         const i1 = (i + 1) % n, u0 = i / n, u1 = (i + 1) / n;
         const p = [rings[k][i], rings[k][i1], rings[k + 1][i1], rings[k + 1][i]].map(P3);
         const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
         const c = p[0].clone().add(p[1]).add(p[2]).add(p[3]).multiplyScalar(0.25), cu = [(u0 + u1) / 2, (v0 + v1) / 2];
+        if (o.two) {
+          // (two triangles, fewer: split corner to corner, the split
+          // mirrored on the left side so the facets fall alike on both)
+          const d = c.x >= 0 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
+          d.forEach(function (t) {
+            if (p[t[0]].distanceToSquared(p[t[1]]) < 1e-10 || p[t[1]].distanceToSquared(p[t[2]]) < 1e-10 || p[t[2]].distanceToSquared(p[t[0]]) < 1e-10) return;
+            b.tri(tex, p[t[0]], p[t[1]], p[t[2]], { uv: [uv[t[0]], uv[t[1]], uv[t[2]]] });
+          });
+          continue;
+        }
         for (let q = 0; q < 4; q++) {
           if (p[q].distanceToSquared(p[(q + 1) % 4]) < 1e-10) continue; // a corner shared: no sliver
           b.tri(tex, p[q], p[(q + 1) % 4], c, { uv: [uv[q], uv[(q + 1) % 4], cu] });
         }
       }
     }
-    const cap = function (ring, v, outward) {
+    const cap = function (ring, v, outward, t) {
       const c = ring.reduce(function (s, p) { return s.add(P3(p)); }, V(0, 0, 0)).multiplyScalar(1 / n);
+      if (t) { // in another picture, plain (a loft's own cap)
+        for (let i = 0; i < n; i++) {
+          const a = P3(ring[i]), bb = P3(ring[(i + 1) % n]);
+          if (outward) b.tri(t, c, a, bb); else b.tri(t, c, bb, a);
+        }
+        return;
+      }
       for (let i = 0; i < n; i++) {
         const i1 = (i + 1) % n, a = P3(ring[i]), bb = P3(ring[i1]), uv = [[i / n, v], [(i + 1) / n, v], [(i + 0.5) / n, v]];
         if (outward) b.tri(tex, c, a, bb, { uv: [uv[2], uv[0], uv[1]] });
         else b.tri(tex, c, bb, a, { uv: [uv[2], uv[1], uv[0]] });
       }
     };
-    if (o.start !== false) cap(rings[0], vAt(0), false);
-    if (o.end !== false) cap(rings[m - 1], vAt(1), true);
+    if (o.start !== false) cap(rings[0], vOf(0), false);
+    if (o.end !== false) cap(rings[m - 1], vOf(m - 1), true, o.endTex);
   }
   // Rings of points round a line (a liripipe, a knot), as a loft makes
   // them: each square to the line, its width across (x).
@@ -588,9 +625,10 @@
   const SPLIT = { hood: 0.82, veil: 0.5, kerchief: 0.84 };
 
   // The gugel's hood: a full crown, the face opening framed by its
-  // turned edge, closed under the chin, the throat, then out over the
-  // shoulders and down inside the body (the rest of the shoulder cape is
-  // painted on). `mark`: which rings the picture needs to know.
+  // turned edge, closed under the chin, the throat, its foot down inside
+  // the cape (capeRings), which lies on the shoulders. `mark`: which
+  // rings the picture needs to know.
+  const HOOD_NAPE = -0.128; // (how far back the hood's foot is, behind: head place)
   function hoodRings(P) {
     const G = gauge(P), o = 0.018, top = G.top, yA = G.Y(0.2), y7 = G.y(G.last);
     const rings = [
@@ -600,34 +638,107 @@
       G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.004); }),
       G.open(yA - 0.007, o, o - 0.004, 0),
     ];
-    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.012) rings.push(G.open(G.y(i), o, o - 0.004, 0));
+    for (let i = 2; i <= 6; i += 2) if (G.y(i) < yA - 0.012) rings.push(G.open(G.y(i), o, o - 0.004, 0)); // (every other: the cloth runs straight past the rest)
     const mark = { brow: 3, chin: rings.length };
     // (under the jaw the back corners stand well off: the neck comes up behind)
     rings.push(G.ring(y7 - 0.012, o * 0.8, function (j) {
       if (j === 2) return G.at(2, y7 - 0.012, o * 0.7, y7);
-      if (j >= 5) return G.at(j, y7 - 0.012, 0.034, y7);
+      if (j >= 5) return G.at(j, y7 - 0.012, 0.03, y7);
     }, y7));
     mark.throat = rings.length;
-    rings.push(oval(-0.012, 0.1, 0.106, -0.012));
-    rings.push(oval(-0.026, 0.142, 0.132, -0.02));
-    rings.push(oval(-0.045, 0.182, 0.15, -0.026));
-    rings.push(oval(-0.072, 0.208, 0.15, -0.028));
-    rings.push(oval(-0.1, 0.165, 0.1, -0.028));
+    rings.push(oval(-0.014, 0.098, 0.098, -0.008));
+    rings.push(oval(-0.04, 0.08, 0.08, -0.008));
+    // Behind, it falls straight from the back of the skull to the cape,
+    // loose over the nape, not drawn in under the head.
+    const y3 = G.y(3), z3 = rings[mark.brow + 2][6][2], z9 = HOOD_NAPE, y9 = -0.014;
+    rings.forEach(function (r, i) {
+      if (i <= mark.brow + 2 || i > mark.throat) return;
+      const y = r[6][1], line = Game.lerp(z3, z9, (y3 - y) / (y3 - y9));
+      r[6][2] = Math.min(r[6][2], line);
+      [5, 7].forEach(function (j) { r[j][2] = Math.min(r[j][2], G.zc + (line - G.zc) * 0.74); });
+    });
     mark.n = rings.length;
     return { rings: rings, mark: mark };
   }
-  // Its point, the liripipe: out of the back of the crown, over, and
-  // down the back of the hood, lying on it, to its end on the cape.
-  function pointRings(P) {
-    const G = gauge(P), top = G.top, back = function (y) { return G.at(6, y, 0.018)[2]; }, b1 = back(G.y(1));
+  // The gugel's shoulder cape, on the torso (it stays when the head
+  // turns): from inside the hood's throat, a collar round it, then down
+  // over the shoulders close on the body, eight corners on the torso's
+  // own eight (so its faces lie flat on the body's and leave no ledge),
+  // into the body where the painted cape carries on down to its hem.
+  function capeRings(P) {
+    const T = torsoOf(P), zh = 0.022; // (the head's place ahead of the torso's)
+    const ring = function (y, w, h, z) {
+      const r = [];
+      for (let j = 0; j < 8; j++) { const a = (j + TURN) / SIDES * TAU; r.push([Math.cos(a) * w, y + HIP, z + Math.sin(a) * h]); }
+      return r;
+    };
+    const body = function (y, off) {
+      let i = 1;
+      while (i < T.length - 1 && T[i].at[1] - HIP > y) i++;
+      const A = T[i - 1], B = T[i], t = Game.clamp((A.at[1] - HIP - y) / (A.at[1] - B.at[1]), 0, 1);
+      const w = Game.lerp(A.w, B.w, t), h = Game.lerp(A.h, B.h, t);
+      return ring(y, w + off, h + off, Game.lerp(A.at[2], B.at[2], t));
+    };
+    const throat = 0.6 - 0.014, tz = -0.008 + zh, k = 1 / Math.cos(Math.PI / 8); // round the hood's throat
+    // (its back corners round the hood's foot, which falls loose behind)
+    const nape = function (r, z) { [4, 5, 6, 7].forEach(function (j) { r[j][2] = Math.min(r[j][2], j === 5 || j === 6 ? z : tz + (z - tz) * 0.45); }); return r; };
     return [
-      R(0, top - 0.008, b1 + 0.04, 0.04, 0.032),        // up inside the hood
-      R(0, top + 0.006, b1 + 0.006, 0.034, 0.026),
-      R(0, top - 0.014, b1 - 0.014, 0.027, 0.021),      // over
-      R(0, G.y(3), back(G.y(3)) - 0.015, 0.021, 0.016),
-      R(0, G.y(5), back(G.y(5)) - 0.012, 0.017, 0.013),
-      R(0, 0.0, -0.096, 0.014, 0.011),
-      R(0, -0.046, -0.158, 0.007, 0.006),               // its end, on the cape
+      ring(throat + 0.006, 0.09, 0.09, tz),                                 // inside the hood
+      nape(ring(throat + 0.008, 0.098 * k + 0.008, 0.098 * k + 0.008, tz), HOOD_NAPE + zh - 0.008), // the collar, round the hood's throat
+      nape(body(0.566, 0.014), HOOD_NAPE + zh - 0.012),
+      body(0.525, 0.008), body(0.495, 0.003),
+      body(0.48, -0.012),                                                   // into the body
+    ];
+  }
+  // A gugel worn down: its hood fallen back, the face opening a loose roll
+  // of cloth round the neck, thick behind where the hood's bag hangs from
+  // it (the bag is painted on the back). On the torso, its corners on the
+  // torso's own; painted with the torso's picture where the cape is.
+  function rollRings(P) {
+    const ring = function (y, w, h, z, back) {
+      const r = [];
+      for (let j = 0; j < 8; j++) {
+        const a = (j + TURN) / SIDES * TAU, s = Math.sin(a);
+        r.push([Math.cos(a) * w, y + HIP, z + s * h - (s < 0 ? back * -s : 0)]);
+      }
+      return r;
+    };
+    return [
+      ring(0.585, 0.05, 0.049, 0.014, 0),         // inside the body, in through its top
+      ring(0.614, 0.055, 0.054, 0.018, 0),        // just inside the neck, above the body's top
+      ring(0.624, 0.088, 0.086, 0.006, 0.022),    // the top of the roll
+      ring(0.597, 0.104, 0.1, 0.0, 0.034),        // its outside
+      ring(0.573, 0.128, 0.1, 0.004, 0.03),       // down onto the shoulders
+      ring(0.55, 0.13, 0.085, 0.004, 0),          // into the body
+    ];
+  }
+  // Where a height on the torso falls on its picture (0 the neck, 1 the foot).
+  function torsoV(P, y) {
+    const T = torsoOf(P), len = [0];
+    for (let i = 1; i < T.length; i++) len.push(len[i - 1] + Math.hypot(T[i].at[1] - T[i - 1].at[1], T[i].at[2] - T[i - 1].at[2]));
+    for (let i = 1; i < T.length; i++) {
+      const y0 = T[i - 1].at[1] - HIP, y1 = T[i].at[1] - HIP;
+      if (y >= y1) return Game.lerp(len[i - 1], len[i], (y0 - y) / (y0 - y1)) / len[len.length - 1];
+    }
+    return 1;
+  }
+  // Its point, the liripipe: the crown drawn back into a tail of cloth,
+  // a flattened tube, that lies over the back of the hood, hangs across
+  // the nape and lies down the cape. Each ring a little out from the
+  // hood, half sunk in it, so it lies on it and does not stand off.
+  function pointRings(P) {
+    const G = gauge(P), top = G.top, back = function (y) { return G.at(6, y, 0.018)[2]; };
+    const y1 = G.y(1), y3 = G.y(3);
+    // (down the hood's back, which falls straight from the skull to its foot: hoodRings)
+    const fall = function (y) { return Game.lerp(back(y3), HOOD_NAPE, (y3 - y) / (y3 + 0.014)) - 0.004; };
+    return [
+      R(0, top - 0.004, back(y1) + 0.05, 0.03, 0.012),      // in the crown
+      R(0, top + 0.022, back(y1) + 0.014, 0.034, 0.016),    // the peak, the crown drawn back
+      R(0, y1 + 0.002, back(y1) - 0.008, 0.034, 0.015),     // over the back of it
+      R(0, y3, fall(y3), 0.031, 0.013),
+      R(0, 0.0, fall(0), 0.026, 0.012),                     // down the hood's foot
+      R(0, -0.075, -0.148, 0.018, 0.009),                   // over the collar, on the cape
+      R(0, -0.11, -0.152, 0.008, 0.005),                    // its end
     ];
   }
   // A linen coif: close over the crown, the ears and the nape, open from
@@ -641,10 +752,13 @@
       G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.005); }),
       G.open(yA - 0.005, o, o, 0.002),
     ];
-    for (let i = 2; i <= 4; i++) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002));
+    for (let i = 2; i <= 4; i += 2) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002));
     const mark = { brow: 3, hem: rings.length };
-    rings.push(G.open(yH, o, o, 0.002));
-    rings.push(G.tuck(yH - 0.006, 0.8));
+    // The hem: beside the face at the mouth, then down over the ears to
+    // the jaw's corner and round the nape at the chin's height (P.coifLow).
+    const low = function (j) { return P.coifLow && (j === 0 || j >= 4) ? G.y(6) : yH; };
+    rings.push(G.open(yH, o, o, 0.002, function (j) { if (low(j) !== yH) return G.at(j, low(j), o); }));
+    rings.push(G.tuck(yH - 0.006, 0.8).map(function (p, j) { return low(j) !== yH ? G.inside(j, low(j) - 0.006, 0.8) : p; }));
     mark.n = rings.length;
     return { rings: rings, mark: mark };
   }
@@ -767,6 +881,10 @@
     const G = gauge(P), y = G.Y(0.105);
     return { y: y, z: G.at(6, y, 0.008)[2] - 0.004, G: G };
   }
+  // A straw hat: a low round crown, a wide brim drooping a little, its
+  // underside up to the head. [radius, height] from the top of the crown
+  // round the brim's edge to the underside.
+  const HAT = [[0.06, 0.11], [0.12, 0.084], [0.133, 0.012], [0.222, -0.021], [0.226, -0.032], [0.13, -0.002], [0.07, 0.012]];
   // A felt cap: a low dome, its edge rolled up into a thick brim over the brow.
   function capRings(P) {
     const G = gauge(P), top = G.top, yR = G.Y(0.222), yB = G.Y(0.196);
@@ -816,6 +934,8 @@
   };
   // A seam d pixels away: a dark line, a stitch beside it every third row.
   const seam = function (d, row, v) { return d < 0.5 ? v - 0.17 : d < 1.5 && row % 3 === 0 ? v + 0.06 : v; };
+  // A full beard's locks: strands in short dark runs, staggered.
+  const locks = function (x, row) { const t = hash(x, (row + (x * 5) % 7) >> 3, 41); return t < 0.3 ? -0.07 : t > 0.8 ? 0.04 : 0; };
   // Leather: scuffed, darker at its edges.
   function leather(ramp, base, w, h, seed) {
     const n = noise(w, h, 9, 5, seed);
@@ -910,7 +1030,7 @@
         if (P.shirtOnly && y > 0.46) {
           const d = round(a, 0, w);
           if (d < 0.7) return ["skin", P.skin - 0.15];
-          if (y < 0.5 && y > 0.43 && d < 2.5 && (row % 3 === 0)) return ["pale", 0.15];
+          if (y > 0.468 && d < 2.2 && row % 5 === 0) return ["pale", 0.15]; // (two ties across it)
         }
         // A kirtle laced up the front: the smock in the gap, eyelets, the cord.
         if (P.laced && y > 0.17 && y < 0.5) {
@@ -1084,7 +1204,8 @@
     tex(id + "Hand", 32, 48, function (w, h) {
       const n = noise(w, h, 4, 6, P.seed + 19), at = ringAt(ARM.hand);
       return function (x, row) {
-        const k = at(row, h), a = x / w * TAU, side = Math.abs(Math.sin(a)); // 1 on the palm and the back
+        const k0 = at(row, h), a = x / w * TAU, side = Math.abs(Math.sin(a)); // 1 on the palm and the back
+        const k = ARM.few ? (k0 < 1 ? k0 : k0 < 2 ? 1 + (k0 - 1) * 2 : 3 + (k0 - 2) * 1.6) : k0; // (as on the full hand's rings)
         let v = P.skin + 0.03 + (n(x, row) - 0.5) * 0.06;
         if (k < 1.05) return ["skin", v - 0.08];                   // in the cuff's shadow
         if (side < 0.6) v -= 0.05;                                 // its edges, in shade
@@ -1103,7 +1224,7 @@
     // braies and bare shins on a haymaker.
     tex(id + "Thigh", 48, 96, function (w, h) {
       const c = P.shirtOnly ? wool("pale", 0.32, w, h, P.seed + 13, { folds: 6, foldRows: 5, weave: 0.5 }) : wool(P.hose[0], P.hose[1], w, h, P.seed + 13, { folds: 5, weave: 0.7 });
-      const along = yAlong(THIGH);
+      const along = yAlong(P.woman ? THIGH : [THIGH[0], THIGH[1], THIGH[4]]);
       return function (x, row) {
         const y = along(row, h), ang = x / w * TAU;
         const v = c(x, row, P.shirtOnly ? 1 : 0.4);
@@ -1165,7 +1286,22 @@
         return [s0[0], v + (s > 0.5 ? 0.04 : 0)];
       };
     });
-    tex(id + "Pouch", 32, 32, function (w, h) {
+    // (A straw hat with nothing hung from the belt takes this picture
+    // for its own: its plait sewn round and round, see HAT.)
+    if (P.headwear === "straw" && !P.pouch && !P.knife) tex(id + "Pouch", 32, 32, function (w, h) {
+      const n = noise(w, h, 4, 4, P.seed + 18);
+      return function (x, row) {
+        const kk = (row + 0.5) / h * (HAT.length - 1);
+        let v = 0.5 + (n(x, row) - 0.5) * 0.08;
+        if (row % 3 === 0) v -= 0.1;                                      // between the coils
+        else v += ((x + (row % 3) * 2) >> 1) % 2 ? 0.05 : -0.03;          // the plait
+        if (kk > 2.55 && kk < 3.1) v -= 0.08;                             // where the crown is sewn to the brim
+        if (kk > 5.2 && kk < 6.4 && hash(x, row, 8) < 0.3) v += 0.08;     // the edge, frayed
+        if (kk > 6.4) v -= 0.06;                                          // underneath
+        return ["straw", v];
+      };
+    });
+    else tex(id + "Pouch", 32, 32, function (w, h) {
       const L = leather("wood", 0.26, w, h, P.seed + 18);
       return function (x, row) {
         const v = L(x, row);
@@ -1223,7 +1359,8 @@
           // in front of the ears, short behind them down to the nape
           const ragged = Math.floor(m(x, row) * 3) * 0.006;
           const line = (P.hairLine || 0.205) + (side > 0.55 ? 0.008 : 0) + ragged;
-          if (y > line || side > 1.25 && y > 0.1 + ragged || side > 1.9 && y > 0.07 + ragged - (side > 2.5 ? 0.012 : 0)) return [hair[0], hv];
+          const burn = P.burns || [1.25, 0.1]; // (the sideburns: how far forward, how far down)
+          if (y > line || side > burn[0] && y > burn[1] + ragged + Math.max(0, EAR.front - side) * (burn[2] || 0) || side > 1.9 && y > 0.07 + ragged - (side > 2.5 ? 0.012 : 0)) return [hair[0], hv];
           if (side > 1.25 && y > 0.09) s -= 0.04; // shaven
         }
         if (side > 1.25) return ["skin", s];
@@ -1258,12 +1395,13 @@
         if (P.beard) {
           const B = P.beard, bv = B[1] + (m(x, row) - 0.5) * 0.1 + (strand(x, row) - 0.5) * 0.16 - (B[2] ? 0.06 : 0);
           if (side < (B[2] ? 0.1 : 0.15) && Math.abs(y - 0.079) < (B[2] ? 0.0014 : 0.002)) return ["skin", sk - 0.3]; // the mouth
-          if (y > 0.0805 && y < 0.092 && side < 0.28 - (y - 0.0805) * 6) return [B[0], bv - 0.05 + (y > 0.088 ? 0.03 : 0)]; // moustache
+          const hair = B[2] ? locks(x, row) : 0; // (a full one in locks)
+          if (y > 0.0805 && y < 0.092 && side < 0.28 - (y - 0.0805) * 6) return [B[0], bv - 0.05 + (B[2] ? hair - 0.02 : y > 0.088 ? 0.03 : 0)]; // moustache
           if (!B[2] && side > 0.17 && side < 0.27 && y > 0.066 && y <= 0.0805) return [B[0], bv - 0.05];     // its ends
           // (a full beard's edge runs up the cheek from the moustache's corner to the ear)
           const top = B[2] ? Math.min(0.135, 0.083 + Math.max(0, side - 0.25) * 0.045) : 0.073 - Math.max(0, side - 0.5) * 0.03;
           if (y < top && side < (B[2] ? 1.5 : 1.35) && (B[2] || !(side < 0.17 && y > 0.07))) {
-            return [B[0], bv + (hash(x, row >> 1, 37) - 0.5) * 0.07 - (y < 0.05 ? 0.04 : 0)];
+            return [B[0], bv + hair + (hash(x, row >> 1, 37) - 0.5) * 0.07 - (y < 0.05 ? 0.04 : 0)];
           }
         }
         // The nose is built; under it, in its shadow, the groove of the lip.
@@ -1440,7 +1578,9 @@
     });
     if (P.beard) tex(id + "Beard", 32, 48, function (w, h) {
       const strand = noise(w, h, 16, 2, P.seed + 23);
-      return function (x, row) { return [P.beard[0], P.beard[1] - (P.beard[2] ? 0.06 : 0) + (strand(x, row) - 0.5) * 0.2 - row / h * 0.08 + (hash(x, row >> 1, 37) - 0.5) * 0.07]; };
+      return function (x, row) {
+        return [P.beard[0], P.beard[1] - (P.beard[2] ? 0.06 : 0) + (strand(x, row) - 0.5) * 0.2 - row / h * 0.08 + (hash(x, row >> 1, 37) - 0.5) * 0.07 + (P.beard[2] ? locks(x, row) : 0)];
+      };
     });
   }
 
@@ -1450,7 +1590,7 @@
     const ARM = armOf(P);
     return function (r) {
       r.part("hips", null, J.hips, function (b) {
-        b.loft(id + "Skirt", S, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: true });
+        b.loft(id + "Skirt", S, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: !!P.woman }); // (a man's in fewer triangles)
         if (P.hitched) b.loft(id + "Smock", SMOCK, SIDES, { fit: true, start: true, end: true, turn: TURN });
         // Things hung from the belt lie on the skirt: each is set on its
         // surface where it hangs (onSkirt), tilted out as the skirt flares
@@ -1478,14 +1618,25 @@
         });
       });
       r.part("torso", "hips", J.torso, function (b) {
-        b.loft(id + "Torso", T, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: true });
+        b.loft(id + "Torso", T, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: !!P.woman });
+        if (P.gugel === "down") sheet(b, id + "Torso", rollRings(P), { two: true, v: [torsoV(P, 0.43), torsoV(P, 0.4)] });
+        if (P.gugel === true) { const M = hoodRings(P).mark; sheet(b, id + "Hood", capeRings(P), { two: true, v: [(M.throat - 0.5) / (M.n - 1) * SPLIT.hood, SPLIT.hood] }); }
         // The neck: slimmer than the farmer's, a woman's slimmer still.
         const nk = P.woman ? 0.78 : 0.86;
-        b.loft(id + "Skin", [H(0, 0.5, 0.0, 0.058 * nk, 0.056 * nk), H(0, 0.59, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.635, 0.022, 0.049 * nk, 0.049 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)], 6, { fit: true, start: true, end: true });
+        const neck = [H(0, 0.5, 0.0, 0.058 * nk, 0.056 * nk), H(0, 0.59, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.635, 0.022, 0.049 * nk, 0.049 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)];
+        if (!P.woman) neck.splice(2, 1); // (a man's straight from the collar into the head)
+        b.loft(id + "Skin", neck, 6, { fit: true, start: true, end: true });
       });
       r.part("head", "torso", J.head, function (b) {
         b.at(0, HIP + 0.6, 0.022, 0, function () {
-          b.loft(id + "Head", HEADR, 8, { fit: true, start: false, end: P.beard ? id + "Beard" : id + "Skin", fan: true });
+          if (P.woman) b.loft(id + "Head", HEADR, 8, { fit: true, start: false, end: P.beard ? id + "Beard" : id + "Skin", fan: true });
+          else { // (a man's in two triangles to a face, fewer: see sheet)
+            const G0 = gauge(P), y0 = HEADR[0].at[1], y1 = HEADR[HEADR.length - 1].at[1];
+            sheet(b, id + "Head", HEADR.map(function (r) { return G0.ring(r.at[1], 0); }), {
+              two: true, start: false, endTex: P.beard ? id + "Beard" : id + "Skin",
+              vs: HEADR.map(function (r) { return (y0 - r.at[1]) / (y0 - y1); }),
+            });
+          }
           crownOf(b, P);
           noseOf(b, P);
           if (earsShow(P)) { earOf(b, P, 1); earOf(b, P, -1); }
@@ -1494,15 +1645,17 @@
           const G = gauge(P);
           // A straw hat: a wide plaited brim drooping a little, its
           // underside up to the head; a low round crown.
-          if (hw === "straw") b.lathe("strawHat", [
-            [0.07, 0.012], [0.128, 0], [0.198, -0.02], [0.226, -0.032], [0.223, -0.023], [0.195, -0.011], [0.133, 0.012], [0.124, 0.068], [0.1, 0.1], [0.042, 0.112],
-          ].map(function (p) { return [p[0] * k, p[1] * k]; }), 8, { y: G.Y(0.207), z: G.zc - 0.004, cap: "strawHat", bottom: true });
-          if (hw === "cap") sheet(b, id + "Cap", capRings(P).rings);
-          if (P.gugel === true) {
-            sheet(b, id + "Hood", hoodRings(P).rings, { v: [0, SPLIT.hood] });
-            sheet(b, id + "Hood", tube(pointRings(P), 6), { v: [SPLIT.hood, 1] });
+          if (hw === "straw") {
+            const y0 = G.Y(0.207), z0 = G.zc - 0.004;
+            if (P.pouch || P.knife) b.lathe("strawHat", HAT.slice().reverse().map(function (p) { return [p[0] * k, p[1] * k]; }), 8, { y: y0, z: z0, cap: "strawHat", bottom: true });
+            else sheet(b, id + "Pouch", HAT.map(function (p) { return oval(y0 + p[1] * k, p[0] * k, p[0] * k, z0); }), { two: true });
           }
-          if (hw === "coif") sheet(b, id + "Linen", coifRings(P).rings);
+          if (hw === "cap") sheet(b, id + "Cap", capRings(P).rings, { two: true });
+          if (P.gugel === true) {
+            sheet(b, id + "Hood", hoodRings(P).rings, { two: true, v: [0, SPLIT.hood] });
+            sheet(b, id + "Hood", tube(pointRings(P), 4), { two: true, v: [SPLIT.hood, 1] });
+          }
+          if (hw === "coif") sheet(b, id + "Linen", coifRings(P).rings, { two: true });
           if (hw === "veil") {
             sheet(b, id + "Linen", veilRings(P).rings, { v: [0, SPLIT.veil] });
             sheet(b, id + "Linen", wimpleRings(P).rings, { v: [SPLIT.veil, 1] });
@@ -1529,7 +1682,7 @@
           // A full beard: from inside the jaw, under the chin and along
           // both sides of it, its back into the throat, hanging to a
           // blunt point on the chest and no further.
-          if (P.beard && P.beard[2]) b.loft(id + "Beard", beardOf(P), 8, { fit: true, start: true, end: true });
+          if (P.beard && P.beard[2]) sheet(b, id + "Beard", beardRings(P), { two: true });
         });
       });
       [["L", 1], ["R", -1]].forEach(function (e) {
@@ -1546,13 +1699,13 @@
           b.loft(id + "Hand", mirror(ARM.thumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
-          b.loft(id + "Thigh", mirror(THIGH, s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true });
+          b.loft(id + "Thigh", mirror(P.woman ? THIGH : [THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true }); // (a man's straight, under his skirt)
         });
         r.part("shin" + n, "thigh" + n, at3(J.knee, s), function (b) {
           b.loft(id + "Shin", mirror(SHIN, s, P.woman ? 0.9 : 1), 6, { fit: true, start: true, end: true });
         });
         r.part("foot" + n, "shin" + n, at3(J.ankle, s), function (b) {
-          b.loft(id + "Shoe", shoeOf(P, s * 0.1, s), 8, { fit: true, start: true, end: true, turn: 0.5 });
+          b.loft(id + "Shoe", shoeOf(P, s * 0.1, s), P.woman ? 8 : 6, { fit: true, start: true, end: true, turn: P.woman ? 0.5 : 0 });
         });
       });
     };
@@ -1570,14 +1723,14 @@
       cote: ["earth", 0.26], length: "knee", sleeves: "long", hose: ["bark", 0.22], gugel: true, point: 1.8, hood: ["woad", 0.42], patch: [2.6, 0.26, "earth", 0.36],
       headK: 1.03, skin: 0.45, hair: ["bark", 0.3], stubble: true, pouch: true, nose: 0.26 },
     { name: "Elis", what: "old man, russet cote to the calf, linen coif, grey beard",
-      cote: ["rust", 0.36], length: "calf", sleeves: "long", hose: ["stone", 0.3], headwear: "coif", linen: 0.36,
+      cote: ["rust", 0.36], length: "calf", sleeves: "long", hose: ["stone", 0.3], headwear: "coif", coifLow: true, linen: 0.36,
       headK: 1.05, skin: 0.42, hair: ["stone", 0.74], hairStyle: "bald", beard: ["stone", 0.78, true], old: true, pouch: true, jaw: 0.95, nose: 0.38 },
     { name: "Gilot", what: "stout woodman, moss-green cote, leather apron, felt cap, red beard",
       cote: ["moss", 0.4], length: "knee", sleeves: "rolled", hose: ["earth", 0.2], headwear: "cap", cap: ["soot", 0.75], bib: ["wood", 0.3], apron: ["wood", 0.3],
       girth: 1.1, headK: 1.1, skin: 0.46, hair: ["rust", 0.55], beard: ["rust", 0.5, false], knife: true, jaw: 1.08, nose: 0.28 },
     { name: "Robin", what: "haymaker in summer: shirt and braies, hose rolled down, straw hat",
-      shirtOnly: true, cote: ["pale", 0.34], length: "knee", sleeves: "long", hose: ["bark", 0.3], bareShins: true, headwear: "straw",
-      headK: 1.02, skin: 0.47, hair: ["straw", 0.6], stubble: true, shoes: ["wood", 0.2], nose: 0.28 },
+      shirtOnly: true, cote: ["pale", 0.34], length: "knee", sleeves: "long", hose: ["bark", 0.3], bareShins: true, headwear: "straw", burns: [1.5, 0.13, 0.2],
+      headK: 1.02, skin: 0.47, hair: ["straw", 0.54], stubble: true, shoes: ["wood", 0.2], nose: 0.28 },
     { name: "Herry", what: "the reeve: madder-red cote to the calf, brown gugel worn down, knife and purse",
       cote: ["madder", 0.42], length: "calf", sleeves: "long", hose: ["soot", 0.55], gugel: "down", hood: ["earth", 0.16], brooch: true, buttons: ["iron", 0.7],
       headK: 1.06, skin: 0.44, hair: ["bark", 0.18], hairLine: 0.21, beard: ["bark", 0.26, false], pouch: true, knife: true, shoes: ["bark", 0.18], jaw: 1.02 },
