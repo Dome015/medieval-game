@@ -94,7 +94,7 @@
   // body's width from the hips and skirt.
   function armOf(P) {
     const W = P.woman, g = W ? 1 : P.girth || 1;
-    const x = W ? (P.hitched ? 0.97 : 0.89) : 1 + (g - 1) * 0.5, t = W ? 0.86 : 1 + (g - 1) * 0.6; // across, thickness
+    const x = W ? (P.hitched ? 0.97 : 0.89) : 1 + (g - 1) * 0.8, t = W ? 0.93 : 1 + (g - 1) * 0.6; // across, thickness
     const A = function (ax, y, z, w, h) { return H(ax * x, y, z, w * t, h * t); };
     const rolled = P.sleeves === "rolled";
     const upper = [
@@ -150,6 +150,12 @@
       B(-0.01, -0.085, 0.054, 0.011, 0.011),
       B(-0.022, -0.127, 0.069, 0.009, 0.009),
     ];
+    // Not thin as a stick: the sleeves and the forearms are fuller than
+    // the rings above give, by `FULL`, less on a stout man whose arms are thick already (the ring inside the body as it
+    // was, the shoulder's ring a little, so the shoulder's line holds).
+    const FULL = g > 1 ? 1.16 : 1.32, full = function (r, k) { r.w *= k; r.h *= k; };
+    upper.forEach(function (r, i) { full(r, i === 0 ? 1 : i === 1 ? 1 + (FULL - 1) * 0.4 : FULL); });
+    fore.forEach(function (r) { full(r, FULL); });
     // A man's hand in fewer rings: the palm on the line from the wrist
     // to the knuckles, the fingers' curl in one ring; the thumb one piece.
     // (and the upper arm, and a long sleeve, straight past their middles)
@@ -195,19 +201,22 @@
   // The linen smock showing under a hitched-up kirtle.
   // The thigh: the farmer's, its top lower and slimmer, well inside the
   // skirt at the hips (its corners showed through behind).
+  // (Legs fuller than the farmer's, not sticks: the knee and calf by a
+  // quarter, the ankle by less; the thigh's top and middle, always under
+  // the skirt, and the foot's end in the shoe as they were.)
   const THIGH = [
     R(0.088, 0.925, 0, 0.074, 0.078),
     R(0.1, 0.74, 0.008, 0.086, 0.09),
     R(0.1, 0.56, 0.014, 0.07, 0.074),
     R(0.1, 0.47, 0.012, 0.062, 0.066),
-    R(0.1, 0.43, 0.01, 0.056, 0.06),
+    R(0.1, 0.43, 0.01, 0.07, 0.074),
   ];
   // The shin: the farmer's, slimmer at the ankle, so the shoe closes round it.
   const SHIN = [
-    R(0.1, 0.54, 0.012, 0.052, 0.056),  // inside the thigh
-    R(0.1, 0.47, 0.012, 0.064, 0.068),  // knee
-    R(0.1, 0.36, -0.012, 0.064, 0.072), // calf
-    R(0.1, 0.1, 0.0, 0.036, 0.04),      // ankle
+    R(0.1, 0.54, 0.012, 0.064, 0.068),  // inside the thigh
+    R(0.1, 0.47, 0.012, 0.08, 0.084),   // knee
+    R(0.1, 0.36, -0.015, 0.082, 0.092), // calf
+    R(0.1, 0.1, 0.0, 0.042, 0.047),     // ankle
     R(0.1, 0.05, 0.0, 0.031, 0.033),    // inside the shoe
   ];
   // (from well up inside the kirtle, which is hitched high at the front)
@@ -1995,7 +2004,7 @@
       skirts[0].under = P.id + "Smock";
       skirts.push({ texture: P.id + "Smock", ys: ys(SMOCK) });
     }
-    const motion = Game.walker.motion(Game.walker.body({ shoulder: joints.shoulder, elbow: joints.elbow, wrist: joints.wrist, skirts: skirts, relative: true }));
+    const motion = Game.walker.motion(Game.walker.body({ shoulder: joints.shoulder, elbow: joints.elbow, wrist: joints.wrist, skirts: skirts, relative: true, legPad: 0.014 }));
     Game.defineRig("peasant" + (i + 1), {
       label: "Villager " + (i + 1) + ": " + P.name + " (" + P.what + ")",
       // Lit flat, face by face: low-poly, no curves. Smooth lighting

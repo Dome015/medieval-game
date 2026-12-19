@@ -19,6 +19,8 @@
 //   fist                     optional: where the fist is held from
 //   skirts                   [{ texture, ys }]: meshes on the hips that
 //                            drape over the legs, and their rings' heights
+//   legPad                   (relative skirts) how much fuller than the
+//                            farmer's the legs are built, at the knee
 // The legs are the farmer's (Game.farmerKit.J) for all.
 // A part "fistL"/"fistR" under the hand (same pivot) is the hand closed:
 // shown while running, the hand's own mesh hidden.
@@ -312,12 +314,16 @@
   const LOWER_MOST = 2.5;
   const HIPS_RING = -0.1; // (hips' frame) rings above this are the hips': they give only a little
   const HIPS_GIVE = 0.025;
+  let PAD = 0; // B.legPad: legs built fuller than the balls (set by cloth)
   function followLegs(nx, nz, y, lo, hi, rho, width) {
     let most = 0;
     for (let k = 0; k < legBalls.length; k++) {
       const b = legBalls[k], r = restBalls[k];
       // (slack: the bent knee stands out past its ball)
-      const now = (b[0] * nx + b[2] * nz + b[3] + 0.045) * CLEAR;
+      // (and a leg fuller than its balls by PAD has that much less room,
+      // once it has moved out from where it stands: none standing still)
+      const pad = PAD * Math.min(1, Math.max(0, ((b[0] - r[0]) * nx + (b[2] - r[2]) * nz - 0.01) / 0.03));
+      const now = (b[0] * nx + b[2] * nz + b[3] + 0.045 + pad) * CLEAR;
       const room = Math.max(rho * width(b[1]) / width(y), (r[0] * nx + r[2] * nz + r[3] + 0.045) * CLEAR);
       const out = now - room;
       if (out <= 0) continue;
@@ -418,6 +424,7 @@
   }
   function cloth(rig, B) {
     const P = rig.parts;
+    PAD = B.legPad || 0;
     if (!rig.skirts) {
       rig.skirts = [];
       (B.skirts || []).forEach(function (k) {
@@ -533,7 +540,7 @@
       shoulder: o.shoulder, elbow: o.elbow, wrist: o.wrist,
       armUp: sub(o.elbow, o.shoulder), armLow: sub(o.wrist, o.elbow),
       hand: o.fist ? sub(o.fist, o.wrist) : V(0, -0.04, 0),
-      skirts: o.skirts || [], relative: !!o.relative,
+      skirts: o.skirts || [], relative: !!o.relative, legPad: o.legPad || 0,
     };
     B.lUp = B.armUp.length(); B.lLow = B.armLow.length();
     return B;
