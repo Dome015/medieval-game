@@ -69,9 +69,8 @@
       H(0, 0.505, -0.004, 0.172, 0.1),   // 2 the shoulder's point
       H(0, 0.43, 0.004, 0.176, 0.118),   // 3 under the arms
       Object.assign(H(0, 0.34, 0.022, 0.17, 0.132), { shape: bust(1.16) }), // 4 the bust
-      H(0, 0.24, 0.012, 0.152, 0.11),    // 5 under it
-      H(0, 0.16, 0.012, 0.142, 0.104),   // 6 the waist
-      H(0, 0.1, 0.014, 0.136, 0.098),    // 7 into the skirt
+      H(0, 0.16, 0.012, 0.142, 0.104),   // 5 the waist
+      H(0, 0.1, 0.014, 0.136, 0.098),    // 6 into the skirt
     ];
     const g = P.girth || 1;
     return [
@@ -138,32 +137,20 @@
     // A man's hand in fewer rings: the palm on the line from the wrist
     // to the knuckles, the fingers' curl in one ring; the thumb one piece.
     // (and the upper arm, and a long sleeve, straight past their middles)
-    if (!W) return {
+    return {
       upper: [upper[0], upper[1], upper[3], upper[4]], fore: rolled ? fore : [fore[0], fore[1], fore[3], fore[4]],
       hand: [hand[0], hand[1], hand[3], B(-0.013, -0.205, 0.038, 0.032, 0.01)], thumb: [thumb[0], thumb[2]], few: true,
     };
-    return { upper: upper, fore: fore, hand: hand, thumb: thumb };
   }
   // A turnshoe round the foot of the leg (x: the leg's line): low, close
   // to the foot, its sole flat on the ground, the toe a little pointed.
   function shoeOf(P, x, s) {
     const f = P.woman ? 0.9 : 1;
-    // Eight-sided, flat on top, bottom and sides: each ring's sole on
-    // the ground (y = 0.924 h).
-    const S = function (dx, z, w, h) { return R(x + s * dx, 0.924 * h + 0.002, z * f, w * f, h); };
-    // A man's: six-sided, flat on top and on the sole, fewer rings.
-    if (!P.woman) {
-      const M = function (dx, z, w, h) { return R(x + s * dx, 0.866 * h + 0.002, z, w, h); };
+    // Six-sided, flat on top and on the sole, few rings.
+    {
+      const M = function (dx, z, w, h) { return R(x + s * dx, 0.866 * h + 0.002, z * f, w * f, h); };
       return [M(0, -0.07, 0.024, 0.032), M(0, -0.055, 0.04, 0.056), M(0.002, 0.03, 0.044, 0.044), M(0.006, 0.105, 0.044, 0.028), M(0.012, 0.172, 0.013, 0.012)];
     }
-    return [
-      S(0, -0.07, 0.024, 0.03),     // the back of the heel
-      S(0, -0.055, 0.037, 0.052),   // the heel, up round the ankle
-      S(0.002, 0.03, 0.041, 0.04),  // the instep
-      S(0.006, 0.1, 0.042, 0.025),  // the ball of the foot
-      S(0.01, 0.15, 0.032, 0.018),  // the toes
-      S(0.012, 0.172, 0.013, 0.011), // the point
-    ];
   }
   // The skirt of the cote or kirtle, from up inside the body to the hem:
   // to the knee, the calf, or the ankle.
@@ -175,7 +162,8 @@
     ] : K.SKIRT.slice(0, 4).map(function (r) { return R(0, r.at[1], r.at[2] + (g - 1) * 0.1, r.w * g, r.h * g); });
     const hem = { knee: -0.44, calf: -0.62, ankle: -0.8 }[P.length || "knee"];
     const out = top.slice();
-    const n = P.woman ? Math.max(2, Math.round(-hem / 0.15)) : Math.max(2, Math.round(-hem / 0.22)), w0 = top[3].w, h0 = top[3].h; // (a man's skirt in fewer rings)
+    // (a woman's skirt falls in one straight cone from the hips: one ring at the hem; a man's in fewer rings)
+    const n = P.woman ? 1 : Math.max(2, Math.round(-hem / 0.22)), w0 = top[3].w, h0 = top[3].h;
     for (let i = 1; i <= n; i++) {
       const t = i / n, flare = P.woman ? 0.1 : 0.06 + (P.length === "knee" ? 0 : 0.01);
       out.push(H(0, hem * t, 0.018 - 0.002 * t, w0 + flare * t * (1 + 0.15 * (g - 1)), h0 + flare * 1.05 * t));
@@ -200,7 +188,71 @@
     R(0.1, 0.1, 0.0, 0.036, 0.04),      // ankle
     R(0.1, 0.05, 0.0, 0.031, 0.033),    // inside the shoe
   ];
-  const SMOCK = [H(0, -0.45, 0.016, 0.24, 0.2), H(0, -0.6, 0.016, 0.262, 0.222), H(0, -0.8, 0.016, 0.275, 0.24)];
+  // (from well up inside the kirtle, which is hitched high at the front)
+  const SMOCK = [H(0, -0.15, 0.016, 0.19, 0.15), H(0, -0.45, 0.016, 0.24, 0.2), H(0, -0.8, 0.016, 0.275, 0.24)];
+  // A hitched kirtle: its hem drawn up into the girdle at the front
+  // corners of the hips, so it rises from the back to them and dips a
+  // little again under the apron. The hem's height (over the hips) at
+  // each corner of the skirt, by how far round from the front it is.
+  const HITCH = function (aff) {
+    const d = Math.abs(aff) / Math.PI * 180;
+    return d < 45 ? -0.47 : d < 90 ? -0.34 : d < 135 ? -0.48 : -0.58;
+  };
+  // The skirt's rings with their corners: every corner below the hips
+  // drawn up as its own hem is (P.hitched), and the picture laid on as a
+  // loft lays it (by length down the middle).
+  // (a woman's skirt not hitched goes through here too, flat at the hem:
+  // each face in two triangles, its diagonals mirrored either side)
+  function hitchedSkirt(b, tex, S, flat) {
+    const n = SIDES, hem = S[S.length - 1].at[1] - HIP;
+    const rings = S.map(function (r) {
+      const y0 = r.at[1] - HIP, out = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i + TURN) / n * TAU, k = y0 < 0 && !flat ? HITCH(a - Math.PI / 2) / hem : 1;
+        out.push(V(Math.cos(a) * r.w, HIP + y0 * k, r.at[2] + Math.sin(a) * r.h));
+      }
+      return out;
+    });
+    const len = [0];
+    for (let k = 1; k < S.length; k++) len.push(len[k - 1] + Math.hypot(S[k].at[1] - S[k - 1].at[1], S[k].at[2] - S[k - 1].at[2]));
+    const vk = function (k) { return len[k] / len[len.length - 1]; };
+    for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) {
+      const i1 = (i + 1) % n, p = [rings[k][i], rings[k][i1], rings[k + 1][i1], rings[k + 1][i]];
+      const uv = [[i / n, vk(k)], [(i + 1) / n, vk(k)], [(i + 1) / n, vk(k + 1)], [i / n, vk(k + 1)]];
+      const left = (i + 0.5) / n > 0.25 && (i + 0.5) / n < 0.75;
+      (left ? [[0, 1, 3], [1, 2, 3]] : [[0, 1, 2], [0, 2, 3]]).forEach(function (t) { b.tri(tex, p[t[0]], p[t[1]], p[t[2]], { uv: [uv[t[0]], uv[t[1]], uv[t[2]]] }); });
+    }
+    // capped at the top (inside the body) and under the hem
+    [[0, false], [rings.length - 1, true]].forEach(function (e) {
+      const ring = rings[e[0]], c = V(0, 0, 0), v = vk(e[0]);
+      ring.forEach(function (q) { c.add(q); });
+      c.multiplyScalar(1 / n);
+      for (let i = 0; i < n; i++) {
+        const a = ring[i], bb = ring[(i + 1) % n], uv = [[(i + 0.5) / n, v], [i / n, v], [(i + 1) / n, v]];
+        if (e[1]) b.tri(tex, c, a, bb, { uv: uv }); else b.tri(tex, c, bb, a, { uv: [uv[0], uv[2], uv[1]] });
+      }
+    });
+    if (flat) return;
+    // Where each corner is tucked under the girdle: a fold of the hem
+    // standing out over it, a little flap (closed behind, into the skirt).
+    [1, -1].forEach(function (s) {
+      const a = Math.PI / 2 - s * (Math.PI / 2 - (1 + TURN) / n * TAU) , ca = Math.cos(a), sa = Math.sin(a);
+      const at = function (y, dA, out) {
+        const r = skirtRing(S, y), aa = a + dA;
+        return V(Math.cos(aa) * (r.w + out), HIP + y, r.z + Math.sin(aa) * (r.h + out));
+      };
+      const A = at(0.075, -0.13, 0.004), B2 = at(0.075, 0.13, 0.004), C = at(-0.02, 0, 0.022), D = at(0.02, 0, -0.02);
+      const u = (i0) => [[0.3 + 0, 0.2], [0.36, 0.2], [0.33, 0.3]];
+      const uvF = [[(1 + TURN) / n - 0.03, 0.18], [(1 + TURN) / n + 0.03, 0.18], [(1 + TURN) / n, 0.28]];
+      [[A, C, B2], [A, D, C], [B2, C, D], [A, B2, D]].forEach(function (t) {
+        // (each turned to face out from the flap's middle)
+        const m = A.clone().add(B2).add(C).add(D).multiplyScalar(0.25), f = t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0]));
+        const mid = t[0].clone().add(t[1]).add(t[2]).multiplyScalar(1 / 3).sub(m);
+        if (f.dot(mid) < 0) b.tri(tex, t[0], t[2], t[1], { uv: [uvF[0], uvF[2], uvF[1]] });
+        else b.tri(tex, t[0], t[1], t[2], { uv: uvF });
+      });
+    });
+  }
 
   // Where the front of the skirt is, x across at height y (over the
   // hips): its eight-sided rings have a flat front and flat sides, and
@@ -428,8 +480,8 @@
     out.push(R(s * 0.07, 0.055, -0.098, 0.025, 0.024));                  // past the neck, free
     // On the back it runs straight, resting on whatever stands out most
     // (the shoulder blades), never into it.
-    const L = [[0.555, 0.024], [0.5, 0.023], [0.43, 0.022], [0.36, 0.02], [0.3, 0.016], [0.28, 0.01]].map(function (q, j) {
-      const x = s * (0.072 - j * 0.003);
+    const L = [[0.555, 0.024], [0.43, 0.022], [0.3, 0.016], [0.28, 0.01]].map(function (q, j) {
+      const x = s * (0.072 - (0.555 - q[0]) * 0.055);
       return { x: x, y: q[0], r: q[1], z: backOf(P, x, q[0]) + q[1] * 0.3 };
     });
     const n = L.length - 1;
@@ -622,7 +674,7 @@
   // How the pictures are shared out (the texture atlas is full): the
   // hood's picture carries its point below it, the veil's the wimple,
   // the kerchief's its knot and ends.
-  const SPLIT = { hood: 0.82, veil: 0.5, kerchief: 0.84 };
+  const SPLIT = { hood: 0.82, veil: 0.5, fall: 0.3, kerchief: 0.84 };
 
   // The gugel's hood: a full crown, the face opening framed by its
   // turned edge, closed under the chin, the throat, its foot down inside
@@ -762,22 +814,50 @@
     mark.n = rings.length;
     return { rings: rings, mark: mark };
   }
+  // Eight points round the body at height yh in the head's place (over
+  // its neck), each on the body's flat faces, `off` out from them, in
+  // the head's eight directions (j * 45 degrees from across).
+  function onBody(P, yh, off) {
+    const T = torsoOf(P), y = yh + 0.6;
+    let i = 1;
+    while (i < T.length - 1 && T[i].at[1] - HIP > y) i++;
+    const A = T[i - 1], B = T[i], t = Game.clamp((A.at[1] - HIP - y) / (A.at[1] - B.at[1]), 0, 1);
+    const w = Game.lerp(A.w, B.w, t), h = Game.lerp(A.h, B.h, t), cz = Game.lerp(A.at[2], B.at[2], t) - 0.022;
+    const C = [];
+    for (let k = 0; k < SIDES; k++) { const q = (k + TURN) / SIDES * TAU; C.push([Math.cos(q) * w, Math.sin(q) * h]); }
+    const out = [];
+    for (let j = 0; j < 8; j++) {
+      const a = j / 8 * TAU, dx = Math.cos(a), dz = Math.sin(a);
+      let best = 0;
+      for (let k = 0; k < SIDES; k++) { // the ray from the middle through edge k
+        const p = C[k], q = C[(k + 1) % SIDES], ex = q[0] - p[0], ez = q[1] - p[1], den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const r = (p[0] * ez - p[1] * ex) / den, u = (p[0] * dz - p[1] * dx) / den;
+        if (r > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = r;
+      }
+      out.push([dx * (best + off), yh, cz + dz * (best + off)]);
+    }
+    return out;
+  }
   // The wimple: from under the veil round the face, under the chin, down
   // the throat and onto the breast, into the kirtle's neck.
   function wimpleRings(P) {
     const G = gauge(P), o = 0.007, yA = G.Y(0.2), y7 = G.y(G.last);
     const rings = [
       G.tuck(G.Y(0.236), 0.8),
-      G.ring(G.Y(0.224), o),
       G.ring(yA, o, function (j) { if (j >= 1 && j <= 3) return G.at(j, yA, o + 0.005); }),
       G.open(yA - 0.005, o, o, 0.002),
     ];
-    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002));
-    const mark = { brow: 2, chin: rings.length };
+    // (round the face at the brow, the cheekbones and the chin: few rings)
+    [2, 4, 6].forEach(function (i) { if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002)); });
+    const mark = { brow: 1, chin: rings.length };
     rings.push(G.ring(y7 - 0.012, o, function (j) { if (j === 2) return G.at(2, y7 - 0.012, o + 0.006, y7); }, y7));
     rings.push(oval(-0.015, 0.075, 0.078, -0.005));
-    rings.push(oval(-0.045, 0.112, 0.095, -0.012));
-    rings.push(oval(-0.075, 0.11, 0.075, -0.016));
+    // Onto the body round the foot of the neck, lying on it, then in under
+    // its own edge (a ring on the body's own eight flat faces: its corners
+    // can't cut the body's).
+    rings.push(onBody(P, -0.042, 0.01));
+    rings.push(onBody(P, -0.056, -0.012));
     mark.n = rings.length;
     return { rings: rings, mark: mark };
   }
@@ -808,10 +888,111 @@
       }),
       hang(yA - 0.005, o),
     ];
-    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.01) rings.push(hang(G.y(i), o));
-    rings.push(hang(-0.03, o));
-    rings.push(hang(-0.075, 0, 0.82));
-    return { rings: rings, mark: { brow: 3, n: rings.length } };
+    // (below the temples it falls straight: a ring at the brow and the cheekbones will do)
+    [2, 4].forEach(function (i) { if (G.y(i) < yA - 0.01) rings.push(hang(G.y(i), o)); });
+    // To the neck, then turned in under the fall (veilFall), which takes
+    // it on over the shoulders and down the back: the head can turn
+    // without the fall swinging through the body.
+    // (at the neck its back corners spread, to go on over the shoulders)
+    const neck = function (y, out, s) {
+      return hang(y, out, s).map(function (p, j) { return j === 5 || j === 7 ? [p[0] * 1.2, p[1], p[2]] : p; });
+    };
+    rings.push(neck(-0.02, o));
+    rings.push(neck(-0.03, 0, 0.84));
+    return { rings: rings, mark: { brow: 3, n: rings.length }, hang: hang, neck: neck, o: o, G: G };
+  }
+  // The veil's fall, on the body (built with the torso): from up inside
+  // the veil at the neck, over the tops of the shoulders and down the
+  // back, narrowing to its hem, a rounded point between the shoulder
+  // blades, lying a little off the back and clear of the arms. Its front
+  // corners go into the body. Rings of eight in the body's place.
+  function veilFall(P) {
+    const VR = veilRings(P), G = VR.G, hang = VR.hang, o = VR.o, off = 0.01;
+    // the head's place to the body's: up by the neck, forward a little
+    const place = function (r, s) {
+      return r.map(function (p) { return [p[0] * s, p[1] + 0.6, 0.022 + G.zc + (p[2] - G.zc) * s]; }); // (y over the hips)
+    };
+    const T = torsoOf(P);
+    const bodyAt = function (y) { // half width, centre z of the torso at y (over the hips)
+      let i = 1;
+      while (i < T.length - 1 && T[i].at[1] - HIP > y) i++;
+      const A = T[i - 1], B = T[i], t = Game.clamp((A.at[1] - HIP - y) / (A.at[1] - B.at[1]), 0, 1);
+      return { w: Game.lerp(A.w, B.w, t), h: Game.lerp(A.h, B.h, t), z: Game.lerp(A.at[2], B.at[2], t) };
+    };
+    const ringIn = bodyAt;
+    const r1 = place(VR.neck(-0.02, o), 1); // (the veil's last ring: one surface on)
+    // Lying on the back at height y, w across: side corners, the corners
+    // where the back turns, the middle; the front ones inside the body.
+    // dy: how much lower the middle hangs than the sides (the hem's curve).
+    const onBack = function (y, w, sideZ, dyMid, inside) {
+      const ym = y - (dyMid || 0), b = bodyAt(y), bm = bodyAt(ym);
+      const xc = Math.min(w * 0.62, 0.383 * bm.w); // where the back's flat turns
+      const z = function (x, yy) { return backOf(P, x, yy) - (inside ? -0.016 : off); };
+      const yc = Game.lerp(y, ym, 0.6), s = inside ? 0.9 : 1;
+      const side = [w * s, y + (inside ? -0.006 : 0), sideZ == null ? z(w, y) : sideZ];
+      const back = [xc * s, yc + (inside ? -0.006 : 0), z(xc, yc)];
+      const mid = [0, ym + (inside ? -0.006 : 0), z(0, ym)];
+      const fr = function (x) { return [x, y, backOf(P, x, y) + 0.04]; };
+      return [side, fr(w * 0.5), [0, y, Math.min(b.z, backOf(P, 0, y) + 0.05)], fr(-w * 0.5),
+        [-side[0], side[1], side[2]], [-back[0], back[1], back[2]], mid, back];
+    };
+    // Over the shoulders at height y: the side corners on the body's own
+    // corners where its side turns to the back, the back ones where the
+    // back turns (so the veil lies flat on its flat faces and never cuts
+    // a corner of the body), the back falling straight from the head
+    // until it meets the body; the front corners down into the body.
+    const over = function (y) {
+      const r = ringIn(y), out = off + 0.004;
+      const sx = 0.924 * r.w + out * 0.92, sz = r.z - 0.383 * r.h - out * 0.38;
+      const bx = 0.383 * r.w + out * 0.38, bz = r.z - 0.924 * r.h - out * 0.92;
+      return [
+        [sx, y, sz], [sx * 0.8, y - 0.012, r.z + 0.5 * r.h], [0, y - 0.02, r.z + 0.02], [-sx * 0.8, y - 0.012, r.z + 0.5 * r.h],
+        [-sx, y, sz],
+        [-bx, y, Math.min(r1[5][2], bz)],
+        [0, y, Math.min(r1[6][2], r.z - r.h - out)],
+        [bx, y, Math.min(r1[7][2], bz)],
+      ];
+    };
+    return [
+      place(hang(0.012, o), 0.92), // up inside the veil
+      r1,
+      over(0.545),
+      over(T[2].at[1] - HIP + 0.004),
+      onBack(0.47, 0.124, null, 0.004),
+      onBack(0.405, 0.08, null, 0.035),      // its hem
+      onBack(0.405, 0.08, null, 0.035, true), // turned in under it
+    ].map(function (r) { return r.map(function (p) { return [p[0], p[1] + HIP, p[2]]; }); });
+  }
+  // As sheet (above), but each face in two triangles, not four (the
+  // women's headwear: fewer polygons). The diagonals are mirrored either
+  // side of the middle, so the facets still fall alike left and right.
+  function sheetLow(b, tex, rings, o) {
+    o = o || {};
+    const n = rings[0].length, m = rings.length, P3 = function (p) { return V(p[0], p[1], p[2]); };
+    const VV = o.v || [0, 1], vAt = function (t) { return Game.lerp(VV[0], VV[1], t); };
+    for (let k = 0; k + 1 < m; k++) {
+      const v0 = vAt(k / (m - 1)), v1 = vAt((k + 1) / (m - 1));
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n, u0 = i / n, u1 = (i + 1) / n;
+        const p = [rings[k][i], rings[k][i1], rings[k + 1][i1], rings[k + 1][i]].map(P3), uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        const left = (i + 0.5) / n > 0.25 && (i + 0.5) / n < 0.75; // (the -x half)
+        const T = left ? [[0, 1, 3], [1, 2, 3]] : [[0, 1, 2], [0, 2, 3]];
+        T.forEach(function (t) {
+          if (p[t[0]].distanceToSquared(p[t[1]]) < 1e-10 || p[t[1]].distanceToSquared(p[t[2]]) < 1e-10 || p[t[2]].distanceToSquared(p[t[0]]) < 1e-10) return;
+          b.tri(tex, p[t[0]], p[t[1]], p[t[2]], { uv: [uv[t[0]], uv[t[1]], uv[t[2]]] });
+        });
+      }
+    }
+    const cap = function (ring, v, outward) {
+      const c = ring.reduce(function (s0, p) { return s0.add(P3(p)); }, V(0, 0, 0)).multiplyScalar(1 / n);
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n, a = P3(ring[i]), bb = P3(ring[i1]), uv = [[i / n, v], [(i + 1) / n, v], [(i + 0.5) / n, v]];
+        if (outward) b.tri(tex, c, a, bb, { uv: [uv[2], uv[0], uv[1]] });
+        else b.tri(tex, c, bb, a, { uv: [uv[2], uv[1], uv[0]] });
+      }
+    };
+    if (o.start !== false) cap(rings[0], vAt(0), false);
+    if (o.end !== false) cap(rings[m - 1], vAt(1), true);
   }
   // The Gebende: the barbette, a linen band from the crown down before
   // the ears and under the chin, and behind it her hair gathered in a
@@ -828,7 +1009,7 @@
       G.open(yA - 0.005, o, o, 0.002),
     ];
     const back = { 2: [0.008, 0.01], 3: [0.012, 0.016], 4: [0.02, 0.026], 5: [0.024, 0.032], 6: [0.016, 0.024] };
-    for (let i = 2; i <= 6; i++) if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002, bun(back[i][0], back[i][1])));
+    [2, 4, 6].forEach(function (i) { if (G.y(i) < yA - 0.01) rings.push(G.open(G.y(i), o, o, 0.002, bun(back[i][0], back[i][1]))); });
     const mark = { brow: 3, chin: rings.length };
     rings.push(G.ring(y7 - 0.01, o, function (j) { if (j === 2) return G.at(2, y7 - 0.01, o + 0.004, y7); }, y7));
     rings.push(G.tuck(y7 - 0.016, 0.62, y7));
@@ -836,21 +1017,15 @@
     return { rings: rings, mark: mark };
   }
   // The fillet: a stiff linen band round the head over the barbette,
-  // a little wider at the top, pleated, closed by a flat top sunk inside
-  // its rim. Sixteen corners: the head's eight and one between each,
-  // stood out, so the pleats show in its outline.
+  // a little wider at the top, closed by a flat top sunk inside its rim;
+  // its pleats painted. Eight corners, as the head.
   function filletRings(P) {
-    const G = gauge(P), y0 = G.Y(0.215), y1 = G.top + 0.034;
-    const ring = function (y, out, flute, s) {
-      const r = [];
-      for (let j = 0; j < 8; j++) {
-        const a = G.at(j, y, out, y0), b = G.at(j + 1, y, out, y0);
-        const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, l = Math.hypot(mx, mz - G.zc);
-        r.push(a, [mx + mx / l * flute, y, mz + (mz - G.zc) / l * flute]);
-      }
-      return r.map(function (p) { return [p[0] * s, y, G.zc + (p[2] - G.zc) * s]; });
+    // (a hand's breadth high: from the top of the brow to a little over the crown)
+    const G = gauge(P), y0 = G.Y(0.208), y1 = G.top + 0.014;
+    const ring = function (y, out, s) {
+      return G.ring(y, out, null, y0).map(function (p) { return [p[0] * s, y, G.zc + (p[2] - G.zc) * s]; });
     };
-    return [ring(y1 - 0.007, 0.02, 0.004, 0.86), ring(y1, 0.02, 0.006, 1), ring(y0, 0.015, 0.005, 1), ring(y0 - 0.006, 0, 0, 0.82)];
+    return [ring(y1 - 0.005, 0.017, 0.88), ring(y1, 0.017, 1), ring(y0, 0.013, 1), ring(y0 - 0.005, 0, 0.84)];
   }
   // A kerchief: over the head, its hem across the brow, over the ears
   // and down behind them to the nape, where its ends are knotted. The
@@ -994,18 +1169,10 @@
           }
           if (y < low && low - y < 2 * dy) { const v = y > capeY(a) ? cape(x, row, 0.9) : [body[0], body[1]]; v[1] -= 0.15; return v; } // its shadow
         }
-        // The veil's fall down the back: from the nape over the shoulder
-        // blades, its hem curving lower in the middle.
-        if (veil && back < 1.2) {
-          const half = Math.min(1.05, 0.62 + (0.58 - y) * 2.6), e = back / half, bottom = 0.355 + 0.075 * e * e;
-          if (back < half && y > bottom) {
-            const v = veil(x, row, 1.1);
-            if ((half - back) * w / TAU < 1.5 || y - bottom < 2 * dy) v[1] -= 0.09;  // its hem
-            else if ((half - back) * w / TAU < 2.5 && row % 3 === 0) v[1] += 0.05;   // stitched
-            return v;
-          }
-          if (y < bottom && bottom - y < 2.5 * dy && back < half) return [body[0], body[1] - 0.16]; // its shadow
-          if (back > half && back - half < 0.06 && y > bottom) return [body[0], body[1] - 0.1];
+        // The shadow under the veil's fall (built: veilFall), at its hem.
+        if (veil && back < 0.75 && y < 0.42 && y > 0.34) {
+          const hemAt = 0.38 + 0.035 * (back / 0.75) * (back / 0.75);
+          if (y < hemAt + 0.005 && y > hemAt - 0.025) return [body[0], body[1] - 0.12 * (1 - (hemAt + 0.005 - y) / 0.03)];
         }
         if (cape) {
           const v = capeOver(P, cape, x, row, y, a, dy, body);
@@ -1140,7 +1307,17 @@
         if (up < 1.2) return [body[0], body[1] - 0.22];
         if (up < 3.2) v -= 0.06;
         else if (up < 4.2 && x % 3 === 0) v += 0.06;
-        if (y < hemY + 0.1 && hash(x >> 2, row >> 1, 4 + P.seed) < (hemY + 0.1 - y) * 4) return ["mud", 0.34 + hash(x, row, 3) * 0.08];
+        // (a hitched kirtle's hem is kept up out of the mud; a woman's long
+        // skirt is splashed in specks, not dashes)
+        if (P.woman) {
+          if (!P.hitched && y < hemY + 0.08 && hash(x, row >> 1, 4 + P.seed) < (hemY + 0.08 - y) * 3) return ["mud", 0.34 + hash(x, row, 3) * 0.08];
+        } else if (y < hemY + 0.1 && hash(x >> 2, row >> 1, 4 + P.seed) < (hemY + 0.1 - y) * 4) return ["mud", 0.34 + hash(x, row, 3) * 0.08];
+        // Drawn up into the girdle at the front of the hips: folds pulled
+        // from the hem up to where it is tucked.
+        if (P.hitched && y < 0.03) {
+          const t = Math.abs(a) - (1 + TURN) / SIDES * TAU, f = t / (0.08 + (0.03 - y) * 1.2);
+          if (Math.abs(f) < 1.2) { const q = ((f * 2.5) % 1 + 1) % 1; if (q < 0.18) v -= 0.12; else if (q < 0.3) v += 0.06; }
+        }
         return [body[0], v];
       };
     });
@@ -1150,7 +1327,7 @@
         const y = along(row, h) - HIP;
         if (y < -0.785) return ["pale", 0.14];
         if (y < -0.765 && x % 3 === 0) return ["pale", 0.4];
-        if (y < -0.72 && hash(x >> 2, row >> 1, 6) < (-0.72 - y) * 4) return ["mud", 0.3 + hash(x, row, 2) * 0.06];
+        if (y < -0.72 && hash(x, row >> 1, 6) < (-0.72 - y) * 3) return ["mud", 0.3 + hash(x, row, 2) * 0.06];
         return c(x, row, 0.9);
       };
     });
@@ -1224,7 +1401,7 @@
     // braies and bare shins on a haymaker.
     tex(id + "Thigh", 48, 96, function (w, h) {
       const c = P.shirtOnly ? wool("pale", 0.32, w, h, P.seed + 13, { folds: 6, foldRows: 5, weave: 0.5 }) : wool(P.hose[0], P.hose[1], w, h, P.seed + 13, { folds: 5, weave: 0.7 });
-      const along = yAlong(P.woman ? THIGH : [THIGH[0], THIGH[1], THIGH[4]]);
+      const along = yAlong([THIGH[0], THIGH[1], THIGH[4]]);
       return function (x, row) {
         const y = along(row, h), ang = x / w * TAU;
         const v = c(x, row, P.shirtOnly ? 1 : 0.4);
@@ -1505,7 +1682,10 @@
           if (kk > MW.chin + 0.5 && side < 1.2 && (x + (row >> 2)) % 9 === 0) v[1] -= 0.08; // drawn in folds under the chin
           return v;
         }
-        const kk = ringOf(row, h, MV.n, 0, SPLIT.veil);
+        const kk = ringOf(row, h, MV.n, 0, SPLIT.veil), fv = (row + 0.5) / h;
+        // (the last rows: the hem of the fall, veilFall, turned and stitched)
+        if (fv > SPLIT.veil - 0.022 && side > 1.0) { v[1] -= 0.1; return v; }
+        if (fv > SPLIT.veil - 0.03 && side > 1.0 && x % 3 === 0) v[1] += 0.06;
         const e = faceEdge(kk, side, w, row, MV.brow, MV.n);
         if (e) return edged(e, v, 0.14);
         if (kk > MV.brow + 1 && side > 2.2) v[1] -= 0.05 * Math.max(0, Math.cos(a * 8)); // falling in folds behind
@@ -1590,7 +1770,8 @@
     const ARM = armOf(P);
     return function (r) {
       r.part("hips", null, J.hips, function (b) {
-        b.loft(id + "Skirt", S, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: !!P.woman }); // (a man's in fewer triangles)
+        if (P.woman) hitchedSkirt(b, id + "Skirt", S, !P.hitched);
+        else b.loft(id + "Skirt", S, SIDES, { fit: true, start: true, end: true, turn: TURN }); // (a man's in fewer triangles)
         if (P.hitched) b.loft(id + "Smock", SMOCK, SIDES, { fit: true, start: true, end: true, turn: TURN });
         // Things hung from the belt lie on the skirt: each is set on its
         // surface where it hangs (onSkirt), tilted out as the skirt flares
@@ -1612,25 +1793,25 @@
         });
         // Keys on a ring hung from the girdle.
         if (P.keys) hang(0.06, 0.07, -0.07, 0.004, function () {
-          b.box("pzIron", 0.006, 0.14, 0.006, 0, -0.14, 0);
-          b.box("pzIron", 0.035, 0.012, 0.004, 0.012, -0.14, 0);
-          b.box("pzIron", 0.03, 0.012, 0.004, -0.01, -0.118, 0);
+          b.box("pzIron", 0.006, 0.14, 0.006, 0, -0.14, 0);       // the ring's shank and the keys' stems
+          b.box("pzIron", 0.035, 0.012, 0.004, 0.006, -0.135, 0); // their bits, side by side
         });
       });
       r.part("torso", "hips", J.torso, function (b) {
         b.loft(id + "Torso", T, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: !!P.woman });
         if (P.gugel === "down") sheet(b, id + "Torso", rollRings(P), { two: true, v: [torsoV(P, 0.43), torsoV(P, 0.4)] });
         if (P.gugel === true) { const M = hoodRings(P).mark; sheet(b, id + "Hood", capeRings(P), { two: true, v: [(M.throat - 0.5) / (M.n - 1) * SPLIT.hood, SPLIT.hood] }); }
+        // A veil's fall over the shoulders and down the back.
+        if (P.headwear === "veil") sheetLow(b, id + "Linen", veilFall(P), { v: [SPLIT.fall, SPLIT.veil] });
         // The neck: slimmer than the farmer's, a woman's slimmer still.
         const nk = P.woman ? 0.78 : 0.86;
         const neck = [H(0, 0.5, 0.0, 0.058 * nk, 0.056 * nk), H(0, 0.59, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.635, 0.022, 0.049 * nk, 0.049 * nk), H(0, 0.68, 0.03, 0.04 * nk, 0.04 * nk)];
-        if (!P.woman) neck.splice(2, 1); // (a man's straight from the collar into the head)
+        neck.splice(2, 1); // (straight from the collar into the head)
         b.loft(id + "Skin", neck, 6, { fit: true, start: true, end: true });
       });
       r.part("head", "torso", J.head, function (b) {
         b.at(0, HIP + 0.6, 0.022, 0, function () {
-          if (P.woman) b.loft(id + "Head", HEADR, 8, { fit: true, start: false, end: P.beard ? id + "Beard" : id + "Skin", fan: true });
-          else { // (a man's in two triangles to a face, fewer: see sheet)
+          { // (in two triangles to a face, fewer: see sheet)
             const G0 = gauge(P), y0 = HEADR[0].at[1], y1 = HEADR[HEADR.length - 1].at[1];
             sheet(b, id + "Head", HEADR.map(function (r) { return G0.ring(r.at[1], 0); }), {
               two: true, start: false, endTex: P.beard ? id + "Beard" : id + "Skin",
@@ -1657,28 +1838,28 @@
           }
           if (hw === "coif") sheet(b, id + "Linen", coifRings(P).rings, { two: true });
           if (hw === "veil") {
-            sheet(b, id + "Linen", veilRings(P).rings, { v: [0, SPLIT.veil] });
-            sheet(b, id + "Linen", wimpleRings(P).rings, { v: [SPLIT.veil, 1] });
+            sheetLow(b, id + "Linen", veilRings(P).rings, { v: [0, SPLIT.veil] });
+            sheetLow(b, id + "Linen", wimpleRings(P).rings, { v: [SPLIT.veil, 1] });
           }
           if (hw === "gebende") {
-            sheet(b, id + "Linen", gebendeRings(P).rings);
-            sheet(b, id + "Cap", filletRings(P));
+            sheetLow(b, id + "Linen", gebendeRings(P).rings);
+            sheetLow(b, id + "Cap", filletRings(P));
           }
           if (hw === "kerchief") {
-            sheet(b, id + "Linen", kerchiefRings(P).rings, { v: [0, SPLIT.kerchief] });
+            sheetLow(b, id + "Linen", kerchiefRings(P).rings, { v: [0, SPLIT.kerchief] });
             // The knot at the nape, and its two ends hanging from it, close
             // over the cloth of its point.
             const kn = knotAt(P), ky = kn.y, kz = kn.z, kv = { v: [SPLIT.kerchief, 1] };
-            sheet(b, id + "Linen", tube([R(0, ky, kz + 0.016, 0.017, 0.012), R(0, ky, kz + 0.001, 0.02, 0.014), R(0, ky - 0.001, kz - 0.008, 0.012, 0.009)], 6), kv);
+            // (a knot as big as a walnut; the ends broad, flat on the cloth, splayed)
+            sheetLow(b, id + "Linen", tube([R(0, ky, kz + 0.018, 0.022, 0.016), R(0, ky - 0.001, kz - 0.002, 0.026, 0.018), R(0, ky - 0.002, kz - 0.014, 0.016, 0.011)], 6), kv);
             [1, -1].forEach(function (s) {
               const on = function (fy, dx, w, h) { const y = G.Y(fy); return R(s * dx, y, G.at(6, y, 0.008)[2] - h - 0.001, w, h); };
-              sheet(b, id + "Linen", tube([
-                R(s * 0.005, ky + 0.002, kz + 0.002, 0.009, 0.004), on(0.09, 0.012, 0.011, 0.003),
-                on(0.07, 0.017, 0.01, 0.0025), on(0.055, 0.019, 0.006, 0.002),
+              sheetLow(b, id + "Linen", tube([
+                R(s * 0.006, ky, kz + 0.004, 0.012, 0.005), on(0.085, 0.02, 0.016, 0.004), on(0.058, 0.03, 0.012, 0.003),
               ], 4), kv);
             });
           }
-          if (P.braids) [1, -1].forEach(function (s) { b.loft(id + "Braid", braidOf(P, s), 5, { fit: true, start: true, end: true }); });
+          if (P.braids) [1, -1].forEach(function (s) { b.loft(id + "Braid", braidOf(P, s), 4, { fit: true, start: true, end: true }); }); // (four-sided: a plait's ridge down it)
           // A full beard: from inside the jaw, under the chin and along
           // both sides of it, its back into the throat, hanging to a
           // blunt point on the chest and no further.
@@ -1699,13 +1880,13 @@
           b.loft(id + "Hand", mirror(ARM.thumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
-          b.loft(id + "Thigh", mirror(P.woman ? THIGH : [THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true }); // (a man's straight, under his skirt)
+          b.loft(id + "Thigh", mirror([THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true }); // (a man's straight, under his skirt)
         });
         r.part("shin" + n, "thigh" + n, at3(J.knee, s), function (b) {
           b.loft(id + "Shin", mirror(SHIN, s, P.woman ? 0.9 : 1), 6, { fit: true, start: true, end: true });
         });
         r.part("foot" + n, "shin" + n, at3(J.ankle, s), function (b) {
-          b.loft(id + "Shoe", shoeOf(P, s * 0.1, s), P.woman ? 8 : 6, { fit: true, start: true, end: true, turn: P.woman ? 0.5 : 0 });
+          b.loft(id + "Shoe", shoeOf(P, s * 0.1, s), 6, { fit: true, start: true, end: true });
         });
       });
     };
@@ -1742,7 +1923,7 @@
       headK: 0.96, skin: 0.43, hair: ["plaster", 0.6], jaw: 0.86, nose: 0.3, pouch: true },
     { name: "Tibb", what: "unmarried girl: bareheaded, fair braids, madder-red kirtle",
       woman: true, cote: ["madder", 0.46], length: "ankle", sleeves: "long", hose: ["earth", 0.3], braids: true, girdleEnd: true, laced: true, freckles: true,
-      headK: 0.95, skin: 0.49, hair: ["straw", 0.62], hairStyle: "long", jaw: 0.84, nose: 0.2 },
+      headK: 0.93, skin: 0.49, hair: ["straw", 0.62], hairStyle: "long", jaw: 0.8, nose: 0.2 },
     { name: "Agnes", what: "German goodwife: Gebende (barbette and fillet), weld-green kirtle, keys",
       woman: true, cote: ["moss", 0.5], length: "ankle", sleeves: "long", hose: ["stone", 0.3], headwear: "gebende", linen: 0.42, cap: ["pale", 0.44], hair: ["bark", 0.26],
       keys: true, pouch: true, girdleEnd: true, buttons: ["wood", 0.5], headK: 0.97, skin: 0.46, jaw: 0.9, nose: 0.24 },
