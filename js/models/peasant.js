@@ -64,7 +64,7 @@
   // sleeve: the body's sides below the shoulder are inside the arm.
   function torsoOf(P) {
     if (P.woman) return [
-      H(0, 0.585, 0.012, 0.056, 0.054),  // 0 neck (inside the neck piece)
+      H(0, 0.585, 0.014, 0.043, 0.041),  // 0 neck (inside the neck piece, so no top of the body shows round it)
       H(0, 0.56, 0.004, 0.11, 0.08),     // 1 the slope of the shoulders
       H(0, 0.505, -0.004, 0.172, 0.1),   // 2 the shoulder's point
       H(0, 0.43, 0.004, 0.176, 0.118),   // 3 under the arms
@@ -74,7 +74,7 @@
     ];
     const g = P.girth || 1;
     return [
-      H(0, 0.59, 0.012, 0.066, 0.062),           // 0 neck (inside the neck piece)
+      H(0, 0.59, 0.014, 0.049, 0.047),           // 0 neck (inside the neck piece, so no top of the body shows round it)
       H(0, 0.565, 0.002, 0.135, 0.095),          // 1 the slope of the shoulders
       H(0, 0.515, -0.006, 0.205 * (1 + (g - 1) * 0.4), 0.125), // 2 the shoulder's point
       H(0, 0.44, -0.002, 0.214 * (1 + (g - 1) * 0.6), 0.145 * g), // 3 under the arms
@@ -1517,9 +1517,12 @@
         if (P.hairStyle === "bald") {
           // a fringe round the back, over the ears, grey
           // (thin and ragged: low over the ears, a little higher round the back)
+          // (round the back of the head above the ears, down to the nape
+          // behind them; in front of them it thins to the beard)
           const ragged = Math.floor(m(x, row) * 3) * 0.006 + hash(x >> 1, 0, 11) * 0.012;
-          const top = (side < 1.6 ? 0.13 : 0.142) + ragged;
-          if (side > 1.3 && y > 0.075 && y < top) return [hair[0], hv - (y > top - 0.01 ? 0.07 : 0) + (x % 2 ? -0.04 : 0.03)];
+          const top = (side < EAR.front ? 0.17 : side < EAR.back + 0.1 ? 0.182 : 0.19) + ragged;
+          const foot = side > EAR.back + 0.1 ? 0.05 : side > EAR.front ? EAR.top - 0.004 : 0.09;
+          if (side > 1.3 && y > foot && y < top) return [hair[0], hv - (y > top - 0.01 ? 0.07 : 0) + (x % 2 ? -0.04 : 0.03)];
         } else if (P.hairStyle === "long") {
           // parted, drawn down over the temples and the ears to the braids
           const line = 0.214 - Math.min(1, side / 1.2) * 0.05;
