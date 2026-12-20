@@ -42,6 +42,10 @@
     pale: ["#4c4739", "#6b6451", "#898069", "#a69b81"],
     amber: ["#3a1a08", "#7a3a0e", "#b9661c", "#e09a3c", "#f3cf7c"],
     skin: ["#2a1d16", "#4a3427", "#6e503c", "#8f6c52", "#a98568"],
+    // The same skin weathered: the farmer's fist texture darkened as the
+    // villagers darken it (tinted 0.68, js/models/peasant.js), so face,
+    // arms and hands come out the one colour.
+    weathered: ["#1d140f", "#32231b", "#4b3629", "#614938", "#735a47"],
     ember: ["#1a0805", "#4a1207", "#932c0c", "#d8641a", "#f6b04a"],
     bay: ["#140e0b", "#22170f", "#332216", "#46301e", "#5a3f28", "#6f5034"],
   };

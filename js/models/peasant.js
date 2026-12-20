@@ -40,7 +40,20 @@
   const TAU = Math.PI * 2, HIP = K.HIP, SIDES = K.SIDES, TURN = K.TURN, J = K.J;
   const H = function (x, y, z, w, h) { return R(x, y + HIP, z, w, h); };
   const mirror = function (rings, s, k) {
-    return rings.map(function (r) { return R(s * r.at[0], r.at[1], r.at[2], r.w * (k || 1), r.h * (k || 1)); });
+    const q = k || 1;
+    return rings.map(function (r) {
+      const m = R(s * r.at[0], r.at[1], r.at[2], r.w * q, r.h * q);
+      if (r.pts) {
+        const p = r.pts.map(function (c) { return [c[0] * q, c[1] * q]; });
+        // (a hand's given corners face across to the other side as well,
+        // and go round the other way, so its faces still face out)
+        m.pts = s < 0
+          ? [p[0], p[5], p[4], p[3], p[2], p[1]].map(function (c) { return [c[0], -c[1]]; })
+          : p;
+      }
+      if (r.shape) m.shape = r.shape;
+      return m;
+    });
   };
   const at3 = function (p, s) { return [s * p[0], p[1], p[2]]; };
   const tex = K.tex, cloth = K.cloth, fromFront = K.fromFront, ringAt = K.ringAt, yAlong = K.yAlong, hash = K.hash, noise = K.noise;
@@ -117,55 +130,52 @@
       A(0.27, -0.035, 0.016, 0.04, 0.034),    // 3 the cuff
       A(0.27, -0.05, 0.02, 0.039, 0.033),     // 4 its edge (the hand goes up inside it)
     ];
-    // The hand, hanging open, palm to the thigh, the fingers a little
-    // curled; the thumb forward.
-    const hk = W ? 0.9 : 1, hx = 0.27 * x;
-    const B = function (dx, y, z, w, h) { return H(hx + dx * hk, -0.03 + (y + 0.03) * hk, z, w * hk, h * hk); };
-    const hand = [
-      B(0, -0.02, 0.02, 0.026, 0.02),          // 0 up inside the sleeve
-      B(0, -0.07, 0.022, 0.028, 0.019),        // 1 the wrist
-      B(-0.002, -0.105, 0.026, 0.042, 0.019),  // 2 the palm
-      B(-0.004, -0.15, 0.03, 0.044, 0.015),    // 3 the knuckles
-      B(-0.01, -0.192, 0.036, 0.037, 0.012),   // 4 the fingers, curling in
-      B(-0.017, -0.215, 0.04, 0.026, 0.009),   // 5 their tips
-    ];
-    const thumb = [ // along the front edge of the palm, on its inner side
-      B(-0.012, -0.082, 0.05, 0.012, 0.011),
-      B(-0.016, -0.112, 0.07, 0.011, 0.01),
-      B(-0.02, -0.136, 0.074, 0.008, 0.008),
-    ];
-    // The same hand closed, for running: the fingers folded in towards
-    // the palm (towards the thigh), so the fist is deeper there and
-    // shorter; the thumb laid down across the front of the folded index
-    // finger.
-    const fist = [
-      B(0, -0.02, 0.02, 0.026, 0.02),          // 0 up inside the sleeve
-      B(0, -0.07, 0.022, 0.028, 0.02),         // 1 the wrist
-      B(-0.004, -0.1, 0.026, 0.04, 0.024),     // 2 the palm
-      B(-0.01, -0.13, 0.03, 0.044, 0.029),     // 3 the knuckles, the fingers folded under them
-      B(-0.013, -0.157, 0.03, 0.037, 0.025),   // 4 the curled fingers' bottom
-      B(-0.013, -0.168, 0.03, 0.02, 0.013),    // 5 closed
-    ];
-    const fistThumb = [
-      B(-0.01, -0.085, 0.054, 0.011, 0.011),
-      B(-0.022, -0.127, 0.069, 0.009, 0.009),
-    ];
     // Not thin as a stick: the sleeves and the forearms are fuller than
     // the rings above give, by `FULL`, less on a stout man whose arms are thick already (the ring inside the body as it
     // was, the shoulder's ring a little, so the shoulder's line holds).
+    // The last ring, the end at the hand, is left as it was (it fits the
+    // wrist), so the fuller arm tapers back to the fist.
     const FULL = g > 1 ? 1.16 : 1.32, full = function (r, k) { r.w *= k; r.h *= k; };
     upper.forEach(function (r, i) { full(r, i === 0 ? 1 : i === 1 ? 1 + (FULL - 1) * 0.4 : FULL); });
-    fore.forEach(function (r) { full(r, FULL); });
-    // A man's hand in fewer rings: the palm on the line from the wrist
-    // to the knuckles, the fingers' curl in one ring; the thumb one piece.
-    // (and the upper arm, and a long sleeve, straight past their middles)
+    fore.forEach(function (r, i) { full(r, i === fore.length - 1 ? 1 : FULL); });
+    // (the upper arm, and a long sleeve, straight past their middles:
+    // few rings, as a low-poly limb wants)
+    const foreOut = rolled ? fore : [fore[0], fore[1], fore[3], fore[4]];
+    // The hand is the farmer's own closed fist (Game.drawFist in
+    // js/held.js), the same model standing, walking and running. Its top
+    // border (the wrist end) is turned square to the forearm's end and
+    // centred on it, a little way below the cuff, so a wrist shows
+    // between them.
+    const fe = foreOut[foreOut.length - 1].at, fp = foreOut[foreOut.length - 2].at;
+    const d = [fe[0] - fp[0], fe[1] - fp[1], fe[2] - fp[2]], dl = Math.hypot(d[0], d[1], d[2]);
+    d[0] /= dl; d[1] /= dl; d[2] /= dl;
+    const tilt = Math.atan2(d[2], -d[1]); // the cuff's forward lean
+    // The wrist, a short piece of the hand's own skin: from up inside the
+    // cuff, narrower than its opening so the sleeve hangs round it, out
+    // to a little way into the fist.
+    const WRIST = 0.02; // the wrist's length, from the cuff's edge to the fist
+    const along = function (k, w, h) { return R(fe[0] + k * d[0], fe[1] + k * d[1], fe[2] + k * d[2], w, h); };
+    const wrist = [
+      along(-0.012, 0.034, 0.0255), // up inside the sleeve, inside the cuff's opening
+      along(0.008, 0.037, 0.0275),  // just out of it
+      along(WRIST, 0.04, 0.03),     // at the fist's wrist end, covering it
+      along(WRIST + 0.012, 0.04, 0.03), // a little way into the fist
+    ];
+    // (the fist's wrist-end face centre is at (YC, +0.051) in its middle's
+    // frame: js/held.js, fist())
+    const YC = -0.003, Z1 = 0.051;
+    const fist = [
+      fe[0] + WRIST * d[0] - YC,
+      fe[1] + WRIST * d[1] - Z1 * Math.cos(tilt),
+      fe[2] + WRIST * d[2] + Z1 * Math.sin(tilt),
+    ];
     return {
-      upper: [upper[0], upper[1], upper[3], upper[4]], fore: rolled ? fore : [fore[0], fore[1], fore[3], fore[4]],
-      hand: [hand[0], hand[1], hand[3], B(-0.013, -0.205, 0.038, 0.032, 0.01)], thumb: [thumb[0], thumb[2]], few: true, fist: fist, fistThumb: fistThumb,
+      upper: [upper[0], upper[1], upper[3], upper[4]], fore: foreOut,
+      fist: fist, tilt: tilt, wrist: wrist,
       // Its joints (the left's), where this arm bends: at the shoulder's
       // point, in the elbow, in the cuff. (Not the farmer's: arms set in
       // narrower would turn about points beside them.)
-      joints: { shoulder: [0.19 * x, HIP + 0.44, -0.01], elbow: [0.256 * x, HIP + 0.205, -0.02], wrist: [0.27 * x, HIP - 0.045, 0.018] },
+      joints: { shoulder: [0.19 * x, HIP + 0.44, -0.01], elbow: [0.256 * x, HIP + 0.205, -0.02], wrist: fe.slice() },
     };
   }
   // A turnshoe round the foot of the leg (x: the leg's line): low, close
@@ -1159,6 +1169,13 @@
     const id = P.id, C = P.cote, HEADR = headOf(P);
     const T = torsoOf(P), S = skirtOf(P), ARM = armOf(P);
     const body = P.shirtOnly ? ["pale", 0.36] : C;
+    // The hands are the farmer's own (Game.drawFist, js/held.js), their
+    // skin texture darkened by 0.68. Paint every bare inch of the
+    // villagers - face, neck, arms - on that same weathered skin, so they
+    // match the hands in colour and tone, the blotches as broad as the
+    // fist's grime.
+    const skin = P.skin + 0.35;
+    const SK = "weathered";
     // ---- The body -------------------------------------------------------
     tex(id + "Torso", 192, 128, function (w, h) {
       const c = wool(body[0], body[1], w, h, P.seed, { weave: P.shirtOnly ? 0.6 : 1 });
@@ -1204,7 +1221,7 @@
         // The shirt's own slit, tied with a string.
         if (P.shirtOnly && y > 0.46) {
           const d = round(a, 0, w);
-          if (d < 0.7) return ["skin", P.skin - 0.15];
+          if (d < 0.7) return [SK, skin - 0.15];
           if (y > 0.468 && d < 2.2 && row % 5 === 0) return ["pale", 0.15]; // (two ties across it)
         }
         // A kirtle laced up the front: the smock in the gap, eyelets, the cord.
@@ -1391,44 +1408,6 @@
         return [body[0], v];
       };
     });
-    // The hand: the back and palm, knuckles, the fingers apart, nails.
-    tex(id + "Hand", 32, 48, function (w, h) {
-      const n = noise(w, h, 4, 6, P.seed + 19), at = ringAt(ARM.hand);
-      return function (x, row) {
-        const k0 = at(row, h), a = x / w * TAU, side = Math.abs(Math.sin(a)); // 1 on the palm and the back
-        const k = ARM.few ? (k0 < 1 ? k0 : k0 < 2 ? 1 + (k0 - 1) * 2 : 3 + (k0 - 2) * 1.6) : k0; // (as on the full hand's rings)
-        let v = P.skin + 0.03 + (n(x, row) - 0.5) * 0.06;
-        if (k < 1.05) return ["skin", v - 0.08];                   // in the cuff's shadow
-        if (side < 0.6) v -= 0.05;                                 // its edges, in shade
-        if (k > 2.8 && k < 3.15 && side > 0.6) v += 0.05;          // the knuckles, lit
-        if (k > 3.15 && side > 0.6) {                               // the fingers
-          const f = ((Math.cos(a) * 0.5 + 0.5) * 4) % 1;
-          if (f < 0.16) v -= 0.14;
-          if (k > 4.6) v += 0.04;                                   // the nails
-        }
-        if (P.old && hash(x, row, 23) < 0.1) v -= 0.06;            // spots of age
-        return ["skin", v];
-      };
-    });
-    // The fist: knuckles lit across the back, the folded fingers' lines
-    // under them.
-    tex(id + "Fist", 32, 32, function (w, h) {
-      const n = noise(w, h, 4, 6, P.seed + 29), at = ringAt(ARM.fist);
-      return function (x, row) {
-        const k = at(row, h), a = x / w * TAU, side = Math.abs(Math.sin(a));
-        let v = P.skin + 0.03 + (n(x, row) - 0.5) * 0.06;
-        if (k < 1.05) return ["skin", v - 0.08];                   // in the cuff's shadow
-        if (side < 0.6) v -= 0.05;                                 // its edges, in shade
-        if (k > 2.7 && k < 3.2) v += 0.05;                         // the knuckles, lit
-        if (k > 3.2) {                                             // the folded fingers
-          const f = ((Math.cos(a) * 0.5 + 0.5) * 4) % 1;
-          if (f < 0.18) v -= 0.12;
-          v -= 0.03;
-        }
-        if (P.old && hash(x, row, 23) < 0.1) v -= 0.06;            // spots of age
-        return ["skin", v];
-      };
-    });
     // ---- Legs ------------------------------------------------------------------
     // Hose: cut on the cross, seamed up the back, gartered under the knee;
     // braies and bare shins on a haymaker.
@@ -1450,7 +1429,7 @@
         if (P.bareShins) {
           if (y < 0.16) return ["bark", 0.3 + (row % 4 === 0 ? -0.14 : row % 4 === 1 ? 0.06 : 0)]; // hose rolled round the ankle
           if (y > 0.47) return ["pale", y < 0.485 ? 0.16 : 0.3];                                    // the braies' leg, tied
-          return ["skin", P.skin - 0.04 + (n(x, row) - 0.5) * 0.05 - (hash(x, row, 3) < 0.08 ? 0.07 : 0) - (y < 0.22 && hash(x >> 1, row, 5) < 0.3 ? 0.08 : 0)];
+          return [SK, skin - 0.04 + (n(x, row) - 0.5) * 0.11 - (hash(x, row, 3) < 0.08 ? 0.07 : 0) - (y < 0.22 && hash(x >> 1, row, 5) < 0.3 ? 0.08 : 0)];
         }
         // The garter, its knot and ends at the front.
         if (!P.woman && y > 0.4 && y < 0.44) {
@@ -1470,10 +1449,10 @@
       const n = noise(w, h, 4, 6, P.seed + 16);
       return function (x, row) {
         const a = fromFront(x, w), front = Math.abs(a);
-        let v = P.skin - 0.06 + (n(x, row) - 0.5) * 0.05;
+        let v = skin - 0.06 + (n(x, row) - 0.5) * 0.11;
         if (front < 0.25 && !P.woman && row > h * 0.45 && row < h * 0.6) v += 0.05;  // the larynx
         if (front > 0.4 && front < 0.7) v -= 0.04;                                   // the tendons' hollow
-        return ["skin", v];
+        return [SK, v];
       };
     });
     // Turnshoes: a sole stitched round, a seam up the vamp, a strap and
@@ -1526,12 +1505,12 @@
     // As the farmer's, finer: lidded eyes with whites, nostrils, lips,
     // the cheekbones, ears; the hair in strands; age in lines.
     tex(id + "Head", 128, 96, function (w, h) {
-      const n = noise(w, h, 6, 4, P.seed + 20), m = noise(w, h, 12, 8, P.seed + 21), strand = noise(w, h, 40, 3, P.seed + 22), at = ringAt(HEADR);
-      const k0 = P.headK, hair = P.hair, sk = P.skin, W = P.woman;
+      const n = noise(w, h, 24, 16, P.seed + 20), m = noise(w, h, 12, 8, P.seed + 21), strand = noise(w, h, 40, 3, P.seed + 22), at = ringAt(HEADR);
+      const k0 = P.headK, hair = P.hair, sk = skin, W = P.woman;
       return function (x, row) {
         const k = at(row, h), i = Math.min(Math.floor(k), HEADR.length - 2);
         const y0 = Game.lerp(HEADR[i].at[1], HEADR[i + 1].at[1], k - i) / k0, y = faceY(y0), a = fromFront(x, w), side = Math.abs(a);
-        let s = sk + (n(x, row) - 0.5) * 0.05;
+        let s = sk + (n(x, row) - 0.5) * 0.11;
         if (side > 0.45 && side < 0.8 && y > 0.112 && y < 0.138) s += 0.06;           // cheekbones
         if (side > 0.3 && side < 0.7 && y > 0.085 && y < 0.115) s += W ? 0.03 : 0.015; // colour in the cheeks
         if (side > 0.9 && side < 1.25 && y > 0.15 && y < 0.2) s -= 0.04;             // temples
@@ -1546,11 +1525,11 @@
           // (its outline as built: the rim's top, its back, the lobe)
           const out = ey > 0.58 ? Game.lerp(1, 0.65, (ey - 0.58) / 0.42) : Game.lerp(0.6, 1, ey / 0.58);
           const rim = Math.min(out - ex, (1 - ey) * 1.5);
-          if (rim < 0.16) return ["skin", sk - 0.02];                                    // the rim, lit
-          if (rim < 0.3) return ["skin", sk - 0.19];                                     // its shadow
-          if (ex < 0.3 && ey > 0.3 && ey < 0.58) return ["skin", sk - (ex < 0.12 ? 0.08 : 0.24)]; // the hole, before it the tragus
-          if (ey < 0.25) return ["skin", sk - 0.05];                                     // the lobe
-          return ["skin", sk - 0.12];                                                    // the bowl
+          if (rim < 0.16) return [SK, sk - 0.02];                                    // the rim, lit
+          if (rim < 0.3) return [SK, sk - 0.19];                                     // its shadow
+          if (ex < 0.3 && ey > 0.3 && ey < 0.58) return [SK, sk - (ex < 0.12 ? 0.08 : 0.24)]; // the hole, before it the tragus
+          if (ey < 0.25) return [SK, sk - 0.05];                                     // the lobe
+          return [SK, sk - 0.12];                                                    // the bowl
         }
         // The hair.
         if (P.hairStyle === "bald") {
@@ -1582,7 +1561,7 @@
           if (y > line || side > burn[0] && y > burn[1] + ragged + Math.max(0, EAR.front - side) * (burn[2] || 0) || side > 1.9 && y > 0.07 + ragged - (side > 2.5 ? 0.012 : 0)) return [hair[0], hv];
           if (side > 1.25 && y > 0.09) s -= 0.04; // shaven
         }
-        if (side > 1.25) return ["skin", s];
+        if (side > 1.25) return [SK, s];
         // Brows.
         if (side > 0.24 && side < 0.68 && (W ? y > 0.166 && y < 0.172 : y > 0.162 && y < 0.173 - (side > 0.55 ? 0.003 : 0)))
           return [hair[0], Math.max(0.06, hair[1] - 0.18) + (hash(x, row, 4) - 0.5) * 0.08];
@@ -1591,21 +1570,21 @@
           const eye = side > 0.3 && side < 0.6;
           if (eye && y > 0.141 && y < 0.156) {
             const c = (side - 0.45) * 20;
-            if (y > 0.152) return ["skin", sk - 0.32];                       // the upper lid, lashes
+            if (y > 0.152) return [SK, sk - 0.32];                       // the upper lid, lashes
             if (Math.abs(c) < 1.1) return ["soot", y > 0.146 ? 0.2 : 0.35];   // the iris, the pupil
             if (Math.abs(c) < 2.8) return ["pale", 0.24 + (y < 0.145 ? -0.06 : 0)];
-            return ["skin", sk - 0.22];                                      // the corners
+            return [SK, sk - 0.22];                                      // the corners
           }
-          if (eye && y >= 0.137 && y <= 0.141) return ["skin", s - 0.1];    // the lower lid
+          if (eye && y >= 0.137 && y <= 0.141) return [SK, s - 0.1];    // the lower lid
           // the socket: deep under the brow, less beside the eye, a little under it
           const edge = side < 0.26 || side > 0.64 ? 0.5 : 1;
-          return ["skin", s - (y > 0.156 ? 0.13 : y > 0.141 ? 0.08 : 0.035) * edge];
+          return [SK, s - (y > 0.156 ? 0.13 : y > 0.141 ? 0.08 : 0.035) * edge];
         }
         // Age: a furrowed brow, crow's feet, lines from the nose, a lean jaw.
         if (P.old) {
-          if (side > 0.15 && side < 0.8 && (Math.abs(y - 0.185) < 0.0025 || Math.abs(y - 0.196) < 0.0025)) return ["skin", s - 0.12];
-          if (side > 0.68 && side < 0.82 && y > 0.135 && y < 0.16 && (row + x) % 3 === 0) return ["skin", s - 0.12];
-          if (side > 0.17 && side < 0.23 && y > 0.06 && y < 0.098 && !(P.beard && P.beard[2])) return ["skin", s - 0.14];
+          if (side > 0.15 && side < 0.8 && (Math.abs(y - 0.185) < 0.0025 || Math.abs(y - 0.196) < 0.0025)) return [SK, s - 0.12];
+          if (side > 0.68 && side < 0.82 && y > 0.135 && y < 0.16 && (row + x) % 3 === 0) return [SK, s - 0.12];
+          if (side > 0.17 && side < 0.23 && y > 0.06 && y < 0.098 && !(P.beard && P.beard[2])) return [SK, s - 0.14];
           if (side > 0.6 && side < 0.95 && y > 0.04 && y < 0.09) s -= 0.05;
         }
         // The beard and moustache, in strands: the moustache over the lip
@@ -1613,7 +1592,7 @@
         // along the jaw (a full one up the cheeks), the mouth showing.
         if (P.beard) {
           const B = P.beard, bv = B[1] + (m(x, row) - 0.5) * 0.1 + (strand(x, row) - 0.5) * 0.16 - (B[2] ? 0.06 : 0);
-          if (side < (B[2] ? 0.1 : 0.15) && Math.abs(y - 0.079) < (B[2] ? 0.0014 : 0.002)) return ["skin", sk - 0.3]; // the mouth
+          if (side < (B[2] ? 0.1 : 0.15) && Math.abs(y - 0.079) < (B[2] ? 0.0014 : 0.002)) return [SK, sk - 0.3]; // the mouth
           const hair = B[2] ? locks(x, row) : 0; // (a full one in locks)
           if (y > 0.0805 && y < 0.092 && side < 0.28 - (y - 0.0805) * 6) return [B[0], bv - 0.05 + (B[2] ? hair - 0.02 : y > 0.088 ? 0.03 : 0)]; // moustache
           if (!B[2] && side > 0.17 && side < 0.27 && y > 0.066 && y <= 0.0805) return [B[0], bv - 0.05];     // its ends
@@ -1628,13 +1607,13 @@
         if (y > 0.083 && y < 0.094 && side < 0.03) s -= 0.03;
         // The mouth: a straight dark line, the lower lip a little lit.
         const mouth = 0.079, mw = W ? 0.2 : 0.23;
-        if (side < mw && Math.abs(y - mouth) < 0.0022) return ["skin", sk - (side > mw - 0.04 ? 0.18 : 0.26)];
+        if (side < mw && Math.abs(y - mouth) < 0.0022) return [SK, sk - (side > mw - 0.04 ? 0.18 : 0.26)];
         if (side < mw - 0.05 && y < mouth - 0.0022 && y > mouth - 0.008) s += W ? 0.02 : 0.03;
         if (side < mw - 0.04 && y > mouth + 0.0022 && y < mouth + 0.005) s -= 0.04;
         if (y > 0.047 && y < 0.062 && side < 0.1) s += 0.04;                                    // the chin, lit
-        if (P.freckles && side > 0.15 && side < 0.75 && y > 0.09 && y < 0.14 && hash(x, row, 13) < 0.07) return ["skin", s - 0.07];
-        if (P.stubble && y < 0.08 && side < 0.95 && hash(x, row, 31) < 0.22) return ["skin", s - 0.06];
-        return ["skin", s];
+        if (P.freckles && side > 0.15 && side < 0.75 && y > 0.09 && y < 0.14 && hash(x, row, 13) < 0.07) return [SK, s - 0.07];
+        if (P.stubble && y < 0.08 && side < 0.95 && hash(x, row, 31) < 0.22) return [SK, s - 0.06];
+        return [SK, s];
       };
     });
     // ---- Headwear cloth -----------------------------------------------------------
@@ -1916,15 +1895,20 @@
         r.part("fore" + n, "arm" + n, at3(ARM.joints.elbow, s), function (b) {
           b.loft(id + "Fore", mirror(ARM.fore, s), 6, { fit: true, start: id + "Upper", end: true, side: [0, 0, 1] });
         });
-        // The hand, in the face's skin: open, hanging from the cuff.
+        // The farmer's own fist (the player's model, Game.drawFist in
+        // js/held.js), the same standing, walking and running: wrist end
+        // up inside the cuff, back of the hand out, thumb forward,
+        // darkened a little to the peasant's weathered skin. A little of
+        // the wrist shows between cuff and hand, in the same skin.
         r.part("hand" + n, "fore" + n, at3(ARM.joints.wrist, s), function (b) {
-          b.loft(id + "Hand", mirror(ARM.hand, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
-          b.loft(id + "Hand", mirror(ARM.thumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
-        });
-        // The same hand closed, shown instead of it while running (js/models/walker.js).
-        r.part("fist" + n, "hand" + n, at3(ARM.joints.wrist, s), function (b) {
-          b.loft(id + "Fist", mirror(ARM.fist, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
-          b.loft(id + "Fist", mirror(ARM.fistThumb, s), 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
+          b.tinted(0.68, function () {
+            b.loft("wristTop", mirror(ARM.wrist, s), 6, { fit: true, start: true, end: true, side: [0, 0, 1] });
+          });
+          b.at(s * ARM.fist[0], ARM.fist[1], ARM.fist[2], { x: -ARM.tilt }, function () {
+            b.at(0, 0, 0, { x: -Math.PI / 2, y: -s * Math.PI / 2 }, function () {
+              b.tinted(0.68, function () { Game.drawFist(b, -s, true); });
+            });
+          });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
           b.loft(id + "Thigh", mirror([THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : 1), 6, { fit: true, start: true, end: true }); // (a man's straight, under his skirt)
