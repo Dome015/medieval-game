@@ -162,7 +162,20 @@
     "  if (windy) p.xz += uv.y * uv.y * 0.07 * sin(uTime * 1.3 + p.x * 0.6 + vec2(0.0, 1.4) + p.z * 0.4);",
     "  vWorld = p.xyz; vNormal2 = n; vLight = daylight(n);",
     "  vec4 mv = viewMatrix * p; vDist = length(mv.xyz);",
-    "  gl_Position = snapped(projectionMatrix * mv);",
+    // Rigs (people, horses, the wagon) snap each part whole: every
+    // vertex moves by the step that puts the part's pivot on a pixel.
+    // Snapped one by one, the layers of a part (a beard over the chin,
+    // a collar over the neck, a sleeve over the arm) each moved their
+    // own way, and a pixel of what lies tucked under showed through.
+    // The part still jumps from pixel to pixel as it moves.
+    "  #ifdef SOLID",
+    "    vec4 c = projectionMatrix * mv;",
+    "    vec4 o = projectionMatrix * (viewMatrix * vec4(modelMatrix[3].xyz, 1.0));",
+    "    if (uSnap.x > 0.0 && o.w > 0.05 && c.w > 0.05) c.xy += (snapped(o).xy - o.xy) / o.w * c.w;",
+    "    gl_Position = c;",
+    "  #else",
+    "    gl_Position = snapped(projectionMatrix * mv);",
+    "  #endif",
     "  #ifdef HOMES",
     "    vTint *= 1.25;", // stored in bytes, with room above 1
     "    if (faded(home.xy, home.z, home.w)) gl_Position = " + NOWHERE + ";",
