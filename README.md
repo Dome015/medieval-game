@@ -196,6 +196,7 @@ js/main.js           start-up and game loop
 js/editor/           the world editor: files and undo, ground and trees, roads, water and things, notes, map view, 3D view
 js/editor.js         the village editor (automation: docs/village-editor-api.md)
 js/model-editor.js   the model editor
+js/models/wild.js    bushes, stones, dead wood and small plants for forest, plains and mountains (not on any map yet: only the model editor and the lab load it)
 js/models/edited.js  loads the models saved by the model editor (js/models/edited/)
 js/ways.js           the net of paths villagers walk, and the way from A to B
 js/villagers.js      people with a home: their day, talking, noticing you

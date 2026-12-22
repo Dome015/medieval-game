@@ -286,9 +286,10 @@
       m.textures[n].others = others;
     });
   }
-  // The game draws at most 256 textures (one byte picks it).
+  // The game draws at most 256 textures (one byte picks it), not
+  // counting those only moving models wear (they have their own atlas).
   function texturesLeft() {
-    const all = new Set(Object.keys(Game.textures));
+    const all = new Set(Object.keys(Game.textures).filter(function (n) { return !(Game.textureInfo[n] || {}).rig; }));
     Object.keys(S.model.textures).forEach(function (n) { all.add(n); });
     return 256 - all.size;
   }
@@ -491,8 +492,13 @@
     add("Saved in the editor", Object.keys(Game.edited).map(function (n) { return ["edited:" + n, n]; }));
     add("Moving models (characters, animals, carts)", Object.keys(Game.rigs).filter(function (n) { return !Game.rigs[n].edited; })
       .map(function (n) { return ["rig:" + n, Game.rigs[n].label || n]; }));
-    add("Placed models", Game.modelOrder.filter(function (n) { return !Game.models[n].edited; })
-      .map(function (n) { return ["model:" + n, (Game.models[n].label || n) + "  (" + n + ")"]; }));
+    // Placed models by what they are: Buildings, Forest, Props...
+    const kinds = {};
+    Game.modelOrder.forEach(function (n) {
+      const def = Game.models[n], k = def.category || "Other";
+      if (!def.edited) (kinds[k] = kinds[k] || []).push(["model:" + n, (def.label || n) + "  (" + n + ")"]);
+    });
+    Object.keys(kinds).sort().forEach(function (k) { add(k, kinds[k]); });
     sel.value = cur && sel.querySelector('option[value="' + cur + '"]') ? cur : "";
   }
 

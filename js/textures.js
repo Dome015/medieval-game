@@ -58,6 +58,7 @@
     gold: ["#211a10", "#443419", "#6b5428", "#91743a", "#b59a60"],
     ember: ["#1a0805", "#4a1207", "#932c0c", "#d8641a", "#f6b04a"],
     bay: ["#140e0b", "#22170f", "#332216", "#46301e", "#5a3f28", "#6f5034"],
+    heather: ["#1a1518", "#30242b", "#48353f", "#604a55", "#77606b"], // heather and thistles, gone dusty
   };
   Object.keys(RAMPS).forEach(function (name) {
     RAMPS[name] = RAMPS[name].map(function (hex) {
