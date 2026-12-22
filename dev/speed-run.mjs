@@ -1,14 +1,16 @@
 // Every test map's speed run, in a hidden Chrome. Needs Node 22+.
 //   node dev/speed-run.mjs                  all of them
 //   node dev/speed-run.mjs test-forest ...  some
+//   node dev/speed-run.mjs --quick ...      a short look: nothing under 60 frames a second
 // Ends with an error code if any map fails. CHROME=/path picks a browser.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const ALL = ["prototype", "test-wide", "test-forest", "test-town", "test-crowd", "test-everything"];
-const maps = process.argv.length > 2 ? process.argv.slice(2) : ALL;
+const ALL = ["prototype", "test-village", "test-wide", "test-forest", "test-town", "test-crowd", "test-everything"];
+const quick = process.argv.includes("--quick"), named = process.argv.slice(2).filter((a) => a !== "--quick");
+const maps = named.length ? named : ALL;
 const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const page = new URL("../index.html", import.meta.url).href;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -46,7 +48,7 @@ async function run(map) {
     await send("Runtime.enable");
     await send("Inspector.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: `${page}?map=${map}&speedrun` });
+    await send("Page.navigate", { url: `${page}?map=${map}&speedrun${quick ? "=quick" : ""}` });
     for (const start = Date.now(); Date.now() - start < 15 * 60000;) {
       await sleep(1000);
       if (crashed) throw new Error("the page crashed, most likely out of memory");

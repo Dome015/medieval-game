@@ -4,6 +4,8 @@
 // maps in the ordinary format (docs/map-format.md): whatever is fast
 // here is fast for hand-made land too.
 //
+//   index.html?map=test-village     a walled town and the people who
+//                                   live in it (dev/test-village.js)
 //   index.html?map=test-wide        8 x 8 km, 40 villages, woods, lakes,
 //                                   ruins and shrines in between
 //   index.html?map=test-forest      4 x 4 km of forest, thin to packed
@@ -49,7 +51,7 @@
       for (let j = j0; j <= j1; j++) {
         for (let i = i0; i <= i1; i++) {
           const d = Math.hypot(i * cell - size / 2 - f.x, j * cell - size / 2 - f.z);
-          level[j * n + i] = lerp(level[j * n + i], f.y, 1 - smoothstep(f.radius, reach, d));
+          level[j * n + i] = lerp(level[j * n + i], f.y, (f.most || 1) * (1 - smoothstep(f.radius, reach, d)));
         }
       }
     });
@@ -222,6 +224,9 @@
   }
 
   const MAPS = {
+    // A walled town, laid out by dev/test-village.js.
+    "test-village": function (name) { return Game.testVillage(name, { object: object, makeGround: makeGround, hills: hills, round: round, forest: FOREST }); },
+
     "test-wide": function (name) { return wide(name, 8192, 40, 320, 40, { height: 60 }); },
 
     // Four belts side by side, each 1 km wide, trees per 100 m2:
@@ -291,6 +296,12 @@
   const wanted = new URLSearchParams(location.search).get("map");
   if (!MAPS[wanted]) return;
   Game.withSeed(20260, function () { Game.defineMap(wanted, MAPS[wanted](wanted)); });
+  // Something of everything to start with, for trying the pack.
+  const map = Game.maps[wanted];
+  map.inventory = map.inventory || {
+    pack: [["gold", 50], ["gold", 23], ["bread", 3], ["apple", 10], ["apple", 2], ["turnip", 5], ["waterskin"], ["rope"]],
+    quick: ["knife", "club", "lantern"],
+  };
   const test = Game.maps[wanted].test;
   const asked = new URLSearchParams(location.search).get("walkers"); // &walkers=0 for none
   if (asked !== null) test.walkers = Number(asked);

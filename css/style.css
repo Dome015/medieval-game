@@ -34,6 +34,14 @@ canvas { image-rendering: pixelated; }
 }
 body.playing #crosshair { display: block; }
 
+/* The open pack and the quick wheel (js/inventory-ui.js) size themselves. */
+#inventory { position: fixed; left: 0; top: 0; z-index: 8; }
+/* The view follows a mouse the browser has not given us yet (js/player.js). */
+body.following:not(.in-pack), body.following:not(.in-pack) canvas { cursor: none; }
+#quick-wheel { position: fixed; left: 50%; top: 50%; pointer-events: none; }
+body.in-pack #crosshair, body.in-pack #hud { display: none; }
+#toast { z-index: 9; }
+
 #hud, #clock, #toast, #prompt { position: fixed; pointer-events: none; color: var(--bone); }
 /* Below the clock's row, so the two never meet in a narrow window. */
 #debug { position: fixed; left: calc(var(--ui) * 4); top: calc(var(--ui) * 16); pointer-events: none; color: var(--bone);

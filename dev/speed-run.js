@@ -15,10 +15,14 @@
 // always finished before one gets there, and going round the stops
 // again leaves nothing more in memory.
 // Arriving out of nowhere is timed but does not count.
+//
+// &speedrun=quick: a short look, once over, that only fails on frames
+// past 16 ms (under 60 a second). For checking other work as it goes.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
-  const LIMIT = 8, DT = 1 / 60, LOOK = 120, RUN = 750, TIMES = 3;
+  const QUICK = new URLSearchParams(location.search).get("speedrun") === "quick";
+  const LIMIT = QUICK ? 16 : 8, DT = 1 / 60, LOOK = QUICK ? 60 : 120, RUN = QUICK ? 200 : 750, TIMES = QUICK ? 1 : 3;
 
   const panel = document.createElement("pre");
   panel.style.cssText = "position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:10px;background:#000c;color:#d8c9a3;font:12px/1.5 monospace";

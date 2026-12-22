@@ -70,7 +70,62 @@
         },
       });
     });
-    return { type: type, def: def, root: root, parts: parts, pivots: pivots, rest: rest, lights: lights };
+    // def.size: how large this one is, all of it together (1 = as drawn).
+    // Its state (speeds, the ground under its feet) stays in its own
+    // measure: whoever moves it multiplies by rig.size.
+    const size = def.size || 1;
+    root.scale.setScalar(size);
+    return { type: type, size: size, def: def, root: root, parts: parts, pivots: pivots, rest: rest, lights: lights };
+  };
+
+  // Many at once (js/people.js): a rig's thirty-odd meshes, one for each
+  // part and texture, melted into one, so it costs one draw. The parts
+  // stay as they are, to be posed; every corner knows which of them
+  // moves it. `rigs`: all there are, so that they share one picture of
+  // everything they wear. Nothing about how they look changes.
+  // Cloth that bends corner by corner (skirts: js/models/walker.js) goes
+  // on writing to its own mesh on the hips, unseen, whose corners are
+  // now a stretch of the melted one's.
+  Game.meltRigs = function (rigs) {
+    const found = rigs.map(function (rig) {
+      const meshes = [];
+      rig.root.traverse(function (o) { if (o.isMesh) meshes.push(o); });
+      const cloth = function (m) { return m.parent === rig.parts.hips ? 0 : 1; };
+      return meshes.sort(function (a, b) { return cloth(a) - cloth(b); }); // (the hips first: one stretch to send)
+    });
+    const worn = {};
+    found.forEach(function (meshes) { meshes.forEach(function (m) { worn[m.userData.texture] = true; }); });
+    const atlas = Game.packTextures(Object.keys(worn));
+    const boned = found.map(function (meshes) { return Array.from(new Set(meshes.map(function (m) { return m.parent; }))); });
+    const most = Math.max.apply(null, boned.map(function (b) { return b.length; }));
+    rigs.forEach(function (rig, i) {
+      const bones = boned[i], meshes = found[i];
+      const material = Game.makeRigMaterial(atlas, bones.map(function (b) { return b.matrixWorld; }), most);
+      const total = meshes.reduce(function (n, m) { return n + m.geometry.attributes.position.count; }, 0);
+      const geo = new THREE.BufferGeometry(), out = { position: 3, normal: 3, uv: 2, color: 3, bone: 1, tex: 1 };
+      Object.keys(out).forEach(function (k) { out[k] = new THREE.BufferAttribute(new Float32Array(total * out[k]), out[k]); geo.setAttribute(k, out[k]); });
+      let at = 0, bending = 0;
+      meshes.forEach(function (m) {
+        const from = m.geometry.attributes, n = from.position.count;
+        ["position", "normal", "uv", "color"].forEach(function (k) { out[k].array.set(from[k].array, at * out[k].itemSize); });
+        out.bone.array.fill(bones.indexOf(m.parent), at, at + n);
+        out.tex.array.fill(atlas.index[m.userData.texture], at, at + n);
+        at += n;
+        if (m.parent !== rig.parts.hips) { m.parent.remove(m); return; }
+        bending = at * 3;
+        const own = new THREE.BufferAttribute(out.position.array.subarray((at - n) * 3, at * 3), 3);
+        Object.defineProperty(own, "needsUpdate", { set: function () {
+          out.position.updateRange.offset = 0;
+          out.position.updateRange.count = bending;
+          out.position.needsUpdate = true;
+        } });
+        m.geometry.setAttribute("position", own);
+        m.visible = false;
+      });
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.frustumCulled = false; // (its corners aren't where the parts put them)
+      rig.root.add(mesh);
+    });
   };
 
   // ---- Shared animation helpers -----------------------------------

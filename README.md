@@ -34,16 +34,36 @@ reloaded after an edit can run a mix of old and new scripts.
 | Click | Enter the world (pointer lock) |
 | WASD / arrows | Walk |
 | Mouse | Look |
+| Space | Jump: over fences and other low things, or up onto a crate or a barrel |
 | Shift | Run (or trot faster, on the wagon) |
-| E | Climb onto the wagon's bench / get down |
+| E | Take the bag you are looking at, or else climb onto the wagon's bench / get down |
+| I | Open your inventory; I, Esc or the X closes it. The world goes on meanwhile |
+| Mouse wheel | Change what is in your right hand: goes round the five quick access slots |
+| Left click | Swing the weapon in your right hand |
 | Esc | Pause — the world, the clock and the sound all stop |
 | Enter | Command palette — time of day, weather, teleport, resolution |
 | 1 / 2 / 3 | Picture height: about 240 (default) / 360 / 480 lines |
 | P | Save a screenshot (PNG, without the on-screen text) |
 | M | Sound on / off |
 | F | Fullscreen on / off (Esc twice quickly also leaves it) |
-| I or F3 | Debug readout, top left: FPS, frame times, draws, memory, position, loaded squares and tiles, building jobs. Stays on over reloads |
-| Touch | Left thumb joystick, right thumb drag to look |
+| O or F3 | Debug mode. Top left: FPS, frame times, draws, memory, position, loaded squares and tiles, building jobs. In the open pack, tooltips also tell how the item is defined. Stays on over reloads |
+| Touch | Left thumb joystick, right thumb drag to look, tap to jump |
+
+### In the inventory
+
+| Input | Action |
+|---|---|
+| Left click | Pick up a stack, put it down, add it to its like, or swap. Dragging works too |
+| Right click | Pick up half of a stack; put down one |
+| Shift + click | Straight across, between the pack and the hands |
+| Click outside any slot | Drop it on the ground as a little bag (right button: one of it) |
+
+The five slots at the bottom right, marked with a right hand, are quick
+access; the one at the bottom left, marked with a left hand, is held along
+with whichever of them is in use, a lantern say.
+Both take only things that can be held; weapons go in the right hand only.
+A weapon not used for 8 seconds is lowered out of sight (`putAwayAfter` in
+js/config.js), and is back the moment you click or change to it.
 
 ## What's in the scene
 
@@ -59,8 +79,8 @@ reloaded after an edit can run a mix of old and new scripts.
 - Your horse and covered wagon, on the road ahead of the spawn. Walk up
   to it and press **E** to take the bench: W to go (it walks, then
   trots), S to stop and back up, A/D to turn, Shift to go faster, E to
-  get down. Left alone, the horse grazes and wanders a little. Your
-  lantern goes onto the wagon's hook while you drive.
+  get down. Left alone, the horse grazes and wanders a little. After
+  dark your lantern, if you have it with you, hangs on the wagon's hook.
 - Full daylight cycle (10 min/day by default): bleak grey dawn/dusk, moody
   afternoon, dusk, a near-black night; lanterns, lit windows and
   the campfire take over after dark. Starts at 16:12.
@@ -94,10 +114,19 @@ purely to judge the look at different hours.)
   the terrain shader reads. Nothing is laid on top of the terrain, so
   nothing flickers against it.
 
-- **Held items.** After dark the player raises a lantern. Anything held
-  is drawn by `js/held.js` in the same way: a plain block forearm and
-  fist at the bottom right, plus the item. Add one with
-  `Game.defineItem`; see it alone at `dev/model-lab.html?model=held-lantern`.
+- **Items.** Everything that can be carried is in `js/items.js`
+  (`Game.defineItem`): its name, how many go in a stack (10 unless it
+  says), and a small model, of which its picture in the pack is taken.
+  What the player has is in `js/inventory.js`; a map can say what they
+  start with (`inventory`, docs/map-format.md). Not kept between visits yet.
+- **Held items.** An item with a `build` can be held, in either hand or,
+  if `primary`, only the right one. With `putAway` it is lowered when not
+  in use; without, it is always in view. All
+  are drawn by `js/held.js` in the same way: a plain block forearm and
+  fist from the bottom corner, plus the item. With a `weapon` and a
+  `swing` it can be swung. A blow finds what it lands on
+  (`Game.held.landed`), but does no harm yet. See one alone at
+  `dev/model-lab.html?model=held-club`.
 - **Time.** `js/time.js` is the one clock: days, hours, and the seconds
   every animation runs on. Pausing stops the clock, so it stops the
   world. `Game.time.at(18, fn)` runs something every day at that hour.
@@ -145,10 +174,17 @@ js/world/sky.js      clouds, moon, stars, crows
 js/world/effects.js  smoke, fire, lamplight, boats
 js/maps/prototype/   the bundled map and its village (see docs/map-format.md)
 js/ui.js             pixel font and on-screen messages
-js/debug.js          the debug readout (I or F3)
+js/debug.js          debug mode and its readout (O or F3)
 js/sound.js          every sound, generated at 11 kHz / 8 bits; ambience
-js/held.js           what the player holds: arm, hand and item
+js/items.js          everything that can be carried, and its picture
+js/inventory.js      what the player carries: slots, stacks, hands
+js/inventory-ui.js   the open pack, and the quick access wheel
+js/drops.js          bags dropped on the ground, and taking them
+js/held.js           what the player holds: arms, hands, items, swings
 js/rig.js            models with moving parts, and animation helpers
+js/models/walls.js   a town's wall: runs of it, its towers, its open gates
+js/models/town.js, quarter.js, market.js, street.js   a town's houses; its church, keep,
+                     rows, warehouses, trades; its stalls and lamps; what else stands about
 js/models/horse.js   the cart horse and its gaits (a rig)
 js/models/wagon.js   the wagon: wheels, turning front axle, shafts (a rig)
 js/wagon.js          driving the wagon; the horse left to itself
@@ -161,7 +197,12 @@ js/editor/           the world editor: files and undo, ground and trees, roads, 
 js/editor.js         the village editor (automation: docs/village-editor-api.md)
 js/model-editor.js   the model editor
 js/models/edited.js  loads the models saved by the model editor (js/models/edited/)
+js/ways.js           the net of paths villagers walk, and the way from A to B
+js/villagers.js      people with a home: their day, talking, noticing you
+js/guards.js         the town watch: posts at the gates, patrols with lanterns
+js/voice.js          what they say: phrases in a made-up language, synthesised
 dev/model-lab.html   one model, or every texture, on its own
+dev/test-village.js  the walled town (index.html?map=test-village)
 dev/speed.html       very large test maps, to walk in or to time
 dev/serve.py         the local helper: serves the game, saves the editors' maps and models
 dev/speed-run.mjs    times all of them from the command line
@@ -274,7 +315,8 @@ the game, with its triangle count. `?model=textures` shows every texture.
 parts, posed by their own code; see `docs/rigs.md`.
 
 In the lab, drag to turn the view, use the wheel (or pinch) to zoom,
-and right-drag (or Shift-drag) to move it. The buttons, or keys, stop
+and right-drag (or Shift-drag) to move it. The model's name (or M) opens
+the list of models. **Menu** (or H), or its keys, stop
 the spinning (Space), pause the animation (K) and step it one frame at
 a time (`,` and `.`). R resets the view. **Copy view link** (C) copies
 a link that opens exactly the current view, paused moment included,
@@ -304,3 +346,10 @@ eases from one to the next, so the change of gait shows too.
 To add a model, call `Game.defineModel` in a file under `js/models/` and
 list the file in `index.html`, `editor.html` and `dev/model-lab.html`.
 It then appears in the editor.
+
+Buildings are old, filthy and out of true. `kit.lean` puts the whole
+frame out of plumb, `sag` in `kit.roof` lets the roof down, `b.grime`
+darkens towards the ground, `b.shade` makes one sootier than the next,
+and `kit.weather` lays fallen daub and filth over a wall.
+`site.light` and `site.emit` with `night: true` burn only after dark:
+`kit.torch` and `kit.brazier` are ready made.

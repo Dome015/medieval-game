@@ -5,6 +5,9 @@ Apple M2 at 1280 × 720, in clear weather. The target is **no frame over
 8 ms**. "arrive" is turning up somewhere out of nowhere; it is not
 counted, and at a map's first stop the land is already there.
 
+`node dev/speed-run.mjs --quick [map]` is a short look for checking other
+work as it goes: it only fails on frames past 16 ms.
+
 ## Plan
 
 1. ~~Test maps and speed run~~
@@ -22,16 +25,41 @@ middle time of each frame counts.
 
 | Map | Before step 3 | After step 3 | Now | Draws now | |
 |---|---|---|---|---|---|
-| prototype | 12.6 | 4.2 | 3.9 | 203 | pass |
-| test-wide | 151 | 5.2 | 7.0 | 322-510 | pass |
-| test-forest | 1,918 | 6.6 | 7.7 | 281-479 | pass |
-| test-town | 19.3 | 7.9 | 5.9 | 161-189 | pass |
-| test-crowd | 10.2 | 7.7 | 5.0 | 125-135 | pass |
-| test-everything | 1,676 | 11.9 | 8.8 | 316-536 | **fail**: 2 of 3,480 frames over 8 ms (was 37) |
+| prototype | 12.6 | 4.2 | 3.3 | 190 | pass |
+| test-village | | | 7.3 | 222-328 | pass (45 people, one draw each: `Game.meltRigs`; since then grown to 520 houses and 162 people: worst 8-15 ms, 330-430 draws, `--quick` only; the first look round after loading has a frame or two of 16-20 ms, gone the second time) |
+| test-wide | 151 | 5.2 | 7.4 | 318-506 | on the line: one run passed, one had 3 of 2,610 frames over (8.2) |
+| test-forest | 1,918 | 6.6 | 9.6 | 281-479 | **fail**: 6 of 4,350 frames over, at the forest edge |
+| test-town | 19.3 | 7.9 | 7.6 | 161-189 | pass |
+| test-crowd | 10.2 | 7.7 | 8.4 | 125-135 | **fail**: 1 of 1,740 frames over |
+| test-everything | 1,676 | 11.9 | 8.4 | 312-532 | **fail**: 1 of 3,480 frames over (was 37) |
 
 Average frames are 2-5 ms everywhere. The worst frames move by a few
 ms between runs of the same code: a browser drawing in another window,
 or any busy program, is enough to fail a map. Close them first.
+
+### Hitches while walking (22 December 2026)
+
+A speed run draws everything many times over, so it misses what costs
+only once. On a first visit, with no shader kept by the system, a walk
+through the village froze for 50-77 ms once or twice in 25 s; now no
+frame takes over 20 ms at 60 a second. What did it:
+
+- Every shader, plants and held things included, is drawn once before
+  play (`screen.prime`, `warmUp`), into the same kind of picture as in
+  play (`Game.frameTarget`): the card prepares a material for each kind.
+  **A new kind of material has to be added there too.**
+- All people share one shader, whatever number of parts they have.
+- Someone far off who comes into the picture waits their turn to be
+  posed: a quick look round took up to 5 ms for it, now 1.5. Past 70 m
+  people are posed every fourth animation frame.
+- `tex` is four bytes a corner, people's parts are placed only when
+  posed, and the page enlarges the picture (`createScreen(canvas,
+  true)`), the same to the pixel.
+
+Drawing houses simplified from 90 m on instead of 150 m made no difference.
+What is left are frames that build land while running (`HURRY`, 2.5 ms,
+js/world/jobs.js). To measure, wait until the machine is quiet: a busy one
+turned a pass on test-wide into 247 slow frames.
 
 ### The atlas
 

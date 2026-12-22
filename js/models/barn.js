@@ -4,6 +4,7 @@
   const kit = Game.kit, V = kit.V;
 
   Game.defineModel("barn", {
+    door: function () { return [0.85, 3]; }, // [x, z] of its door (js/villagers.js)
     label: "Barn", category: "Buildings",
     labRadius: 16, labTargetY: 2.2,
     build: function (b, site) {

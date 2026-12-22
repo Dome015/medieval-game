@@ -4,6 +4,7 @@
 //
 //   Game.pixelText(element, "text")   (re)draw an element's text
 //   <p data-px="2">...</p>            drawn at load, twice as large
+//   Game.drawPixelText(ctx, "text", x, y, color)   on a canvas
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -33,6 +34,26 @@
     }
     return (glyphs[ch] = columns);
   }
+
+  // The same letters on a canvas, x, y the top left of the first, with a
+  // dark shadow for reading on anything. Returns the width.
+  Game.pixelWidth = function (text) {
+    return Array.from(text).reduce(function (sum, ch) { return sum + glyph(ch).length + 1; }, 0);
+  };
+  Game.drawPixelText = function (ctx, text, x, y, color) {
+    [["#0b0a0a", 1], [color, 0]].forEach(function (pass) {
+      ctx.fillStyle = pass[0];
+      let at = x + pass[1];
+      Array.from(text).forEach(function (ch) {
+        const g = glyph(ch);
+        g.forEach(function (bits, i) {
+          for (let k = 0; k < 8; k++) if (bits & (1 << k)) ctx.fillRect(at + i, y + k + pass[1], 1, 1);
+        });
+        at += g.length + 1;
+      });
+    });
+    return Game.pixelWidth(text);
+  };
 
   Game.pixelText = function (el, text) {
     if (el.getAttribute("aria-label") === text) return;

@@ -314,6 +314,59 @@ clenched: the walker shows the fist and hides the open hand. The farmer uses the
 (`Game.walker.state/step/legs/cloth`) and adds his hoeing on top.
 js/people.js moves any rig with a `def.walker`; a rig with a
 `labAct` (the farmer) also stops to work now and then.
+The villagers' carrying variants (`peasant1-bag` ... `peasant5-bag`,
+`peasant6-basket` ... `peasant10-basket`, js/models/peasant.js) are
+separate rigs on the same motion, with one more part hung on the torso:
+
+- **`sack`** (men): over the right shoulder, its weight on the back, the
+  gathered neck through the right fist in front of the collarbone, the
+  thumb towards the shoulder. One loft from its mouth to the seam at its
+  foot (`sackRings`), one picture along it (`pzSack`). Where the fist
+  holds it, it is squeezed thinner than the fist, or the cloth comes out
+  through the hand. It pivots at the fist, so the neck never slips out of the hand as it sways; he bows a
+  little under it and leans off from it.
+- **`basket`** (women): its handle lies over the left forearm, bent
+  across in front. `carryPose` puts it on the forearm each frame and
+  takes the body's lean out again, so it hangs plumb. `load` in
+  `PEASANTS` says what is in it: apples, bread, greens, roots, leeks.
+
+`SACK` and `BASKET` (above `sackRings`) hold where the hand is and which
+way the elbow points; `bendArm` does the rest. The free arm still walks,
+runs and takes the blow. A load may press into the shoulder it rests on
+(2-3 cm), and nothing else: after moving one, look at it walking and
+running, where the knees push the skirt out towards the basket.
+
+### Talking, and turning on the spot
+
+`state.talk` (0..1) is set while a peasant says something: the head goes
+with the words and the free hand helps a little (`talkPose`,
+js/models/peasant.js). `state.listen` is the other one's slow nod, and
+`state.turning` lifts the feet while someone turns where they stand. In
+the lab: **Talk** (T), or `&talk=1`, `&listen=1`. What they say is
+js/voice.js: whole made-up sentences (`talkM`, `talkF`) and the listener's
+"mm-hm" (`humM`, `humF`) for each voice.
+
+### The watch
+
+`guard1` to `guard8`, each as `-spear` and `-sword`
+(js/models/guard.js), are built on the peasants' body with `Game.peasantKit`: `dressed` puts the same uniform on each, and an
+entry of `GUARDS` holds only what is his own (build, face, wear, `gait`,
+`hold` for the spear and `sword` for the sword). Three more inputs to the state:
+`state.lamp` (1: a lantern in the left hand), `state.raise` (1: held up),
+and `state.carryNow`, worked out from the speed: from the spear grounded
+to the spear carried. In the lab: **Lantern** (N) and **Hold it up** (Y),
+or `&lamp=1`, `&raise=1`.
+
+### Size, and many at once
+
+`size` in a rig's definition is how large the whole of it is (each
+peasant has their own height). The state stays in the rig's own measure:
+whoever moves it multiplies distances by `rig.size` and divides speeds.
+
+A person is thirty-odd meshes. On a map, js/people.js melts each into one
+(`Game.meltRigs`, js/rig.js), so a person costs one draw; the parts are
+posed as ever. Nothing in a rig's own code needs to know, as long as only
+meshes on `hips` have their corners moved.
 
 ### The wagon
 
@@ -354,7 +407,7 @@ dev/model-lab.html?model=rig-farmer&look=round          head turning to and fro 
 For the farmer, J (or **Look round**) turns his head from side to side
 and G (**Work**) starts or stops him hoeing.
 
-The lab animates at 15 fps like the game; **15 fps** (F) switches it
+The lab animates at 15 fps like the game; F (or **Menu**) switches it
 off and on, and `&fps=0` opens it off. `&slow=0.25` slows it down;
 `&lines=480` gives a finer picture. Drag,
 zoom, pause (K) and step frames (`,` `.`) to look closely; a link from

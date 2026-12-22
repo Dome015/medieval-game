@@ -65,7 +65,7 @@
       lists[k].forEach(function (a) { all.set(a, o); o += a.length; });
       geo.setAttribute(k, new THREE.BufferAttribute(all, size));
     });
-    geo.setAttribute("tex", new THREE.BufferAttribute(new Uint8Array(which), 1));
+    geo.setAttribute("tex", new THREE.BufferAttribute(new Uint8Array(which.length * 4).map(function (_, i) { return which[i >> 2]; }), 4));
     geo.computeBoundingSphere();
     return (shape.merged = geo);
   }

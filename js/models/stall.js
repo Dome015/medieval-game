@@ -4,6 +4,8 @@
   const V = Game.kit.V;
 
   Game.defineModel("stall", {
+    visits: [[-0.7, 1.9], [0.7, 1.9]], // (js/villagers.js)
+    sell: [0, -0.6, 1.95], // where the seller stands, and how far to the side it is clear
     label: "Market stall", category: "Buildings",
     labRadius: 9, labTargetY: 1.3,
     build: function (b, site) {

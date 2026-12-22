@@ -32,6 +32,7 @@
     uFogMost: { value: 0.9 }, // how much the fog hides at most; js/weather.js
     uFogGone: { value: 4000 }, // past uFogFar it closes in, until all is gone here
     uGlow: { value: 0.4 }, // how much lit windows outshine daylight
+    uLamp: { value: 0 },   // lamps that are only lit at night (glow: "night"): 0 out, 1 lit
     // The inside of solid things (people, animals) is drawn as their
     // own surface, lit the same, so a slit at a joint shows cloth, not the
     // sky. uHoles 1 paints it flat uInside instead: the model lab's
@@ -138,6 +139,7 @@
     "  attribute float tex; flat varying int vTex; uniform sampler2D uAtlasInfo;",
     "#endif",
     "#ifdef REACH_UNIFORM", "uniform float uReach;", "#endif",
+    "#ifdef BONES", "attribute float bone; uniform mat4 uBones[BONES];", "#endif", // (Game.meltRig, js/rig.js)
     "uniform float uTime;",
     "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
     "varying vec3 vWorld; varying vec3 vNormal2; varying float vDist;",
@@ -157,8 +159,13 @@
     "  #ifdef USE_INSTANCING_COLOR",
     "    vTint *= instanceColor;",
     "  #endif",
-    "  p = modelMatrix * p;",
-    "  n = normalize(mat3(modelMatrix) * n);",
+    "  #ifdef BONES",
+    "    mat4 place = uBones[int(bone + 0.5)];",
+    "  #else",
+    "    mat4 place = modelMatrix;",
+    "  #endif",
+    "  p = place * p;",
+    "  n = normalize(mat3(place) * n);",
     "  if (windy) p.xz += uv.y * uv.y * 0.07 * sin(uTime * 1.3 + p.x * 0.6 + vec2(0.0, 1.4) + p.z * 0.4);",
     "  vWorld = p.xyz; vNormal2 = n; vLight = daylight(n);",
     "  vec4 mv = viewMatrix * p; vDist = length(mv.xyz);",
@@ -170,7 +177,7 @@
     // The part still jumps from pixel to pixel as it moves.
     "  #ifdef SOLID",
     "    vec4 c = projectionMatrix * mv;",
-    "    vec4 o = projectionMatrix * (viewMatrix * vec4(modelMatrix[3].xyz, 1.0));",
+    "    vec4 o = projectionMatrix * (viewMatrix * vec4(place[3].xyz, 1.0));",
     "    if (uSnap.x > 0.0 && o.w > 0.05 && c.w > 0.05) c.xy += (snapped(o).xy - o.xy) / o.w * c.w;",
     "    gl_Position = c;",
     "  #else",
@@ -198,7 +205,7 @@
   //   is (x, y, w, h); column 8 (cutout, glow, wind, fit); 9 (copies).
   const ATLAS_FRAGMENT = [
     "uniform sampler2D uAtlas; uniform sampler2D uAtlasInfo; flat varying int vTex;",
-    "vec4 atlas(vec2 uv, inout bool glows) {",
+    "vec4 atlas(vec2 uv, inout bool glows, inout bool nightly) {",
     "  vec4 flags = texelFetch(uAtlasInfo, ivec2(8, vTex), 0);",
     "  float copies = texelFetch(uAtlasInfo, ivec2(9, vTex), 0).x;",
     "  vec4 r = texelFetch(uAtlasInfo, ivec2(0, vTex), 0);",
@@ -209,12 +216,13 @@
     "  if (level > 0.0) r = texelFetch(uAtlasInfo, ivec2(int(level), vTex), 0);",
     "  vec2 f = vec2(fract(uv.x), flags.x > 0.5 ? clamp(uv.y, 0.0, 0.99999) : fract(uv.y));",
     "  if (flags.y > 0.5) glows = true;",
+    "  if (flags.y > 1.5) nightly = true;",
     "  return texelFetch(uAtlas, ivec2(r.xy + min(floor(f * r.zw), r.zw - 1.0)), 0);",
     "}",
   ].join("\n");
 
   const WORLD_FRAGMENT = [
-    "uniform sampler2D map; uniform float uGlow; uniform float uOpacity; uniform vec3 uInside; uniform float uHoles;",
+    "uniform sampler2D map; uniform float uGlow; uniform float uLamp; uniform float uOpacity; uniform vec3 uInside; uniform float uHoles;",
     BAYER, LIGHT_FRAGMENT,
     "#ifdef FADE", FADE_FRAGMENT, "#endif",
     "varying vec2 vUv; varying vec3 vTint; varying vec3 vLight;",
@@ -223,12 +231,15 @@
     "  #ifdef FADE",
     "    if (unseen()) discard;",
     "  #endif",
-    "  bool glows = false;",
+    "  bool glows = false; bool nightly = false;",
     "  #ifdef GLOW",
     "    glows = true;",
     "  #endif",
+    "  #ifdef NIGHTLY",
+    "    nightly = true;",
+    "  #endif",
     "  #ifdef ATLAS",
-    "    vec4 t = atlas(vUv, glows);",
+    "    vec4 t = atlas(vUv, glows, nightly);",
     "    if (t.a < 0.5) discard;",
     "  #elif defined(CUTOUT)",
     "    vec4 t = texture2D(map, vUv);",
@@ -249,7 +260,10 @@
     "  #endif",
     "  if (glows) {",
     // Only the warm pixels shine; stone and iron around them do not.
-    "    float shine = uGlow * smoothstep(0.02, 0.14, t.r - t.b);",
+    "    float warm = smoothstep(0.02, 0.14, t.r - t.b);",
+    "    float shine = uGlow * warm;",
+    // Lit only at night: by day the same glass is dull and dark.
+    "    if (nightly) { shine *= uLamp; t.rgb = mix(t.rgb, mix(vec3(dot(t.rgb, vec3(0.4))) * vec3(0.55, 0.60, 0.58), t.rgb, uLamp), warm); }",
     "    light = mix(light, vec3(1.25), shine); fog *= 1.0 - 0.35 * shine;",
     "  }",
     "  gl_FragColor = vec4(mix(t.rgb * vTint * light, uFogColor, fog), 1.0);",
@@ -267,6 +281,7 @@
     const defines = {};
     if (o.cutout) defines.CUTOUT = 1;
     if (o.glow) defines.GLOW = 1;
+    if (o.glow === "night") defines.NIGHTLY = 1;
     if (o.wind) defines.WIND = 1;
     if (o.solid && !o.cutout) defines.SOLID = 1;
     if (o.homes) defines.FADE = defines.HOMES = 1;
@@ -310,13 +325,45 @@
     });
   };
 
+  // For a whole rig in one draw: `atlas` holds what it wears, `bones`
+  // are its parts' matrices (Game.meltRig, js/rig.js).
+  // `most`: the most parts any of them has, so all share one program.
+  const STILL = new THREE.Matrix4();
+  Game.makeRigMaterial = function (atlas, bones, most) {
+    while (bones.length < most) bones.push(STILL);
+    return new THREE.ShaderMaterial({
+      uniforms: Object.assign({
+        uAtlas: { value: atlas.texture }, uAtlasInfo: { value: atlas.info }, uOpacity: { value: 1 }, uBones: { value: bones },
+      }, Game.uniforms),
+      defines: { ATLAS: 1, SOLID: 1, BONES: bones.length },
+      vertexColors: true, side: THREE.DoubleSide,
+      vertexShader: WORLD_VERTEX, fragmentShader: WORLD_FRAGMENT,
+    });
+  };
+
   // ---------------------------------------------------------------
   // The screen. The scene is drawn into a small target, then copied
   // up by a whole number of device pixels. Grading, vignette and
   // dithering happen on the small grid, so there is exactly one pixel
   // size on screen and nothing is ever smoothed.
   // ---------------------------------------------------------------
-  Game.createScreen = function (canvas) {
+  // Where the scene is drawn first. Whatever warms up the graphics card
+  // must draw into one just like it: the card prepares every material
+  // once for each kind of picture it is drawn into.
+  Game.frameTarget = function (w, h) {
+    const target = new THREE.WebGLRenderTarget(w, h, {
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+      generateMipmaps: false,
+    });
+    target.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+    return target;
+  };
+
+  // `byPage`: the canvas stays as small as the picture and the page
+  // enlarges it, pixel for pixel the same (css: image-rendering); it
+  // saves working out every screen pixel ourselves. Without it the
+  // canvas is as large as the window, for tools that read it back.
+  Game.createScreen = function (canvas, byPage) {
     const cfg = Game.CONFIG;
     const renderer = new THREE.WebGLRenderer({
       canvas: canvas, antialias: false, powerPreference: "high-performance",
@@ -324,11 +371,7 @@
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
-    const target = new THREE.WebGLRenderTarget(320, 240, {
-      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
-      generateMipmaps: false,
-    });
-    target.depthTexture = new THREE.DepthTexture(320, 240, THREE.UnsignedIntType);
+    const target = Game.frameTarget(320, 240);
 
     const material = new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false,
@@ -380,9 +423,16 @@
         const h = Math.max(1, Math.round(window.innerHeight * dpr));
         const pixel = Math.max(1, Math.round(h / lines));
         const lw = Math.ceil(w / pixel), lh = Math.ceil(h / pixel);
-        renderer.setSize(w, h, false);
+        renderer.setSize(byPage ? lw : w, byPage ? lh : h, false);
+        if (byPage) { // (a cut-off last row or column hangs over the top and right)
+          canvas.style.marginTop = (h - lh * pixel) / dpr + "px";
+          canvas.style.width = lw * pixel / dpr + "px";
+          canvas.style.height = lh * pixel / dpr + "px";
+        }
         target.setSize(lw, lh);
-        material.uniforms.uPixel.value = pixel;
+        this.enlarged = byPage ? pixel : 1;
+        this.size = [w, h];
+        material.uniforms.uPixel.value = byPage ? 1 : pixel;
         material.uniforms.uSize.value.set(lw, lh);
         if (cfg.vertexSnap) Game.uniforms.uSnap.value.set(lw, lh);
         this.pixelSize = pixel / dpr;
@@ -391,6 +441,26 @@
         const ui = Math.max(1, Math.min(pixel, Math.floor(w / 270)));
         document.documentElement.style.setProperty("--ui", ui / dpr + "px");
         return lw / lh;
+      },
+      // Everything there is, in sight or not, drawn once before play
+      // starts: a shader made or a shape sent to the card the moment
+      // something first comes round a corner is a hitch.
+      prime: function (scene, camera, held) {
+        const undo = [];
+        const set = function (o, key, value) {
+          if (o[key] === value) return;
+          const was = o[key];
+          undo.push(function () { o[key] = was; });
+          o[key] = value;
+        };
+        [scene, held && held.scene].forEach(function (s) {
+          if (!s) return;
+          set(s, "visible", true);
+          s.children.forEach(function (o) { set(o, "visible", true); });
+          s.traverse(function (o) { set(o, "frustumCulled", false); });
+        });
+        this.render(scene, camera, held);
+        undo.forEach(function (f) { f(); });
       },
       // `held` (js/held.js) is drawn over the finished world, so the
       // player's arm never sinks into a wall.

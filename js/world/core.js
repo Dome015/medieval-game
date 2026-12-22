@@ -76,7 +76,7 @@
     scene.add(s.group);
     s.ready = true;
     s.job = null;
-    near.at = null;
+    near.clear();
   }
 
   // Tree models and grass, once the ground there is finished.
@@ -126,7 +126,7 @@
         dropDetail(s);
         disposeGroup(s.group);
         loaded.delete(s.key);
-        near.at = null;
+        near.clear();
         return;
       }
       s.group.visible = d < Game.scenery.FULL;
@@ -277,9 +277,18 @@
       add(new THREE.Mesh(geo, Game.material(tex, Game.scenery.NEAR)));
       add(new THREE.Mesh(geo, Game.material(tex, Game.scenery.FAR)));
     });
+    // And as moving things and what is held in the hand wear them.
+    const plain = geo.clone();
+    plain.deleteAttribute("home");
+    plain.setAttribute("color", zeros(3));
+    Object.keys(Game.textures).forEach(function (tex) { if (!/^lampGlass\d/.test(tex)) add(new THREE.Mesh(plain, Game.material(tex))); });
     // The atlas materials: merged scenery near and far, tree models.
+    // (Its numbers stored as js/world/scenery.js stores them: the card
+    // prepares a material for that, too.)
     const atlasGeo = geo.clone();
-    atlasGeo.setAttribute("tex", new THREE.BufferAttribute(new Uint8Array(3), 1));
+    atlasGeo.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(12), 4, true));
+    atlasGeo.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+    atlasGeo.setAttribute("tex", new THREE.BufferAttribute(new Uint8Array(12), 4));
     ["front", "double", "front fit", "double fit", "double wind", "double wind fit"].forEach(function (kind) {
       add(new THREE.Mesh(atlasGeo, Game.atlasMaterial(kind, Game.scenery.NEAR)));
       add(new THREE.Mesh(atlasGeo, Game.atlasMaterial(kind, Game.scenery.FAR)));
@@ -290,30 +299,50 @@
       });
     });
     add(Game.trees.pictures([{ kind: "pine", seed: 0, x: 0, y: 0, z: 0, scale: 1, reach: 1, full: 80 }], 0, 0, 1));
-    const target = new THREE.WebGLRenderTarget(4, 4), before = renderer.getRenderTarget();
+    Game.plants.samples().forEach(add);
+    const target = Game.frameTarget(4, 4), before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.render(hidden, camera);
     renderer.setRenderTarget(before);
     target.dispose();
     geo.dispose();
     atlasGeo.dispose();
+    plain.dispose();
   }
 
   // ---- Near the player ----------------------------------------------
   // Colliders that could touch something at x, z.
-  const near = { at: null, list: [] };
+  const near = new Map(); // cell -> its colliders, until the squares change
   function collidersNear(x, z) {
     const ix = Math.floor(x / 16), iz = Math.floor(z / 16), key = land.keyOf(ix, iz);
-    if (near.at !== key) {
-      near.at = key;
-      near.list = around(ix * 16, iz * 16, 16, "colliders").filter(function (c) {
+    let list = near.get(key);
+    if (!list) {
+      if (near.size > 600) near.clear();
+      list = around(ix * 16, iz * 16, 16, "colliders").filter(function (c) {
         const r = (c.type === "box" ? Math.hypot(c.hw, c.hd) : c.r) + 1;
         return c.x + r > ix * 16 && c.x - r < ix * 16 + 16 && c.z + r > iz * 16 && c.z - r < iz * 16 + 16;
       });
+      near.set(key, list);
     }
-    return near.list;
+    return list;
   }
 
+
+  // The first thing standing at x, z whose top is above height y (left
+  // out: anything at all), or null.
+  function solidAt(x, z, y) {
+    for (const c of collidersNear(x, z)) {
+      const dx = x - c.x, dz = z - c.z;
+      if (c.type === "circle") { if (dx * dx + dz * dz > c.r * c.r) continue; }
+      else {
+        const cos = Math.cos(c.rotY), sin = Math.sin(c.rotY);
+        if (Math.abs(dx * cos - dz * sin) > c.hw || Math.abs(dx * sin + dz * cos) > c.hd) continue;
+      }
+      const top = c.high != null ? land.standAt(x, z) + c.high : c.top != null ? c.top : Infinity;
+      if (y == null || top > y) return c;
+    }
+    return null;
+  }
 
   // Run fn on every light, emitter, boat... there is right now.
   function each(kind, fn) {
@@ -330,6 +359,7 @@
     deckAt: land.deckAt,
     groundAt: Game.ground.read,
     collidersNear: collidersNear,
+    solidAt: solidAt,
     nearestWater: land.nearestWater,
     waterAt: land.waterAt,
     each: each,
@@ -386,7 +416,7 @@
         disposeGroup(s.group);
         loaded.delete(s.key);
       });
-      near.at = null;
+      near.clear();
       Game.ground.refresh(x0 - STAINS, z0 - STAINS, x1 + STAINS, z1 + STAINS);
       addWaters();
       updateSquares();

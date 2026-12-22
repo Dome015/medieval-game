@@ -9,8 +9,10 @@
 <body>
   <canvas id="game"></canvas>
   <div id="crosshair"></div>
+  <canvas id="quick-wheel" class="hidden"></canvas>
+  <canvas id="inventory" class="hidden"></canvas>
 
-  <div id="hud" class="hidden" data-px="1">WASD walk · Shift run · Enter commands</div>
+  <div id="hud" class="hidden" data-px="1">WASD walk · Space jump · Click swing · Wheel switch · I inventory</div>
   <div id="clock" class="hidden" data-px="1"></div>
   <div id="prompt" class="hidden" data-px="1"></div>
 
@@ -34,8 +36,11 @@
       <button id="fullscreen-btn" type="button" data-px="1">Fullscreen</button>
     </div>
     <div id="controls">
-      <p data-px="1">WASD walk · Mouse look · Shift run · E drive the cart · F fullscreen</p>
-      <p data-px="1">Enter commands · P screenshot · M sound · 1/2/3 resolution</p>
+      <p data-px="1">WASD walk · Mouse look · Shift run · Space jump</p>
+      <p data-px="1">E drive the cart, take a bag · I inventory</p>
+      <p data-px="1">Mouse wheel what you hold · Click swing a weapon</p>
+      <p data-px="1">Enter commands · F fullscreen · P screenshot</p>
+      <p data-px="1">M sound · 1/2/3 resolution</p>
     </div>
   </div>
 
@@ -71,6 +76,11 @@
   <script src="js/models/field.js"></script>
   <script src="js/models/props.js"></script>
   <script src="js/models/yard.js"></script>
+  <script src="js/models/town.js"></script>
+  <script src="js/models/market.js"></script>
+  <script src="js/models/walls.js"></script>
+  <script src="js/models/quarter.js"></script>
+  <script src="js/models/street.js"></script>
   <script src="js/models/fence.js"></script>
   <script src="js/models/tree.js"></script>
   <script src="js/models/rocks.js"></script>
@@ -79,16 +89,26 @@
   <script src="js/models/wagon.js"></script>
   <script src="js/models/farmer.js"></script>
   <script src="js/models/walker.js"></script>
+  <script src="js/models/peasant.js"></script>
+  <script src="js/models/guard.js"></script>
   <script src="js/models/edited/list.js"></script>
   <script src="js/models/edited.js"></script>
   <script src="js/maps/prototype/map.js"></script>
   <script src="js/maps/prototype/village.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/voice.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/held.js"></script>
+  <script src="js/items.js"></script>
+  <script src="js/inventory.js"></script>
+  <script src="js/inventory-ui.js"></script>
+  <script src="js/drops.js"></script>
   <script src="js/player.js"></script>
   <script src="js/wagon.js"></script>
   <script src="js/people.js"></script>
+  <script src="js/ways.js"></script>
+  <script src="js/villagers.js"></script>
+  <script src="js/guards.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/time.js"></script>
   <script src="js/palette.js"></script>
@@ -98,6 +118,7 @@
     // is asked for, or the village editor's playtest (on the prototype).
     (function () {
       var q = new URLSearchParams(location.search);
+      if (q.get("map") === "test-village") document.write('<script src="dev/test-village.js"><\/script>');
       if (/^test-/.test(q.get("map"))) document.write('<script src="dev/test-maps.js"><\/script>');
       if (q.has("speedrun")) document.write('<script src="dev/speed-run.js"><\/script>');
       var world = q.has("map") ? q.get("map") === "world" : !q.has("playtest");

@@ -190,6 +190,7 @@
       if (!path.points || path.points.length < 2) return;
       const line = smoothLine(path.points.map(shift)), width = path.width || 2.2;
       const road = { kind: path.kind || "track", width: width, line: line };
+      land.roads.push(road);
       // File runs of the line, so a square never walks a whole road.
       for (let i = 0; i < line.length - 1; i += 16) {
         const run = line.slice(i, i + 17), m = width + 3;
@@ -250,11 +251,17 @@
     (from.slowAreas || []).forEach(function (a) { land.slowAreas.push(moved(a)); });
     (from.birds || []).forEach(function (b) { land.birds.push(moved(b)); });
     (from.wagons || []).forEach(function (w) { land.wagons.push(moved(w)); });
-    (from.people || []).forEach(function (p) { land.people.push(moved(p)); });
+    (from.people || []).forEach(function (p) { 
+      const person = moved(p);
+      if (prefix && person.home) person.home = prefix + "/" + person.home;
+      if (prefix && person.field) person.field = prefix + "/" + person.field;
+      land.people.push(person);
+    });
     (from.objects || []).forEach(function (o) {
       const object = moved(o);
       if (prefix) object.id = prefix + "/" + o.id;
       file("objects", object, object.x, object.z, object.x, object.z);
+      land.placed.push(object);
       const def = Game.models && Game.models[o.type];
       if (def && def.deck) addDeck(object, def);
     });
@@ -409,7 +416,7 @@
   function refile() {
     const map = land.map;
     squares = new Map();
-    Object.assign(land, { woods: [], waters: [], slowAreas: [], birds: [], wagons: [], people: [] });
+    Object.assign(land, { woods: [], waters: [], slowAreas: [], birds: [], wagons: [], people: [], roads: [], placed: [] });
     addContent(map, 0, 0, "");
     land.spawn = Object.assign({ x: 0, z: 0, yaw: 0 }, map.spawn);
     (map.locations || []).forEach(function (place) {
@@ -833,6 +840,8 @@
     get slowAreas() { return land.slowAreas; },
     get birds() { return land.birds; },
     get wagons() { return land.wagons; },
+    get roads() { return land.roads; },   // [{ kind, width, line }], every path of the map
+    get objects() { return land.placed; }, // every placed object, at its place on the map
     get people() { return land.people; },
     get spawn() { return land.spawn; },
     get limits() {

@@ -92,6 +92,7 @@
   }
 
   function strokeRoad(kind, points, width) {
+    if (kind === "way") return; // only walked (js/ways.js), not worn into the ground
     if (kind === "road") { // broad, with two cart ruts
       strokeSoft("dirt", points, width, width * 0.415, 1);
       if (px >= 1) {

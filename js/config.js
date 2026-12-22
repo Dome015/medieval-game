@@ -8,10 +8,13 @@ Game.CONFIG = {
   eyeHeight: 1.65,        // metres
   walkSpeed: 3.5,         // m/s
   runSpeed: 6.0,          // m/s, hold Shift
+  jumpHeight: 0.75,       // metres; with the legs drawn up it clears a fence of 1.3
+  gravity: 12.5,          // m/s2; more than real, or the jump seems to float
   mouseSensitivity: 0.0022,
   maxSlope: 38,           // degrees; steeper ground can't be walked up
   headBobAmount: 0.045,   // metres; set to 0 to disable
   armBobAmount: 0.014,    // the same wobble for the arm and what it holds
+  putAwayAfter: 8,        // seconds without a blow before a weapon is lowered
   fov: 62,                // vertical degrees
 
   // Horse and wagon (js/wagon.js). The horse walks below about 2 m/s

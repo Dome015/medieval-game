@@ -1,8 +1,9 @@
 // ------------------------------------------------------------------
 // Sound. Every sample is generated here at load, at 11 kHz and 8 bits
 // like a PS1 sound bank: no files, no licences, works from file://.
+// (People's voices are made in js/voice.js, finer.)
 //
-//   Game.sound.play(name, volume, {x, z})   position is optional
+//   Game.sound.play(name, volume, {x, z}, reach, rate)   position optional
 //   Game.sound.toggle()                     M key
 //   Game.sound.update(dt, camera)           footsteps and ambience
 //
@@ -223,7 +224,71 @@
     });
     bank.grunt = times(3, function () { return voiced(Game.rand(0.3, 0.45), Game.rand(85, 110), 20, 0); });
     bank.nicker = times(2, function () { return voiced(Game.rand(0.7, 0.9), Game.rand(110, 135), 25, Game.rand(7, 9)); });
+    // The hoe going into the ground: the thud of the blow, the blade
+    // cutting damp soil, clods falling apart; now and then a stone.
+    bank.hoe = times(5, function (k) {
+      const cut = band(0.8), crumbs = band(1.4), hz = Game.rand(78, 96), bright = Game.rand(1000, 1400), stone = k === 4 ? 0.22 : 0;
+      let crumb = 0;
+      return sample(0.42, function (t) {
+        if (Game.rng() < 120 * Math.exp(-t * 7) / RATE) crumb = Game.rand(0.3, 1);
+        crumb *= 0.978;
+        return thump(t, hz, 24) * 0.9 + cut(rnd(), bright - t * 2600) * Math.exp(-t * 34) * 1.5 +
+          crumbs(rnd(), 1100) * crumb * (t > 0.03 ? 0.7 : 0) + Math.sin(TAU * 2350 * t) * Math.exp(-t * 45) * stone;
+      });
+    });
+    // ... and dragged back through it.
+    bank.drag = times(3, function () {
+      const earth = band(0.7), grit = band(1.8), hz = Game.rand(420, 560);
+      let bit = 0;
+      return sample(0.5, function (t) {
+        if (Game.rng() < 210 / RATE) bit = Game.rand(0.2, 1);
+        bit *= 0.98;
+        const u = t / 0.5, swell = Math.sin(Math.PI * Math.pow(u, 0.7));
+        return (earth(rnd(), hz) * 0.8 + grit(rnd(), 1300 + 500 * u) * bit) * swell;
+      });
+    });
+    // A plank door: the latch, a dry creak of the hinge, wood on wood.
+    bank.door = times(2, function () {
+      const body = band(3), hz = Game.rand(430, 560);
+      let last = 0, slip = 0;
+      return sample(0.62, function (t) {
+        const click = Math.floor(t * (60 + 50 * Math.sin(t * 7)));
+        if (click !== last) { last = click; slip = t > 0.08 && t < 0.42 ? Game.rand(0.3, 1) : 0; }
+        slip *= Math.exp(-800 / RATE);
+        return body(rnd() * slip, hz + 200 * t) * 1.3 + (t < 0.05 ? thump(t, 500, 90) * 0.3 : 0) + (t > 0.46 ? thump(t - 0.46, 120, 26) * 0.9 : 0);
+      });
+    });
     const l1 = band(4);
+    // Things handled: a weapon through the air, wood struck, cloth and
+    // straps, and the small knock of something set down on a board.
+    const handling = Game.rng; Game.rng = Game.makeRng(31); // (the sounds after it stay as they were)
+    bank.swish = times(3, function () {
+      const air = band(1.1), hiss = band(0.8), hz = Game.rand(420, 520);
+      return sample(0.26, function (t) {
+        const u = t / 0.26, swell = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 2);
+        return (air(rnd(), hz + 700 * swell) + hiss(rnd(), 1900) * 0.3) * swell;
+      });
+    });
+    bank.knock = times(3, function () {
+      const f = band(4), hz = Game.rand(300, 390);
+      return sample(0.24, function (t) {
+        return thump(t, hz * 0.55, 26) * 0.9 + f(rnd(), hz * 2.2) * Math.exp(-t * 60) * 1.4;
+      });
+    });
+    bank.rustle = times(3, function () {
+      const f = band(0.9);
+      let fold = 0;
+      return sample(0.34, function (t) {
+        if (Game.rng() < 70 / RATE) fold = Game.rand(0.3, 1);
+        fold *= 0.994;
+        return f(rnd(), 900 + 500 * fold) * fold * Math.sin(Math.PI * t / 0.34);
+      });
+    });
+    bank.tock = times(3, function () {
+      const hz = Game.rand(250, 310);
+      return sample(0.09, function (t) { return thump(t, hz, 62) + rnd() * 0.25 * Math.exp(-t * 220); });
+    });
+    Game.rng = handling;
     bank.lapping = [loop(6, function (t) {
       const wave = Math.pow(0.5 + 0.5 * Math.sin(TAU * t / 2), 3) + 0.5 * Math.pow(0.5 + 0.5 * Math.sin(TAU * t / 1.5 + 2), 4);
       return l1(rnd(), 330 + 260 * wave) * (0.08 + wave);
@@ -244,7 +309,7 @@
   // ---- Playing them -----------------------------------------------
 
   let ctx = null, master = null, bank = null, muted = false;
-  const loops = {};
+  const loops = {}, last = {};
   const ear = { x: 0, z: 0, rx: 1, rz: 0 }; // position and right-hand side
 
   function unlock() {
@@ -255,11 +320,11 @@
       master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
-      const made = Game.withSeed(9, makeBank);
+      const made = Object.assign(Game.withSeed(9, makeBank), Game.voice ? Game.voice.bank() : null); // (js/voice.js)
       bank = {};
       Object.keys(made).forEach(function (name) {
         bank[name] = made[name].map(function (data) {
-          const buffer = ctx.createBuffer(1, data.length, RATE);
+          const buffer = ctx.createBuffer(1, data.length, data.rate || RATE);
           buffer.copyToChannel(data, 0);
           return buffer;
         });
@@ -305,13 +370,20 @@
     return { level: near * near, side: d < 0.5 ? 0 : (dx * ear.rx + dz * ear.rz) / Math.max(d, 4) * 0.8 };
   }
 
-  function play(name, volume, at, reach) {
-    if (!ctx || muted) return;
+  // Returns how long it lasts, in seconds (0: not heard). `rate`: faster
+  // and higher (1.1) or slower and lower than it is; without it, a
+  // little of either, so no two sound the same.
+  function play(name, volume, at, reach, rate) {
+    if (!ctx || muted) return 0;
     const h = at ? heard(at, reach || 60) : { level: 1, side: 0 };
-    if (h.level <= 0) return;
-    const v = voice(pick(bank[name]), (volume == null ? 1 : volume) * h.level);
-    v.source.playbackRate.value = name === "bell" ? 1 : 0.93 + Math.random() * 0.14;
+    if (h.level <= 0) return 0;
+    let sound = pick(bank[name]);
+    if (sound === last[name] && bank[name].length > 2) sound = pick(bank[name]); // (rarely the same twice running)
+    last[name] = sound;
+    const v = voice(sound, (volume == null ? 1 : volume) * h.level);
+    v.source.playbackRate.value = rate || (name === "bell" ? 1 : 0.93 + Math.random() * 0.14);
     if (v.pan) v.pan.pan.value = h.side;
+    return sound.duration / v.source.playbackRate.value;
   }
 
   function setLoop(name, volume, side) {
@@ -324,20 +396,23 @@
 
   let steps = 0, nextCall = 6, time = 0, tolls = [], quietSince = 0;
 
-  function footstep() {
-    const p = Game.player.position, pond = Game.world.waterAt(p.x, p.z);
+  // A foot coming down at p: grass, dirt, mud or water. `share`: how loud
+  // beside the player's own; with it, it is heard from where it is.
+  function footstep(p, share) {
+    const pond = Game.world.waterAt(p.x, p.z);
     let name = "grass";
     if (pond && pond.edge > 0.4 && Game.world.heightAt(p.x, p.z) < pond.y) name = "water";
     else if (Game.world.groundAt(p.x, p.z, 1) > 0.55) name = "mud";
     else if (Game.world.groundAt(p.x, p.z, 0) > 0.5) name = "dirt";
-    play(name, { grass: 0.2, dirt: 0.34, mud: 0.36, water: 0.4 }[name]);
+    const loud = { grass: 0.2, dirt: 0.34, mud: 0.36, water: 0.4 }[name];
+    if (share == null) play(name, loud); else play(name, loud * share, p, 17);
   }
 
   function nearestFire() {
     const spot = new THREE.Vector3();
     let best = { level: 0, side: 0 };
     Game.world.each("emitters", function (e) {
-      if (e.kind !== "fire") return;
+      if (e.kind !== "fire" || (e.night && Game.uniforms.uLamp.value <= 0)) return;
       const h = heard(e.anchor.getWorldPosition(spot), 15);
       if (h.level > best.level) best = h;
     });
@@ -365,7 +440,7 @@
     if (ctx.state === "suspended" && !document.hidden) ctx.resume();
     time += dt;
 
-    if (Game.player.steps !== steps) footstep();
+    if (Game.player.steps !== steps) footstep(Game.player.position);
     steps = Game.player.steps;
 
     const gust = 0.5 + 0.3 * Math.sin(time * 0.23) + 0.2 * Math.sin(time * 0.61 + 2);
@@ -402,14 +477,16 @@
       const name = Game.world.groundAt(x, z, 0) > 0.5 && Game.world.groundAt(x, z, 1) < 0.55 ? "clop" : "hoofSoft";
       play(name, (0.22 + trot * 0.12) * Math.min(1.5, count), { x: x, z: z }, 45);
     },
+    // Somebody else's foot coming down (js/people.js).
+    tread: function (at, share) { if (ctx && Math.hypot(at.x - ear.x, at.z - ear.z) < 17) footstep(at, share); },
     update: update,
     // For dev pages with no world (the model lab): play a sound as it is,
-    // at full volume.
+    // at full volume. Returns how long it lasts.
     preview: function (name, volume) {
       unlock();
-      if (!ctx) return;
+      if (!ctx) return 0;
       master.gain.value = 1;
-      play(name, volume == null ? 0.6 : volume);
+      return play(name, volume == null ? 0.6 : volume);
     },
     get muted() { return muted; },
     get state() { return { ctx: ctx, master: master, bank: bank, loops: loops }; }, // for testing

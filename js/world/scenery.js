@@ -114,11 +114,12 @@
       }, this);
       const n = list.reduce(function (sum, part) { return sum + part.set.p.length / 3; }, 0);
       const p = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Float32Array(n * 2);
-      const c = new Uint8Array(n * 4), home = new Float32Array(n * 4), which = new Uint8Array(n);
+      const c = new Uint8Array(n * 4), home = new Float32Array(n * 4);
+      const which = new Uint8Array(n * 4); // (one number each, but cards want theirs four bytes apart)
       let o = 0, worked = 0;
       for (const part of list) {
         const s = part.set, count = s.p.length / 3;
-        which.fill(part.tex, o, o + count);
+        which.fill(part.tex, o * 4, (o + count) * 4);
         for (let i = 0; i < count; i++, o++) {
           p[o * 3] = s.p[i * 3] - this.x; p[o * 3 + 1] = s.p[i * 3 + 1]; p[o * 3 + 2] = s.p[i * 3 + 2] - this.z;
           nor[o * 4] = s.n[i * 3] * 127; nor[o * 4 + 1] = s.n[i * 3 + 1] * 127; nor[o * 4 + 2] = s.n[i * 3 + 2] * 127;
@@ -135,7 +136,7 @@
       geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
       geo.setAttribute("color", new THREE.BufferAttribute(c, 4, true));
       geo.setAttribute("home", new THREE.BufferAttribute(home, 4));
-      geo.setAttribute("tex", new THREE.BufferAttribute(which, 1));
+      geo.setAttribute("tex", new THREE.BufferAttribute(which, 4));
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, Game.atlasMaterial(kind, far ? FAR : NEAR));
       mesh.position.set(this.x, 0, this.z);

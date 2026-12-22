@@ -1,6 +1,8 @@
 // ------------------------------------------------------------------
-// Debug readout for playtesting, top left: I (for info) or F3 turns it
-// on and off, and it stays as it was over reloads.
+// Debug mode, for playtesting: O or F3 turns it on and off, and it
+// stays as it was over reloads. Game.debug.shown says whether it is on;
+// in the open pack it adds an item's internals to its tooltip
+// (js/inventory-ui.js). Here, the readout at the top left:
 //
 //   frames      per second, the average and worst time between them,
 //               and how much of that the game itself spent
@@ -42,7 +44,7 @@
 
   window.addEventListener("keydown", function (e) {
     if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === "KeyI" || e.code === "F3") {
+    if (e.code === "KeyO" || e.code === "F3") {
       e.preventDefault();
       show(!shown);
     }

@@ -24,6 +24,9 @@
 // The legs are the farmer's (Game.farmerKit.J) for all.
 // A part "fistL"/"fistR" under the hand (same pivot) is the hand closed:
 // shown while running, the hand's own mesh hidden.
+// A blow (`Game.walkerHit(state, from)`) layers a hurt reaction over the
+// way the person is moving: planted feet and a stagger while standing,
+// a flinch that keeps the stride while running.
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -114,7 +117,8 @@
       // the toe as the heel comes down: so the toe peels off the ground
       // where it was, rather than being swept along it.)
       const zt = (2 * w3 - 3 * w2 + 1) * from.flat + (w3 - 2 * w2 + w) * m + (3 * w2 - 2 * w3) * to + (w3 - w2) * m;
-      const up = Math.max(lift, Math.min(0.05, Math.abs(to - from.flat) * 0.6)); // a step, not a slide
+      // a step, not a slide; turning on the spot (s.turning), the feet step round
+      const up = Math.max(lift, Math.min(0.05, Math.abs(to - from.flat) * 0.6), 0.045 * (s.turning || 0));
       const r = roll(zt, from.pitch * (1 - A.ease(w / 0.45)));
       // Toe up a little, to land heel first (turned about the heel, so the
       // heel doesn't dip to the ground before the foot lands).
@@ -137,7 +141,19 @@
       look: 0,        // set: head turned this far, + to their left
       ground: null,   // optional function (x, z) -> ground height, rig-local
       phase: 0, lookNow: 0, t: 0, work: 0,
+      talk: 0,        // set: 1 while saying something
+      listen: 0,      // set: 1 while listening to someone
+      turning: 0,     // set: 1 while turning on the spot
+      hit: null,      // { t: seconds since, from: 1 left / -1 right } while hurt
     };
+  }
+
+  // Struck from the left (from = 1) or right (-1): the walker flinches
+  // away, takes the blow on their feet if standing, and keeps running
+  // through it if running. Over in HIT_FOR seconds.
+  const HIT_FOR = 1.2;
+  function hit(s, from) {
+    s.hit = { t: 0, from: from || (Math.random() < 0.5 ? 1 : -1) };
   }
 
   // Moves a walker on by dt seconds. Returns the feet ("L", "R") that
@@ -151,6 +167,7 @@
     const run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1), duty = Game.lerp(0.62, RUN_DUTY, run);
     const before = s.phase;
     s.t += dt;
+    if (s.hit && (s.hit.t += dt) > HIT_FOR) s.hit = null;
     // A foot on the ground is where its step says it should be by now, or
     // the step is hurried along until it is: setting off, the foot stood
     // on came down when not moving, and would otherwise be dragged far
@@ -169,6 +186,8 @@
     s.phase += cadence(v) * dt * (1 + 2.5 * hurry * (1 - (s.work || 0)));
     if (o.between) o.between(s, moving);
     s.lookNow = A.follow(s.lookNow, Game.clamp(s.look, -LOOK_MAX, LOOK_MAX), 5, dt);
+    s.talkNow = A.follow(s.talkNow || 0, s.talk || 0, 7, dt);
+    s.listenNow = A.follow(s.listenNow || 0, s.listen || 0, 3, dt);
     const landed = [];
     if (moving > 0.3) {
       // A foot lands when its own phase passes 0 (left) or 0.5 (right).
@@ -546,6 +565,94 @@
     return B;
   }
 
+  // ---- A blow --------------------------------------------------------------------
+  // How a blow shows for a moment: the body flinches first (a sharp
+  // jolt rising in a frame or two, then a slower follow-through that
+  // settles with a small rebound), the head arrives a beat later.
+  // Standing, the feet stay planted and the knees give as the chest
+  // rocks and twists away from the blow, the struck arm comes up across
+  // the body and the free arm swings out for balance. Walking or
+  // running, the same flinch rides over the stride without stopping it:
+  // the knees dip, the shoulders hunch and twist, the arms break their
+  // pumping (the struck one thrown out, the free one out for balance),
+  // and a step later they are back in rhythm.
+  const NO_HIT = { active: false, sink: 0, lean: 0, roll: 0, yaw: 0, shiftX: 0, headX: 0, headY: 0, headZ: 0, stand: 0, move: 0, from: 1, knock: 0, hold: 0 };
+  function hitOff(t) {
+    if (!(t > 0)) return { jolt: 0, follow: 0 };
+    const jolt = Game.smoothstep(0, 0.065, t) * Math.exp(-Math.max(0, t - 0.065) * 3.8);
+    const follow = Game.smoothstep(0.06, 0.22, t) * Math.exp(-Math.max(0, t - 0.22) * 3.1);
+    return { jolt: jolt, follow: follow };
+  }
+  function hitOf(s) {
+    const h = s && s.hit;
+    if (!h || !(h.t > 0) || h.t >= HIT_FOR) return NO_HIT;
+    const from = h.from < 0 ? -1 : 1, t = h.t;
+    // (fade the last third out, so the reaction ends exactly at rest)
+    const fade = 1 - Game.smoothstep(HIT_FOR - 0.32, HIT_FOR - 0.04, t);
+    const a = hitOff(t), b = hitOff(t - 0.04);
+    const jolt = a.jolt * fade, follow = a.follow * fade;
+    const joltH = b.jolt * fade, followH = b.follow * fade;
+    const knock = jolt - 0.25 * follow;
+    const knockH = joltH - 0.20 * followH;
+    const hold = Math.max(0, jolt + 0.28 * follow);
+    // How the body is moving: feet planted (stand) or stepping (move;
+    // walking a little less than running). Uses speed directly so a
+    // walker at work, who is also standing, still flinches.
+    const v = Math.abs(s.speed || 0);
+    const moving = Game.clamp(v / 0.7, 0, 1), run = Game.clamp((v - RUN_FROM) / RUN_BY, 0, 1);
+    const stand = 1 - moving, move = moving * (1 - run) * 0.88 + moving * run;
+    return {
+      active: true, stand: stand, move: move, from: from, knock: knock, hold: hold,
+      // The chest rocks and turns away from the blow, folding a little
+      // forward; the whole upper body shifts a touch off the hips.
+      lean: (0.085 * stand + 0.070 * move) * knock,
+      roll: from * (0.150 * stand + 0.125 * move) * knock,
+      yaw: -from * (0.165 * stand + 0.150 * move) * knock,
+      shiftX: -from * (0.014 * stand + 0.010 * move) * knock,
+      // The head is a beat behind, tipped and turned away and ducking.
+      headX: (0.095 * stand + 0.085 * move) * knockH,
+      headY: -from * (0.105 * stand + 0.080 * move) * knockH,
+      headZ: from * (0.095 * stand + 0.075 * move) * knockH,
+      // The knees give under the blow; the feet stay where they are.
+      sink: (0.042 * stand + 0.030 * move) * jolt + (0.012 * stand + 0.008 * move) * follow,
+    };
+  }
+  // Adds the blow to an already posed person (parts above the hips, and
+  // the arms; the knees' dip is in hitOf().sink, used by the leg solver).
+  function hitPose(rig, s) {
+    const H = hitOf(s);
+    if (!H.active) return;
+    const P = rig.parts, st = H.stand, mv = H.move, hold = H.hold, from = H.from;
+    P.torso.rotation.x += H.lean;
+    P.torso.rotation.y += H.yaw;
+    P.torso.rotation.z += H.roll;
+    P.torso.position.x += H.shiftX;
+    P.head.rotation.x += H.headX;
+    P.head.rotation.y += H.headY;
+    P.head.rotation.z += H.headZ;
+    [["L", 1], ["R", -1]].forEach(function (e) {
+      const n = e[0], sd = e[1], arm = P["arm" + n], fore = P["fore" + n], hand = P["hand" + n];
+      if (!arm || !fore) return;
+      if (sd === from) { // the struck side: arm jerks in and up
+        arm.rotation.x += (-0.34 * st - 0.18 * mv) * hold;
+        arm.rotation.z += sd * (0.14 * st + 0.24 * mv) * hold;
+        fore.rotation.x += -(0.68 * st + 0.30 * mv) * hold;
+        if (hand) {
+          hand.rotation.x += (-0.14 * st - 0.12 * mv) * hold;
+          hand.rotation.z += sd * 0.06 * st * hold;
+        }
+      } else { // free side: arm swings out for balance
+        arm.rotation.x += (0.10 * st - 0.14 * mv) * hold;
+        arm.rotation.z += sd * (0.26 * st + 0.20 * mv) * hold;
+        fore.rotation.x += (0.03 * st - 0.10 * mv) * hold;
+        if (hand) {
+          hand.rotation.x += (0.16 * st - 0.08 * mv) * hold;
+          hand.rotation.z += -sd * 0.05 * st * hold;
+        }
+      }
+    });
+  }
+
   // ---- With empty hands ---------------------------------------------------------
   // Three ways of being, blended by weight so one flows into the next:
   //   stand  breathing, the arms hanging
@@ -559,9 +666,10 @@
     const swing = Math.cos(TAU * s.phase); // +1: left foot ahead, right hand ahead
     const breathe = Math.sin(s.t * 1.7);
 
-    legs(rig, s, 0.025 * wRun);
+    legs(rig, s, 0.025 * wRun + hitOf(s).sink);
 
     // ---- The body ----
+    P.torso.position.copy(rig.rest.torso);
     const lean = (0.03 + 0.008 * breathe) * wStand + 0.07 * wWalk + 0.13 * wRun;
     P.torso.rotation.set(lean, 0.1 * swing * moving, 0, "YXZ");
 
@@ -601,9 +709,17 @@
     return {
       state: state,
       step: function (s, dt) { return step(s, dt); },
-      pose: function (rig, s) { pose(rig, s, B); },
+      pose: function (rig, s) { pose(rig, s, B); hitPose(rig, s); },
       cycle: cycle,
     };
+  }
+
+  // The head while talking (a, 0..1) or listening (l), at t seconds.
+  function talkHead(rig, a, l, t) {
+    const r = rig.parts.head.rotation;
+    r.x += a * (0.05 * Math.sin(t * 9.3) + 0.045 * Math.sin(t * 5.3 + 1)) + l * 0.07 * Math.pow(Math.max(0, Math.sin(t * 1.9)), 3) * (1 + Math.sin(t * 7));
+    r.y += a * 0.09 * Math.sin(t * 2.3);
+    r.z += a * 0.055 * Math.sin(t * 3.4 + 0.5) + l * 0.05 * Math.sin(t * 0.7);
   }
 
   Game.walker = {
@@ -611,5 +727,7 @@
     strideAt: strideAt, cadence: cadence, stepFeet: stepFeet,
     state: state, step: step, weights: weights, cycle: cycle,
     legs: legs, bendArm: bendArm, cloth: cloth, body: body, pose: pose, motion: motion,
+    HIT_FOR: HIT_FOR, hit: hit, hitOf: hitOf, hitPose: hitPose, talkHead: talkHead,
   };
+  Game.walkerHit = hit;
 })();

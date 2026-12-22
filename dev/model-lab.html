@@ -4,53 +4,87 @@
 <meta charset="UTF-8">
 <title>Model Lab</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a0a; font: 13px "Courier New", monospace; }
-  canvas { display: block; width: 100vw; height: 100vh; }
-  #nav { position: fixed; left: 12px; bottom: 10px; right: 12px; }
-  #info { position: fixed; left: 12px; top: 10px; color: #beb29a; }
-  #nav a { color: #beb29a; margin-right: 9px; }
-  #nav a.on { color: #e09a3c; }
-  #panel { position: fixed; right: 12px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
-  #panel button { font: 13px "Courier New", monospace; color: #beb29a; background: #1b1916; border: 1px solid #4a4236; padding: 5px 9px; cursor: pointer; }
-  #panel button:hover, #motion button:hover { color: #e09a3c; border-color: #e09a3c; }
-  #motion { position: fixed; right: 12px; top: 44px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
-  #motion button { font: 13px "Courier New", monospace; color: #beb29a; background: #1b1916; border: 1px solid #4a4236; padding: 5px 9px; cursor: pointer; }
-  #motion button.on, #panel button.on { color: #e09a3c; border-color: #e09a3c; }
-  #motion[hidden] { display: none; }
-  #help { white-space: pre; position: fixed; left: 12px; top: 84px; max-width: 34ch; color: #8a8070; line-height: 1.35; }
-  canvas { touch-action: none; cursor: grab; }
+  :root { --ink: #d8ccb2; --dim: #978b75; --lit: #e8a548; --back: #161411f0; --line: #37312a; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0a0a; }
+  body, button, input { font: 13px/1.3 "Courier New", monospace; color: var(--ink); }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
+  button { background: none; border: 0; padding: 6px 8px; cursor: pointer; text-align: left; }
+  button:hover, .on { color: var(--lit); }
+  button:focus-visible, a:focus-visible { outline: 1px solid var(--lit); outline-offset: -1px; }
+  [hidden] { display: none !important; }
+  /* On the picture: the name, the menu and, for what moves, its gaits.
+     They fade when the mouse rests, and the model is alone. */
+  .bare { position: fixed; z-index: 2; text-shadow: 0 1px 2px #000, 0 0 5px #000c; transition: opacity .35s; }
+  .idle .bare { opacity: 0; }
+  .idle canvas { cursor: none; }
+  #name { left: 10px; top: 8px; font-size: 15px; }
+  #more { right: 10px; top: 8px; }
+  #motion { left: 0; right: 0; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: center; padding: 0 12px; pointer-events: none; }
+  #motion button { pointer-events: auto; }
+  #motion i { width: 1px; margin: 7px 8px; background: #d8ccb255; }
+  #flash { position: fixed; z-index: 2; left: 0; right: 0; bottom: 56px; text-align: center; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 5px #000c; }
+  /* Opened on demand. */
+  .sheet { position: fixed; z-index: 3; top: 40px; max-height: calc(100vh - 56px); box-sizing: border-box; overflow-y: auto; background: var(--back); border: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  #menu { right: 10px; width: 236px; padding: 6px 0; }
+  #menu button { display: flex; justify-content: space-between; width: 100%; padding: 5px 12px; }
+  #menu kbd { font: inherit; color: var(--dim); }
+  #menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+  #menu p { margin: 4px 12px; color: var(--dim); }
+  #info { white-space: pre; }
+  #picker { left: 10px; width: 270px; max-width: calc(100vw - 20px); }
+  #find { position: sticky; top: 0; width: 100%; box-sizing: border-box; padding: 9px 12px; background: #161411; border: 0; border-bottom: 1px solid var(--line); outline: none; }
+  #find::placeholder { color: var(--dim); }
+  #nav { padding-bottom: 8px; }
+  #nav h2 { font: inherit; color: var(--dim); margin: 10px 12px 2px; }
+  #nav a { display: block; padding: 3px 12px; color: var(--ink); text-decoration: none; }
+  #nav a:hover, #nav a.at { background: #2a251e; }
+  #nav a.on { color: var(--lit); }
 </style>
 </head>
 <body>
 <canvas id="lab"></canvas>
-<div id="nav"></div>
-<div id="info"></div>
-<div id="panel">
-  <button data-do="spin">Stop spinning</button>
-  <button data-do="pause">Pause</button>
-  <button data-do="back" title="One frame back (,)">&#9664; frame</button>
-  <button data-do="forward" title="One frame on (.)">frame &#9654;</button>
-  <button data-do="reset">Reset view</button>
-  <button data-do="copy" title="Copy a link to exactly this view (C)">Copy view link</button>
-  <button data-do="fps" title="Animate at 15 frames a second, as the game does; things still move smoothly (F)">15 fps</button>
-  <button data-do="full" title="Draw at the screen's own resolution instead of the game's coarse pixels (P)">Full res</button>
+<button id="name" class="bare" title="Choose a model (M)"></button>
+<div id="picker" class="sheet" hidden>
+  <input id="find" placeholder="Find a model" aria-label="Find a model" autocomplete="off" spellcheck="false">
+  <div id="nav"></div>
 </div>
-<div id="motion" hidden>
+<button id="more" class="bare" title="View and keys (H)">Menu</button>
+<div id="menu" class="sheet" hidden>
+  <button data-do="spin"><span>Spin</span><kbd>Space</kbd></button>
+  <button data-do="pause"><span>Pause</span><kbd>K</kbd></button>
+  <button data-do="back"><span>One frame back</span><kbd>,</kbd></button>
+  <button data-do="forward"><span>One frame on</span><kbd>.</kbd></button>
+  <button data-toggle="slow"><span>Slow motion</span><kbd>L</kbd></button>
+  <button data-toggle="circle"><span>Go round</span><kbd>O</kbd></button>
+  <hr>
+  <button data-do="full" title="Draw at the screen's own resolution instead of the game's coarse pixels"><span>Full resolution</span><kbd>P</kbd></button>
+  <button data-do="fps" title="Animate at 15 frames a second, as the game does; things still move smoothly"><span>15 fps animation</span><kbd>F</kbd></button>
+  <button data-do="holes" title="The inside of solid models shows magenta, so any gap stands out"><span>Show holes</span><kbd>V</kbd></button>
+  <hr>
+  <button data-do="reset"><span>Reset view</span><kbd>R</kbd></button>
+  <button data-do="copy" title="A link to exactly this view"><span>Copy view link</span><kbd>C</kbd></button>
+  <hr>
+  <p>Drag to turn, wheel to zoom, right-drag to move</p>
+  <p id="info"></p>
+</div>
+<div id="motion" class="bare" hidden>
   <button data-speed="0">Stand</button>
   <button data-speed="-1">Back</button>
   <button data-speed="1.3">Walk</button>
   <button data-speed="2.2">Slow trot</button>
   <button data-speed="4.5">Trot</button>
   <button data-speed="6.5">Fast trot</button>
-  <button data-toggle="graze">Graze</button>
+  <i></i>
+  <button data-toggle="graze" title="G">Graze</button>
   <button data-do-hit title="Struck from one side, then the other (X)">Hit</button>
   <button data-do-rear title="Up on the hind legs, screaming (U)">Rear up</button>
+  <button data-toggle="talk" title="The head goes with the words (T)">Talk</button>
+  <button data-toggle="lamp" title="A lantern in the left hand (N)">Lantern</button>
+  <button data-toggle="raise" title="The lantern held up (Y)">Hold it up</button>
   <button data-toggle="look" title="Turn the head from side to side (J)">Look round</button>
-  <button data-toggle="circle">Go round</button>
-  <button data-toggle="slow">Slow motion</button>
 </div>
-<div id="help"></div>
+<div id="flash" role="status"></div>
 <script src="../lib/three.min.js"></script>
 <script src="../js/config.js"></script>
 <script src="../js/core.js"></script>
@@ -81,6 +115,11 @@
 <script src="../js/models/field.js"></script>
 <script src="../js/models/props.js"></script>
 <script src="../js/models/yard.js"></script>
+<script src="../js/models/town.js"></script>
+<script src="../js/models/market.js"></script>
+<script src="../js/models/walls.js"></script>
+<script src="../js/models/quarter.js"></script>
+<script src="../js/models/street.js"></script>
 <script src="../js/models/fence.js"></script>
 <script src="../js/models/tree.js"></script>
 <script src="../js/models/rocks.js"></script>
@@ -90,10 +129,13 @@
 <script src="../js/models/farmer.js"></script>
 <script src="../js/models/walker.js"></script>
 <script src="../js/models/peasant.js"></script>
+<script src="../js/models/guard.js"></script>
 <script src="../js/models/edited/list.js"></script>
 <script src="../js/models/edited.js"></script>
 <script src="rig-check.js"></script>
 <script src="../js/held.js"></script>
+<script src="../js/items.js"></script>
+<script src="../js/voice.js"></script>
 <script src="../js/sound.js"></script>
 <script src="../js/maps/prototype/map.js"></script>
 <script src="../js/maps/prototype/village.js"></script>
@@ -102,36 +144,128 @@
 //   ?model=pine   any type from js/models/, or "textures"
 //   ?model=held-lantern  a held item with its arm
 //   &count=3      that many seeds in a row      &angle=0.7  fixed camera
+//   &p.roof=tiles one of the model's own settings (its fields)
 //   &up=0.3 &zoom=1 &target=x,y,z   camera height, distance, and where it
 //                 looks (an offset); "Copy view link" (C) writes them all
+//   The name (or M) opens the list of models; Menu (or H) has the rest,
+//   with its keys. All of it fades while the mouse rests.
 //   Drag to turn the view, wheel to zoom, right-drag to move; Space
 //   spins, K pauses, , and . step one frame, R resets.
 //   &lines=480    finer picture, for checking joints and gaps
-//   &full=1       the screen's full resolution (button or P switches)
+//   &full=1       the screen's full resolution (P switches)
 //   ?model=rig-horse  a rig (js/rig.js), posed by its own code:
 //   &speed=1.2    m/s; the horse walks (trots from 2.7), wheels turn
 //   &circle=8     go round a circle of that radius, the camera along;
 //                 without it, it moves on the spot
 //   &graze=1  &look=0.5   head down / turned (the farmer: at work)
+//   &talk=1  &listen=1    a peasant saying something, or hearing it out
 //   &phase=0.3    stop the stride at that point   &slow=0.25  slow motion
 //   &fps=0        animate every frame; by default, as in the game, the
 //                 poses, fire, smoke and wind change only 15 times a
 //                 second (CONFIG.animationFps) while things still move
-//                 smoothly. The 15 fps button (F) switches.
+//                 smoothly. F switches.
+//   &lamp=1  &raise=1     a guard with a lantern, or holding it up
 //   &rear=1.2  &hit=0.3   stopped that many seconds into rearing / a blow
-//                         (&from=-1: struck from the right)
+//                         (&from=-1: struck from the right; also for any
+//                         walker: rig-farmer, rig-peasant1...rig-peasant10
+//                         and their -bag / -basket variants)
 (function () {
   const q = new URLSearchParams(location.search);
-  const name = q.get("model") || "house";
-  document.getElementById("nav").innerHTML = Game.modelOrder.concat(Object.keys(Game.items).map(function (n) { return "held-" + n; }),
-    Object.keys(Game.rigs).map(function (n) { return "rig-" + n; }), "textures").map(function (t) {
-    return '<a class="' + (t === name ? "on" : "") + '" href="?model=' + t + '">' + t + "</a>";
-  }).join("");
+  // An old link may name a model since renamed or split into variants
+  // (rig-guard2, now rig-guard2-spear and -sword): the first of those.
+  const exists = function (n) { return n === "textures" || n.indexOf("held-") === 0 || !!Game.models[n] || n.indexOf("rig-") === 0 && !!Game.rigs[n.slice(4)]; };
+  let name = q.get("model") || "house";
+  if (!exists(name)) {
+    const variant = Object.keys(Game.rigs).map(function (n) { return "rig-" + n; }).concat(Object.keys(Game.models)).find(function (n) { return n.indexOf(name + "-") === 0; });
+    if (variant) {
+      name = variant;
+      q.set("model", name);
+      history.replaceState(null, "", "?" + q.toString().replace(/%2C/g, ","));
+    }
+  }
+  const el = function (id) { return document.getElementById(id); };
 
+  // ---- The list of models -------------------------------------------
+  const groups = new Map();
+  const list = function (group, id, label) {
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push({ id: id, label: (label || id).replace(/ \(.*\)$/, ""), all: label || id }); // (what is in brackets goes in the tooltip)
+  };
+  Object.keys(Game.rigs).forEach(function (n) { list("Moving", "rig-" + n, Game.rigs[n].label || n); });
+  Game.modelOrder.forEach(function (n) { list(Game.models[n].category || "Other", n, Game.models[n].label); });
+  Object.keys(Game.items).filter(function (n) { return Game.items[n].build; }).forEach(function (n) { list("In the hand", "held-" + n, n); });
+  list("Other", "textures", "All textures");
+  groups.forEach(function (models, group) {
+    const box = document.createElement("section"), title = document.createElement("h2");
+    title.textContent = group;
+    box.append(title);
+    models.forEach(function (m) {
+      const a = document.createElement("a");
+      a.href = "?model=" + encodeURIComponent(m.id);
+      a.textContent = m.label;
+      a.title = m.id + (m.all !== m.label ? ": " + m.all : "");
+      a.dataset.words = (m.all + " " + m.id + " " + group).toLowerCase();
+      if (m.id === name) { a.className = "on"; el("name").textContent = m.label; document.title = m.label + " - Model Lab"; }
+      box.append(a);
+    });
+    el("nav").append(box);
+  });
+  if (!el("name").textContent) el("name").textContent = name;
+  let chosen = null;
+  const choose = function (a) {
+    if (chosen) chosen.classList.remove("at");
+    chosen = a || null;
+    if (chosen) { chosen.classList.add("at"); chosen.scrollIntoView({ block: "nearest" }); }
+  };
+  const offered = function () { return Array.from(el("nav").querySelectorAll("a:not([hidden])")); };
+  function find() {
+    const words = el("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+    el("nav").querySelectorAll("section").forEach(function (box) {
+      let any = false;
+      box.querySelectorAll("a").forEach(function (a) {
+        a.hidden = !words.every(function (w) { return a.dataset.words.includes(w); });
+        any = any || !a.hidden;
+      });
+      box.hidden = !any;
+    });
+    choose(words.length ? offered()[0] : el("nav").querySelector("a.on"));
+  }
+  function showPicker(open) {
+    el("picker").hidden = !open;
+    if (!open) { el("find").blur(); return; }
+    el("find").value = "";
+    el("find").focus();
+    find();
+    if (chosen) chosen.scrollIntoView({ block: "center" });
+  }
+  el("name").addEventListener("click", function () { showPicker(el("picker").hidden); });
+  el("find").addEventListener("input", find);
+  el("find").addEventListener("keydown", function (e) {
+    if (e.code === "ArrowDown" || e.code === "ArrowUp") {
+      const all = offered(), i = all.indexOf(chosen) + (e.code === "ArrowDown" ? 1 : -1);
+      e.preventDefault();
+      if (all.length) choose(all[(i + all.length) % all.length]);
+    } else if (e.key === "Enter" && chosen) chosen.click();
+  });
+  addEventListener("keydown", function (e) {
+    if (e.code === "Escape") { showPicker(false); el("menu").hidden = true; }
+    if (e.target === el("find")) { e.stopImmediatePropagation(); return; } // typing, not shortcuts
+    if (e.code === "KeyM" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); showPicker(true); }
+  });
+  addEventListener("pointerdown", function (e) {
+    if (!el("picker").contains(e.target) && e.target !== el("name")) showPicker(false);
+  });
+
+  if (!exists(name)) { // nothing to show: say so, over the list of what there is
+    ["more", "menu", "motion", "flash", "lab"].forEach(function (id) { el(id).remove(); });
+    el("name").textContent = "No model called " + name;
+    document.title = "No such model - Model Lab";
+    showPicker(true);
+    return;
+  }
   if (name === "textures") {
-    document.getElementById("panel").remove();
-    document.getElementById("help").remove();
-    document.getElementById("lab").remove();
+    ["more", "menu", "motion", "flash", "lab"].forEach(function (id) { el(id).remove(); });
+    document.body.style.paddingTop = "40px";
     document.body.style.overflow = "auto";
     Object.keys(Game.textures).forEach(function (t) {
       const c = Game.textures[t].image, box = document.createElement("div");
@@ -139,10 +273,23 @@
       c.style.cssText = "display:block;width:" + c.width * 3 + "px;height:" + c.height * 3 +
         "px;image-rendering:pixelated;background:#556";
       box.append(c, t);
-      document.body.insertBefore(box, document.getElementById("nav"));
+      document.body.append(box);
     });
     return;
   }
+
+  // At rest, only the model.
+  let resting = 0;
+  const wake = function () {
+    document.body.classList.remove("idle");
+    clearTimeout(resting);
+    resting = setTimeout(function rest() {
+      if (el("menu").hidden && el("picker").hidden && !document.querySelector(".bare:hover, .bare :focus-visible, .bare:focus-visible")) document.body.classList.add("idle");
+      else resting = setTimeout(rest, 1000);
+    }, 2500);
+  };
+  ["pointermove", "pointerdown", "keydown", "wheel"].forEach(function (e) { addEventListener(e, wake, { passive: true }); });
+  wake();
 
   const heldItem = name.indexOf("held-") === 0 ? name.slice(5) : null;
   const rigName = name.indexOf("rig-") === 0 ? name.slice(4) : null;
@@ -165,11 +312,12 @@
   const wheels = { steer: 0, shafts: 0, spin: { RL: 0, RR: 0, FL: 0, FR: 0 }, swing: [0, 0] };
   horse.graze = Number(q.get("graze") || 0);
   horse.look = Number(q.get("look") || 0);
-  if (q.has("rear")) horse.rear = { t: Number(q.get("rear")) };
-  if (q.has("hit")) horse.hit = { t: Number(q.get("hit")), from: Number(q.get("from") || 1) };
+  if (rigName === "horse" && q.has("rear")) horse.rear = { t: Number(q.get("rear")) };
+  if (rigName === "horse" && q.has("hit")) horse.hit = { t: Number(q.get("hit")), from: Number(q.get("from") || 1) };
   // What the motion buttons ask for; the rig eases towards it, so a
   // change of gait shows its transition too.
   const want = { speed: moving.speed, graze: horse.graze, circle: moving.circle || 8, slow: Number(q.get("slow") || 1), look: q.get("look") === "round",
+    talk: Number(q.get("talk") || 0), listen: Number(q.get("listen") || 0), lamp: Number(q.get("lamp") || 0), raise: Number(q.get("raise") || 0),
     fps: q.has("fps") ? Number(q.get("fps")) : Game.CONFIG.animationFps };
   if (!moving.circle) want.circle = 0;
   if (rigName) {
@@ -183,6 +331,9 @@
   } else for (let i = 0; i < count; i++) {
     const obj = Game.createObject(name, at[0] + (i - (count - 1) / 2) * spacing, at[1]);
     obj.seed = Number(q.get("seed") || 1000) + i * 777;
+    q.forEach(function (v, k) { // &p.storeys=3: one of the model's own settings
+      if (k.indexOf("p.") === 0) obj.params[k.slice(2)] = v === "true" ? true : v === "false" ? false : isNaN(v) ? v : Number(v);
+    });
     Game.buildModel(scene, obj);
   }
   let triangles = 0;
@@ -216,7 +367,7 @@
     if (q.has("phase")) horse.phase = Number(q.get("phase"));
   }
   if (walkerDef) {
-    farmer.speed = moving.speed;
+    farmer.speed = moving.speed / rig.size;
     farmer.working = !!horse.graze;
     if (farmer.working && !moving.speed) farmer.work = 1; // already at it
     if (q.has("look") && !want.look) farmer.lookNow = farmer.look;
@@ -224,7 +375,7 @@
   }
 
   // ---- Controls -----------------------------------------------------
-  const canvas = screen.renderer.domElement, panel = document.getElementById("panel");
+  const canvas = screen.renderer.domElement, panel = el("menu");
   const pointers = new Map();
   let pinch = 0;
   canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
@@ -280,7 +431,7 @@
     back: function () { paused = true; stepBy -= 1 / 60; },
     forward: function () { paused = true; stepBy += 1 / 60; },
     reset: function () { resetView(); },
-    help: function () { const h = document.getElementById("help"); h.hidden = !h.hidden; },
+    help: function () { panel.hidden = !panel.hidden; },
     full: function () {
       full = !full;
       resize();
@@ -299,8 +450,9 @@
     actions[key]();
     showState();
   });
+  el("more").addEventListener("click", function () { actions.help(); el("more").blur(); showState(); });
   panel.addEventListener("click", function (e) {
-    const b = e.target.closest("button");
+    const b = e.target.closest("[data-do]");
     if (!b) return;
     actions[b.dataset.do]();
     b.blur();
@@ -322,10 +474,21 @@
       setOrDrop(out, "graze", want.graze, 0);
       setOrDrop(out, "circle", want.circle, 0);
       setOrDrop(out, "slow", want.slow, 1);
+      setOrDrop(out, "talk", want.talk, 0);
+      setOrDrop(out, "lamp", want.lamp, 0); setOrDrop(out, "raise", want.raise, 0);
     }
-    if (rigName === "horse" && paused) out.set("phase", Game.anim.wrap(horse.phase).toFixed(3));
-    else if (walkerDef && paused) out.set("phase", Game.anim.wrap(want.graze ? farmer.workT : farmer.phase).toFixed(3));
-    else out.delete("phase");
+    if (rigName === "horse" && paused) {
+      if (horse.rear) { out.set("rear", horse.rear.t.toFixed(2)); out.delete("hit"); out.delete("from"); }
+      else if (horse.hit) { out.set("hit", horse.hit.t.toFixed(2)); out.set("from", horse.hit.from); }
+      else { out.delete("rear"); out.delete("hit"); out.delete("from"); out.set("phase", Game.anim.wrap(horse.phase).toFixed(3)); }
+    } else if (walkerDef && paused) {
+      if (farmer.hit) {
+        out.set("hit", farmer.hit.t.toFixed(2)); out.set("from", farmer.hit.from); out.delete("phase");
+      } else {
+        out.delete("hit"); out.delete("from");
+        out.set("phase", Game.anim.wrap(want.graze ? farmer.workT : farmer.phase).toFixed(3));
+      }
+    } else { out.delete("phase"); out.delete("hit"); out.delete("from"); out.delete("rear"); }
     if (walkerDef) {
       if (want.look) out.set("look", "round");
       else if (Math.abs(farmer.look) > 1e-3) out.set("look", farmer.look.toFixed(2));
@@ -338,8 +501,10 @@
   }
   function A_approach(v, to, by) { return v < to ? Math.min(to, v + by) : Math.max(to, v - by); }
 
-  // Motion buttons (rigs only): speed, grazing, going round, slow motion.
-  const motion = document.getElementById("motion");
+  // Motion buttons (rigs only): speed and what it can do, along the
+  // bottom; going round and slow motion, in the menu.
+  const motion = el("motion"), toggle = function (what) { return document.querySelector('[data-toggle="' + what + '"]'); };
+  if (!rig) { toggle("circle").remove(); toggle("slow").remove(); }
   if (rig) {
     motion.hidden = false;
     // A rig may name its own gaits (labSpeeds) and what its "graze"
@@ -353,16 +518,19 @@
         motion.prepend(b);
       });
     }
-    if (def.labAct) motion.querySelector('[data-toggle="graze"]').textContent = def.labAct;
+    if (def.labAct) toggle("graze").textContent = def.labAct;
     if (rigName !== "horse") {
-      if (!def.labAct) motion.querySelector('[data-toggle="graze"]').remove();
-      motion.querySelector("[data-do-hit]").remove();
+      if (!def.labAct) toggle("graze").remove();
+      if (!walkerDef) motion.querySelector("[data-do-hit]").remove();
       motion.querySelector("[data-do-rear]").remove();
     }
-    if (!walkerDef) motion.querySelector('[data-toggle="look"]').remove();
+    if (!walkerDef) toggle("look").remove();
+    if (!def.peasant) toggle("talk").remove();
+    if (!(def.peasant || {}).guard) { toggle("lamp").remove(); toggle("raise").remove(); }
+    if (!motion.querySelector("i ~ button")) motion.querySelector("i").remove();
     let hitFrom = -1;
-    motion.addEventListener("click", function (e) {
-      const b = e.target.closest("button");
+    const move = function (e) {
+      const b = e.target.closest("[data-speed], [data-toggle], [data-do-hit], [data-do-rear]");
       if (!b) return;
       if (b.dataset.speed != null) {
         want.speed = Number(b.dataset.speed);
@@ -372,11 +540,14 @@
         if (want.graze) want.speed = 0;
       } else if (b.dataset.toggle === "circle") want.circle = want.circle ? 0 : 8;
       else if (b.dataset.toggle === "look") { want.look = !want.look; if (!want.look) farmer.look = 0; }
+      else if (b.dataset.toggle === "talk") want.talk = want.talk ? 0 : 1;
+      else if (b.dataset.toggle === "lamp") { want.lamp = want.lamp ? 0 : 1; if (!want.lamp) want.raise = 0; }
+      else if (b.dataset.toggle === "raise") { want.raise = want.raise ? 0 : 1; if (want.raise) want.lamp = 1; }
       else if (b.dataset.toggle === "slow") want.slow = want.slow < 1 ? 1 : 0.25;
       else if (b.dataset.doHit != null) { // from the left, then the right, ...
         hitFrom = -hitFrom;
-        Game.horseHit(horse, hitFrom);
-        want.graze = 0; // a struck horse doesn't go on grazing
+        if (rigName === "horse") { Game.horseHit(horse, hitFrom); want.graze = 0; } // (a struck horse doesn't go on grazing)
+        else Game.walkerHit(farmer, hitFrom); // (walkers keep walking/running through it)
         if (paused) paused = false;
         flash("Hit from the " + (hitFrom > 0 ? "left" : "right"));
       } else if (b.dataset.doRear != null) {
@@ -387,51 +558,53 @@
       if (paused && (b.dataset.speed != null || b.dataset.toggle === "graze")) paused = false;
       b.blur();
       showState();
-    });
+    };
+    motion.addEventListener("click", move);
+    panel.addEventListener("click", move);
   }
   addEventListener("keydown", function (e) {
     if (!rig || e.metaKey || e.ctrlKey) return;
     const i = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"].indexOf(e.code);
-    if (i >= 0) motion.querySelectorAll("[data-speed]")[i].click();
-    const act = motion.querySelector('[data-toggle="graze"]');
+    const gait = motion.querySelectorAll("[data-speed]")[i];
+    if (gait) gait.click();
+    const act = toggle("graze");
     if (e.code === "KeyG" && act) act.click();
-    if (e.code === "KeyJ" && walkerDef) motion.querySelector('[data-toggle="look"]').click();
-    if (e.code === "KeyX" && rigName === "horse") motion.querySelector("[data-do-hit]").click();
+    if (e.code === "KeyT" && def.peasant) toggle("talk").click();
+    if (e.code === "KeyN" && toggle("lamp")) toggle("lamp").click();
+    if (e.code === "KeyY" && toggle("raise")) toggle("raise").click();
+    if (e.code === "KeyJ" && walkerDef) toggle("look").click();
+    if (e.code === "KeyX" && (rigName === "horse" || walkerDef)) motion.querySelector("[data-do-hit]").click();
     if (e.code === "KeyU" && rigName === "horse") motion.querySelector("[data-do-rear]").click();
-    if (e.code === "KeyO") motion.querySelector('[data-toggle="circle"]').click();
-    if (e.code === "KeyL") motion.querySelector('[data-toggle="slow"]').click();
+    if (e.code === "KeyO") toggle("circle").click();
+    if (e.code === "KeyL") toggle("slow").click();
   });
   let flashUntil = 0, flashText = "";
   function flash(text) { flashText = text; flashUntil = performance.now() + 1500; showState(); }
   function showState() {
-    panel.querySelector('[data-do="spin"]').textContent = view.spin ? "Stop spinning" : "Spin";
-    panel.querySelector('[data-do="pause"]').textContent = paused ? "Play" : "Pause";
-    panel.querySelector('[data-do="fps"]').classList.toggle("on", !!want.fps);
-    panel.querySelector('[data-do="full"]').classList.toggle("on", full);
+    el("flash").textContent = performance.now() < flashUntil ? flashText : "";
+    const mark = function (what, on) { panel.querySelector('[data-do="' + what + '"]').classList.toggle("on", on); };
+    mark("spin", view.spin); mark("fps", !!want.fps); mark("full", full); mark("holes", holes);
+    panel.querySelector('[data-do="pause"] span').textContent = paused ? "Play" : "Pause";
     if (rig) {
       motion.querySelectorAll("[data-speed]").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.speed) === want.speed); });
-      const g = motion.querySelector('[data-toggle="graze"]');
+      const g = toggle("graze");
       if (g) g.classList.toggle("on", !!want.graze);
-      motion.querySelector('[data-toggle="circle"]').classList.toggle("on", !!want.circle);
-      const lk = motion.querySelector('[data-toggle="look"]');
+      toggle("circle").classList.toggle("on", !!want.circle);
+      const lk = toggle("look");
       if (lk) lk.classList.toggle("on", want.look);
-      motion.querySelector('[data-toggle="slow"]').classList.toggle("on", want.slow < 1);
+      const tk = toggle("talk");
+      if (tk) tk.classList.toggle("on", !!want.talk);
+      ["lamp", "raise"].forEach(function (k) { if (toggle(k)) toggle(k).classList.toggle("on", !!want[k]); });
+      toggle("slow").classList.toggle("on", want.slow < 1);
     }
+    if (panel.hidden) return;
     const bits = [Math.round(triangles / count) + " triangles"];
     if (rig) bits.push("speed " + moving.speed.toFixed(1) + " m/s");
     if (rigName === "horse") bits.push("phase " + Game.anim.wrap(horse.phase).toFixed(3) + (horse.trot > 0.5 ? " (trot)" : horse.moving > 0.3 ? " (walk)" : ""));
-    if (walkerDef) bits.push((farmer.work > 0.5 ? "stroke " + Game.anim.wrap(farmer.workT).toFixed(3) : "phase " + Game.anim.wrap(farmer.phase).toFixed(3)) + "  look " + farmer.lookNow.toFixed(2));
+    if (walkerDef) bits.push((farmer.work > 0.5 ? "stroke " + Game.anim.wrap(farmer.workT).toFixed(3) : "phase " + Game.anim.wrap(farmer.phase).toFixed(3)) + "  look " + farmer.lookNow.toFixed(2) + (farmer.hit ? "  hit " + farmer.hit.t.toFixed(2) : ""));
     bits.push("angle " + (((view.angle % 6.283) + 6.283) % 6.283).toFixed(2) + "  up " + Math.tan(view.up).toFixed(2) + "  zoom " + view.zoom.toFixed(2));
-    if (performance.now() < flashUntil) bits.push(flashText);
-    document.getElementById("info").innerHTML = bits.join("<br>");
+    el("info").textContent = bits.join("\n").replace(/ {2}/g, "\n");
   }
-  document.getElementById("help").textContent =
-    "drag: turn\nwheel/pinch: zoom\nright-drag or shift-drag: move\nSpace: spin  K: pause\n, and . : one frame back / on\nR: reset view  C: copy view link  H: hide this\nV: show holes (inside faces magenta)\nF: 15 fps animation, on / off  P: full resolution" +
-    (rig ? "\n" + (def.labSpeeds ? "1-" + def.labSpeeds.length + ": " + def.labSpeeds.map(function (g) { return g[0].toLowerCase(); }).join(" / ")
-      : "1-6: stand / back / walk / slow trot / trot / fast trot") + "\n" +
-      (rigName === "horse" ? "G: graze  X: hit  U: rear up  " : def.labAct ? "G: " + def.labAct.toLowerCase() + "  " : "") +
-      (walkerDef ? "J: look round  " : "") + "O: go round  L: slow motion" : "");
-
   // Full resolution: one picture pixel to a screen pixel; the panels
   // keep the size they have at the game's resolution.
   function resize() {
@@ -445,9 +618,6 @@
       document.documentElement.style.setProperty("--ui", uiPx);
     } else camera.aspect = screen.resize(lines);
     camera.updateProjectionMatrix();
-    // The motion buttons go under the panel, however many rows it wraps to.
-    const below = document.getElementById("panel");
-    if (below) document.getElementById("motion").style.top = below.getBoundingClientRect().bottom + 6 + "px";
   }
   addEventListener("resize", resize);
   resize();
@@ -468,6 +638,7 @@
 
   // Moves the rig on by `step` seconds of its own time and poses it
   // (unless `hold`: then it moves on, keeping the pose it had).
+  const sheet = rig && q.has("sheet") ? Math.max(1, Number(q.get("sheet")) || 8) : 0;
   function stepRig(step, hold) {
     // Ease towards the chosen speed and head height (in rig time, so
     // frame stepping steps through a change too).
@@ -487,7 +658,8 @@
     root.position.set(moving.x, Game.world.heightAt(moving.x, moving.z), moving.z);
     root.rotation.y = moving.heading;
     const ground = function (lx, lz) {
-      return Game.world.heightAt(moving.x + lx * c + lz * s, moving.z - lx * s + lz * c) - root.position.y;
+      const k = rig.size; // (in the rig's own measure)
+      return (Game.world.heightAt(moving.x + (lx * c + lz * s) * k, moving.z + (-lx * s + lz * c) * k) - root.position.y) / k;
     };
     if (rigName === "horse") {
       horse.speed = moving.speed;
@@ -495,8 +667,14 @@
       Game.horseStep(horse, step);
       if (horse.cry && step > 0 && !sheet) Game.sound.preview("scream");
     } else if (walkerDef) {
-      farmer.speed = moving.speed;
+      farmer.speed = moving.speed / rig.size;
       farmer.working = !!want.graze;
+      farmer.talk = want.talk;
+      if (want.talk && step > 0 && !sheet && !hold && performance.now() > (moving.quiet || 0)) { // aloud, a sentence at a time
+        moving.quiet = performance.now() + (Game.sound.preview((def.peasant || {}).woman ? "talkF" : "talkM") || 1) * 1000 + 400;
+      }
+      farmer.listen = want.listen;
+      farmer.lamp = want.lamp; farmer.raise = want.raise; // (the guards': js/models/guard.js)
       if (want.look) farmer.look = Math.sin(t * 0.8) * 1.1;
       farmer.ground = ground;
       walkerDef.step(farmer, step);
@@ -524,6 +702,11 @@
     moving.speed = want.speed;
     for (let i = 0; i < 240; i++) { t += 1 / 60; stepRig(1 / 60); }
     if (q.has("phase")) farmerTo(Number(q.get("phase")));
+    if (q.has("hit")) { // start the blow from the settled gait, then hold it partway in
+      Game.walkerHit(farmer, Number(q.get("from") || 1));
+      const ht = Math.max(0, Number(q.get("hit")) || 0);
+      if (ht > 0) { t += ht; stepRig(ht); }
+    }
     stepRig(0);
   }
 
@@ -535,7 +718,8 @@
   //                         left side, and from the front)
   //   &sheet=12&over=3      twelve moments across three seconds from the
   //   &at=1:speed=4         start, with changes on the way (seconds:
-  //                         key=value, comma-separated; keys speed, graze)
+  //                         key=value, comma-separated; keys speed, graze,
+  //                         look; hit=1 or -1 starts a blow from that side)
   // &check (farmer): play every animation and change between them and
   // list every fault found (dev/rig-check.js), over the view.
   if (rigName === "farmer" && q.has("check") /* (dev/rig-check.js: the farmer) */) {
@@ -582,7 +766,6 @@
     document.body.appendChild(out);
     return;
   }
-  const sheet = rig && q.has("sheet") ? Math.max(1, Number(q.get("sheet")) || 8) : 0;
   if (sheet) {
     const views = (q.get("views") || "1.571,0").split(",").map(Number);
     const over = Number(q.get("over") || 0);
@@ -608,7 +791,13 @@
       if (over) {
         const until = over * i / Math.max(1, sheet - 1), dt = 1 / 60;
         while (clockT < until - 1e-9) {
-          changes.forEach(function (c) { if (c.t > clockT - 1e-9 && c.t <= clockT + dt - 1e-9) want[c.key] = c.value; });
+          changes.forEach(function (c) {
+            if (!(c.t > clockT - 1e-9 && c.t <= clockT + dt - 1e-9)) return;
+            if (c.key === "hit") {
+              if (rigName === "horse") Game.horseHit(horse, c.value || 1);
+              else if (walkerDef) Game.walkerHit(farmer, c.value || 1);
+            } else want[c.key] = c.value;
+          });
           const step = Math.min(dt, until - clockT);
           clockT += step; t += step;
           stepRig(step);

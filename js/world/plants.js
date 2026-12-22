@@ -92,6 +92,16 @@
 
   Game.plants = {
     kinds: Object.keys(KINDS),
+    // One of each, to be drawn before play (js/world/core.js: warmUp): each
+    // reach is a shader of its own.
+    samples: function () {
+      return Object.keys(KINDS).map(function (kind) {
+        const mesh = new THREE.InstancedMesh(shape(kind), Game.material(KINDS[kind][0], { reach: KINDS[kind][3] }), 1);
+        mesh.setMatrixAt(0, new THREE.Matrix4());
+        mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+        return mesh;
+      });
+    },
     build: build,
     dispose: function (group) {
       group.removeFromParent();

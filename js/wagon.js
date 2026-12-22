@@ -36,7 +36,7 @@
   }
 
   // How far a circle reaches into the world's things (0 = free).
-  function overlap(x, z, r, avoid) {
+  function overlap(x, z, r, avoid, people) {
     let sum = 0;
     for (const c of Game.world.collidersNear(x, z)) {
       if (c.type === "circle") {
@@ -48,6 +48,8 @@
         sum += Math.max(0, r - Math.hypot(ox, oz));
       }
     }
+    // Nobody is driven over: the horse stops for people as for a wall.
+    if (people) for (const p of people) sum += Math.max(0, p.r + r - Math.hypot(x - p.x, z - p.z));
     if (avoid) sum += Math.max(0, avoid.r + r - Math.hypot(x - avoid.x, z - avoid.z));
     const l = Game.land.limits;
     sum += Math.max(0, l[0] - x + r) + Math.max(0, x + r - l[2]) + Math.max(0, l[1] - z + r) + Math.max(0, z + r - l[3]);
@@ -102,7 +104,9 @@
       return list;
     },
     blocked: function (avoid) {
-      return this.circles().reduce(function (sum, c) { return sum + overlap(c[0], c[1], c[2], avoid); }, 0);
+      const x = this.x, z = this.z;
+      const people = Game.people ? Game.people.colliders().filter(function (p) { return Math.hypot(p.x - x, p.z - z) < 9; }) : null;
+      return this.circles().reduce(function (sum, c) { return sum + overlap(c[0], c[1], c[2], avoid, people); }, 0);
     },
 
     // Boxes the player can't walk through.
@@ -452,9 +456,10 @@
     },
 
     // Everything the player bumps into besides the map's own things.
-    colliders: function () {
+    // `all`: the one being driven too, for others than its driver.
+    colliders: function (every) {
       const all = [];
-      list.forEach(function (w) { if (w !== driving) w.colliders().forEach(function (c) { all.push(c); }); });
+      list.forEach(function (w) { if (every || w !== driving) w.colliders().forEach(function (c) { all.push(c); }); });
       return all;
     },
 

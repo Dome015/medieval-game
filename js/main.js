@@ -12,7 +12,7 @@
   const cfg = Game.CONFIG;
   const query = new URLSearchParams(window.location.search);
   const canvas = document.getElementById("game");
-  const screen = Game.createScreen(canvas);
+  const screen = Game.createScreen(canvas, true);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.15, cfg.viewDistance);
 
@@ -42,6 +42,11 @@
   Game.player.init(camera, canvas);
   Game.time.init();
   Game.palette.init();
+  Game.drops.build(scene);
+  // Without word from the map, a lantern to put in a hand after dark.
+  Game.inventory.fill(map.inventory || { quick: [null, "lantern"] });
+  Game.pack.init();
+  Game.held.build();
 
   let mode = cfg.defaultResolutionMode;
   function resize() {
@@ -66,7 +71,13 @@
     const now = new Date();
     const local = new Date(now - now.getTimezoneOffset() * 60000);
     const stamp = local.toISOString().slice(0, 19).replace("T", "-").replace(/:/g, "");
-    canvas.toBlob(function (blob) {
+    // At the size it has on screen.
+    const large = document.createElement("canvas"), pen = large.getContext("2d");
+    large.width = screen.size[0];
+    large.height = screen.size[1];
+    pen.imageSmoothingEnabled = false;
+    pen.drawImage(canvas, 0, 0, canvas.width * screen.enlarged, canvas.height * screen.enlarged);
+    large.toBlob(function (blob) {
       if (!blob) { Game.toast("Screenshot failed"); return; }
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
@@ -160,6 +171,12 @@
     Game.player.start({ skipPointerLock: true });
   }
 
+  const samples = new THREE.Group().add(...Game.plants.samples()); // (reeds, say, wait for the first pond)
+  samples.position.set(camera.position.x, camera.position.y - 1, camera.position.z);
+  samples.add(Game.drops.sample());
+  scene.add(samples);
+  screen.prime(scene, camera, Game.held);
+  scene.remove(samples);
   const clock = new THREE.Clock();
   const clockLabel = document.getElementById("clock");
   const promptLabel = document.getElementById("prompt");
@@ -176,7 +193,9 @@
       Game.people.update(Math.min(left, 1 / 60));
       Game.player.update(Math.min(left, 1 / 60));
     }
+    Game.people.draw(camera);
     Game.weather.update(dt, camera);
+    Game.drops.update(dt, camera);
     Game.held.update(dt, camera);
     Game.world.update(dt, Game.time.frame, camera);
   }
@@ -191,9 +210,11 @@
       clockLabel.classList.remove("hidden");
       Game.pixelText(clockLabel, Game.time.label());
     }
-    const hint = Game.player.started && !Game.player.paused && Game.wagons.canUse;
+    const bag = Game.drops.target;
+    const hint = !Game.player.started || Game.player.paused || Game.pack.open ? null
+      : bag ? "E  Take " + Game.itemsNamed(bag.item, bag.count) : Game.wagons.canUse ? "E  Drive the cart" : null;
     promptLabel.classList.toggle("hidden", !hint);
-    if (hint) Game.pixelText(promptLabel, "E  Drive the cart");
+    if (hint) Game.pixelText(promptLabel, hint);
     Game.sound.update(dt, camera);
     screen.render(scene, camera, Game.held);
     Game.debug.end();

@@ -100,6 +100,10 @@ game draws smooth curves through them.
   or bush: `pine`, `broadleaf`, `alder`, `deadTree`, `bush`. Ordinary
   grass needs no data; it grows wherever the ground is free.
 - `birds` — circling crows: `x`, `z`, `count`, `radius`, `height`.
+- `inventory` — what the player starts with: `{ "pack": [["gold", 50],
+  ["rope"]], "quick": ["knife", null, "lantern"], "left": null,
+  "selected": 0 }`, by the names in js/items.js. Without it, a lantern in
+  the second quick access slot. The test maps have some of everything.
 - `wagons` — horse and wagon teams the player can drive: `x`, `z` (the
   middle of the wagon) and `rotY` (0 faces +z, like objects). A map
   may have them too.
@@ -162,11 +166,58 @@ js/maps/world/notes.json          notes, for the editor only
   `"c1"`: the carts (horse and wagon) the editor's Cart tool put down.
 - `people` — `{ "id", "x", "z", "rotY", "name", "kind" }`: people in the
   world (js/people.js). `kind` is the rig: `"farmer"` (the default), or
-  any other rig with a walker (`"peasant1"` to `"peasant10"`, when the
-  page loads js/models/peasant.js). He wanders within about 9 m of his
+  any other rig with a walker (`"peasant1"` to `"peasant10"`, and their
+  carrying variants `"peasant1-bag"` to `"peasant5-bag"` and
+  `"peasant6-basket"` to `"peasant10-basket"`, when the page loads
+  js/models/peasant.js). He wanders within about 9 m of his
   spot, stops, hoes the ground now and then (the farmer only), and turns his head to look at you when you are
   within 11 m and in front of him. You can't walk through him; he stops
   when you are in his way.
+
+  With `"home"`, the `id` of a building with a door, the person is a
+  villager instead (js/villagers.js): they spend the day walking the
+  map's paths: to a stall or a well, into somebody's house, or for a walk
+  out by one street and home by another. They stop only there, to talk to
+  each other, and, startled, when you come right up to them; they walk
+  round you when you are in their way, and are home before dark until
+  morning.
+  With `"post": true` or `"patrol": 45` instead of a home, the person is
+  one of the watch, day and night (js/guards.js; `kind` `"guard1-spear"` to
+  `"guard8-spear"`, or `"guard1-sword"` to `"guard8-sword"`,
+  js/models/guard.js). A post is held where the map puts
+  them, facing `rotY`; two within 10 m of each other talk now and then. A
+  patrol walks the streets within that many metres of its spot, by lantern
+  after dark. Neither goes indoors.
+  Villagers step aside for a cart somebody drives, and walk round one that
+  stands. With `"field"` too, the `id` of a `field`, they work it by day
+  instead: hoeing along the furrows, and home at
+  dusk (the kind must be able to: the farmer). Run a path up to the field.
+  With `"stall"`, the `id` of a `marketStall` or `stall`, they stand behind
+  it until dusk and sell (leave room to walk round one end of it).
+  `size` (1) makes one person a little taller or shorter than their model.
+  Which paths they walk: every one that touches another (js/ways.js), of
+  any kind; `"kind": "way"` is a path that is walked but not drawn, as
+  across a square. Leave room beside a path's middle for two to pass.
+  A model says where its door is with `door(p)`, `[x, z]`, and where
+  people stop at it with `visits`, `[[x, z], ...]`, both in its own space.
+  `index.html?map=test-village` shows it all (dev/test-village.js).
+- A town wall is three types laid end to end, outside at their own +z:
+  `townWall` (`length`, best about 8 m), `wallTower` (`style`: `open`,
+  `roof`, `broken`) where it turns, and `townGate` (`kind`: `gatehouse`
+  over a road, wide enough for the cart, or `postern` over a lane; `w`,
+  the opening) with the path's middle through its own. `Game.wallSize`
+  says how much of the line each takes up. The gates light themselves at
+  night: torches and braziers, and a lantern in the passage.
+- What the player can jump over or onto is measured from the model
+  itself (js/models/registry.js, `measureTops`): anything it blocks with
+  `site.blockBox` or `blockCircle` that is drawn no higher than 1.7 m.
+  A jump clears about 1.3 m (`jumpHeight` in js/config.js).
+- An `archhouse` stands over a lane, the lane along its own z through the
+  middle; `w` is the way through, `Game.archSize` half its whole width.
+- Houses standing together should not look alike: `crooked`, `house`,
+  `hovel`, `row` and `longhouse` take `wall` and `roof`, and `house` and
+  `hovel` also `along` (the ridge along the front, not the gable to it)
+  and `mirror` (`longhouse` too).
 
 The game joins the regions into one height grid when it opens the map
 (`Game.joinRegions`), and draws smooth curves through it. `index.html`

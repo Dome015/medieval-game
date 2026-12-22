@@ -4,6 +4,7 @@
   const kit = Game.kit, V = kit.V;
 
   Game.defineModel("well", {
+    visits: [[1.7, 0.6], [-1.5, 0.9]], // where people stop at it (js/villagers.js)
     label: "Well", category: "Props",
     labRadius: 8, labTargetY: 1.1,
     build: function (b, site) {
@@ -27,6 +28,23 @@
       site.blockCircle(0, 0, 1.05);
       site.mark("shade", 0, 0, 0.95, 0.95, { soft: 0.8, strength: 0.7, round: true });
       site.mark("mud", 0, 0, 1.4, 1.4, { soft: 1.1, strength: 0.9, round: true });
+    },
+  });
+
+  // A little bag tied at the neck: what the player drops (js/drops.js).
+  Game.defineModel("bag", {
+    label: "Little bag", category: "Props",
+    labRadius: 1.4, labTargetY: 0.15,
+    build: function (b) {
+      b.grime = { from: 0, to: 0.2, dark: 0.5 };
+      const ring = function (y, r, x) { return { at: [x || 0, y, 0], w: r, h: r * 0.92 }; };
+      b.loft("linen", [ring(0, 0.115), ring(0.05, 0.165, 0.004), ring(0.125, 0.15, 0.01), ring(0.185, 0.085, 0.008), ring(0.215, 0.036, 0.006)], 7, { start: true });
+      // The mouth above the tie: gathered folds, flopping open.
+      const fold = function (a) { return 1 + 0.28 * Math.cos(a * 4 + 0.6); };
+      b.loft("linen", [ring(0.212, 0.036, 0.006), Object.assign(ring(0.265, 0.098, 0.02), { shape: fold }), Object.assign(ring(0.258, 0.05, 0.018), { shape: fold })], 8, { end: "dark" });
+      b.loft("hood", [ring(0.2, 0.05, 0.006), ring(0.228, 0.05, 0.008)], 7, { start: true, end: true });
+      b.beam("hood", V(0.035, 0.212, 0.03), V(0.1, 0.12, 0.135), 0.018);
+      b.beam("hood", V(0.03, 0.212, 0.035), V(0.02, 0.135, 0.15), 0.018);
     },
   });
 

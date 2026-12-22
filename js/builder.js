@@ -384,9 +384,14 @@
   let atlas = null;
   Game.atlas = function () {
     if (atlas) return atlas;
-    const names = Object.keys(Game.textures), pieces = [];
+    // (Not the pictures only rigs wear: those have an atlas of their own, js/rig.js.)
+    const names = Object.keys(Game.textures).filter(function (n) { return !(Game.textureInfo[n] || {}).rig; });
     // Corners name their texture in one byte (js/world/scenery.js).
     if (names.length > 256) throw new Error("the atlas holds 256 textures; make the texture number 16-bit");
+    return atlas = Game.packTextures(names);
+  };
+  Game.packTextures = function (names) {
+    const pieces = [];
     names.forEach(function (name, index) {
       const info = Game.textureInfo[name], image = Game.textures[name].image;
       if (!info || !image || !image.getContext) return; // not one of ours
@@ -433,15 +438,14 @@
     const index = {};
     names.forEach(function (name, i) {
       const t = Game.textureInfo[name] || {};
-      info.set([t.cutout ? 1 : 0, t.glow ? 1 : 0, t.wind ? 1 : 0, t.fit ? 1 : 0], (i * 10 + 8) * 4);
+      info.set([t.cutout ? 1 : 0, t.glow === "night" ? 2 : t.glow ? 1 : 0, t.wind ? 1 : 0, t.fit ? 1 : 0], (i * 10 + 8) * 4);
       index[name] = i;
     });
     const texture = new THREE.DataTexture(data, WIDE, high);
     texture.needsUpdate = true;
     const table = new THREE.DataTexture(info, 10, names.length, THREE.RGBAFormat, THREE.FloatType);
     table.needsUpdate = true;
-    atlas = { texture: texture, info: table, index: index, width: WIDE, height: high };
-    return atlas;
+    return { texture: texture, info: table, index: index, width: WIDE, height: high };
   };
 
   // Which atlas material a texture goes with in merged scenery: one

@@ -30,7 +30,7 @@
   // editor keeps everything here, and removes an object's entries again
   // when it is moved or deleted.
   Game.placed = {
-    colliders: [], // {type:"circle",x,z,r} | {type:"box",x,z,hw,hd,rotY}
+    colliders: [], // {type:"circle",x,z,r} | {type:"box",x,z,hw,hd,rotY}, and top, high, bare: see measureTops
     marks: [],     // painted on the ground: {kind:"shade"|"mud", ...}
     lights: [],    // {anchor, color, radius, strength, fire}
     emitters: [],  // {anchor, kind:"smoke"|"fire"}
@@ -107,8 +107,9 @@
         placed.lights.push(Object.assign(
           { anchor: anchor(x, y, z), color: [1, 0.56, 0.22], radius: 9, strength: 1.1 }, o));
       },
-      emit: function (kind, x, y, z) {
-        placed.emitters.push({ anchor: anchor(x, y, z), kind: kind });
+      // o: { night: burns only from dusk to dawn, size (1): of the flames }
+      emit: function (kind, x, y, z, o) {
+        placed.emitters.push(Object.assign({ anchor: anchor(x, y, z), kind: kind }, o));
       },
       // A separately moving piece.
       floating: function (x, y, z, rot, draw) {
@@ -185,6 +186,68 @@
     },
   };
 
+  // ---- How high things are ------------------------------------------
+  // Gives each low collider its `top`, a height in the world, measured
+  // from the triangles drawn over it: what a jump may clear, or land on
+  // (js/player.js). No top: too high to cross, or with a roof over it.
+  // `bare`: nothing to stand on up there. A thin one, such as a fence,
+  // is that, and as it follows the ground it has its height above that
+  // instead, as `high`.
+  const LOW = 1.7, THIN = 0.15, STEP = 0.2;
+  function measureTops(group, colliders, foot) {
+    group.updateMatrixWorld(true);
+    const v = new THREE.Vector3(), tris = [];
+    group.traverse(function (mesh) {
+      const at = mesh.isMesh && mesh.geometry.attributes.position;
+      if (!at) return;
+      const index = mesh.geometry.index, n = index ? index.count : at.count, pts = new Float32Array(at.count * 3);
+      for (let i = 0; i < at.count; i++) v.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).toArray(pts, i * 3);
+      tris.push({ pts: pts, index: index, n: n });
+    });
+    colliders.forEach(function (c) {
+      const thin = c.type === "box" && Math.min(c.hw, c.hd) < THIN;
+      const round = c.type === "circle", hw = round ? c.r : c.hw, hd = round ? c.r : c.hd;
+      const cos = Math.cos(c.rotY || 0), sin = Math.sin(c.rotY || 0), T = [0, 0, 0, 0, 0, 0, 0, 0, 0], over = [0, 0, 0];
+      // The surface seen from above, on a grid of points.
+      const nx = Math.max(1, Math.ceil(hw * 2 / STEP)), nz = Math.max(1, Math.ceil(hd * 2 / STEP)), seen = new Float32Array(nx * nz).fill(-1e9);
+      let top = -Infinity;
+      for (const m of tris) for (let i = 0; i < m.n; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const j = (m.index ? m.index.getX(i + k) : i + k) * 3, dx = m.pts[j] - c.x, dz = m.pts[j + 2] - c.z;
+          over[k] = j;
+          T[k * 3] = dx * cos - dz * sin; T[k * 3 + 1] = m.pts[j + 1]; T[k * 3 + 2] = dx * sin + dz * cos;
+        }
+        const x0 = Math.min(T[0], T[3], T[6]), x1 = Math.max(T[0], T[3], T[6]), z0 = Math.min(T[2], T[5], T[8]), z1 = Math.max(T[2], T[5], T[8]);
+        if (x1 < -hw || x0 > hw || z1 < -hd || z0 > hd) continue;
+        if (round && Math.hypot(Game.clamp(0, x0, x1), Game.clamp(0, z0, z1)) > c.r) continue;
+        for (let k = 0; k < 3; k++) {
+          const j = over[k], y = m.pts[j + 1] - (thin ? Game.world.standAt(m.pts[j], m.pts[j + 2]) : foot);
+          if (y > top) top = y; // (above the ground)
+        }
+        if (top > LOW) return;
+        if (thin) continue;
+        const det = (T[5] - T[8]) * (T[0] - T[6]) + (T[6] - T[3]) * (T[2] - T[8]);
+        if (Math.abs(det) < 1e-6) continue; // (upright)
+        const cx = function (i) { return -hw + (i + 0.5) / nx * hw * 2; }, cz = function (j) { return -hd + (j + 0.5) / nz * hd * 2; };
+        for (let a = Math.max(0, Math.floor((x0 + hw) / hw / 2 * nx - 0.5)); a < nx && cx(a) <= x1; a++) {
+          for (let b = Math.max(0, Math.floor((z0 + hd) / hd / 2 * nz - 0.5)); b < nz && cz(b) <= z1; b++) {
+            const p = ((T[5] - T[8]) * (cx(a) - T[6]) + (T[6] - T[3]) * (cz(b) - T[8])) / det, q = ((T[8] - T[2]) * (cx(a) - T[6]) + (T[0] - T[6]) * (cz(b) - T[8])) / det;
+            if (p >= -1e-3 && q >= -1e-3 && p + q <= 1.001) seen[a * nz + b] = Math.max(seen[a * nz + b], p * T[1] + q * T[4] + (1 - p - q) * T[7]);
+          }
+        }
+      }
+      if (top === -Infinity) return; // nothing drawn there
+      if (thin) { c.high = top; c.bare = true; return; }
+      // Stand at the height of most of it, if most of it is there.
+      const levels = [];
+      for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) if (!round || Math.hypot((a + 0.5) / nx * 2 - 1, (b + 0.5) / nz * 2 - 1) < 1) levels.push(seen[a * nz + b]);
+      levels.sort(function (a, b) { return b - a; });
+      const level = levels[Math.floor(levels.length * 0.4)];
+      if (level > foot + 0.1 && foot + top - level < 0.5) c.top = level;
+      else { c.top = foot + top; c.bare = true; }
+    });
+  }
+
   // Build one placed object into the scene. Returns its root group,
   // tagged with userData.objectId for editor picking.
   Game.buildModel = function (scene, obj) {
@@ -206,6 +269,7 @@
       group.rotation.order = "YXZ";
       group.rotation.set(t.pitch, obj.rotY || 0, t.roll);
     }
+    const before = Game.placed.colliders.length;
     Game.withSeed(obj.seed || 1, function () {
       const b = new Game.Builder();
       b.solid = !!def.solid;
@@ -214,6 +278,8 @@
       def.build(b, makeSite(group, obj), Object.assign({}, def.defaults, obj.params));
       b.finish(group);
     });
+    const own = Game.placed.colliders.slice(before);
+    if (own.length) measureTops(group, own, Game.world.heightAt(obj.x, obj.z));
     group.traverse(function (child) { child.userData.objectId = obj.id; });
     scene.add(group);
     return group;

@@ -193,6 +193,7 @@
   }
   function importRig(name) {
     const def = Game.rigs[name], rig = Game.buildRig(name, 1);
+    rig.root.scale.setScalar(1); // as it is drawn, not as tall as def.size makes it
     rig.root.updateMatrixWorld(true);
     const textures = {}, parts = [];
     const ident = new THREE.Matrix4();

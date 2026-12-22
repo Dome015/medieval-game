@@ -86,6 +86,7 @@
     mix("sun", U.uSunColor.value);
     Game.world.night = night;
     U.uGlow.value = Game.lerp(0.42, 0.95, night);
+    U.uLamp.value = Game.smoothstep(0.35, 0.6, night); // lit at dusk, about half past six; out at dawn
 
     // Sun from ~06:00 in the east to ~19:00 in the west; then the moon.
     const day = ((hour - 6) / 13) * Math.PI;
