@@ -366,7 +366,9 @@ with the words and the free hand helps a little (`talkPose`,
 js/models/peasant.js). `state.listen` is the other one's slow nod, and
 `state.turning` lifts the feet while someone turns where they stand. In
 the lab: **Talk** (T), or `&talk=1`, `&listen=1`. What they say is
-js/voice.js: whole made-up sentences (`talkM`, `talkF`) and the listener's
+js/voice.js: whole made-up sentences (`talkM`, `talkF`), gibberish in one
+of two languages (a plain one, or one like Calabrian dialect: `calabrianVoices`
+in js/config.js, or the command `voices calabrian`), and the listener's
 "mm-hm" (`humM`, `humF`) for each voice.
 
 ### The watch

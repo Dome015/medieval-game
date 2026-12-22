@@ -2587,7 +2587,8 @@
   // motion. What is odd about each is in the body, the face and the walk:
   // no scars, no costumes, and few polygons (about 1100 each): the shape
   // makes the outline, everything finer is painted.
-  // (Grown men and women, all of them: no children in this game.)
+  // (Grown men and women, all of them: no children in this game. Nobody
+  // under about 1.65 m either, `size` 0.96, or they are taken for one.)
   const PEASANTS = [
     { name: "Hob", size: 0.98, sackTint: 0.95, what: "young cowherd, lanky, woad-blue gugel, its hood drawn to a point, a cow's horn at his belt",
       cote: ["earth", 0.26], length: "knee", sleeves: "long", hose: ["bark", 0.22], gugel: true, point: 1.8, hood: ["woad", 0.42], patch: [2.6, 0.26, "earth", 0.36],
@@ -2600,7 +2601,7 @@
         P.head.rotation.z -= 0.035 * (1 - g); P.head.rotation.x += 0.035 * up * g;
         P.torso.position.y += 0.006 * up * g;
       } },
-    { name: "Elis", size: 0.93, sackTint: 0.85, what: "old man, bent, russet cote to the calf, bald, big ears, a long grey beard",
+    { name: "Elis", size: 0.99, sackTint: 0.85, what: "old man, bent, russet cote to the calf, bald, big ears, a long grey beard",
       cote: ["rust", 0.36], length: "calf", sleeves: "long", hose: ["stone", 0.3],
       girth: 0.95, armThick: 0.94, headOut: 0.034, headUp: -0.016,
       headK: 1.05, skin: 0.42, hair: ["stone", 0.6], hairStyle: "bald", beard: ["stone", 0.72, true], beardTo: [-0.045, 0.3, 1, -0.006], old: true, pouch: true, jaw: 0.93, nose: 0.8, noseHook: 0.005, ears: 1.3, brows: { thick: 0.002, light: 0.14, tilt: -0.012 },
@@ -2663,7 +2664,7 @@
         P.torso.rotation.x -= 0.06 * (1 - W.running); P.head.rotation.x += 0.025;
         P.torso.rotation.y += 0.035 * sw * g; P.head.rotation.y -= 0.035 * sw * g;
       } },
-    { name: "Mogg", size: 0.95, load: "apples", what: "goodwife, stout, round-faced: woad-blue kirtle, linen veil and wimple, apron",
+    { name: "Mogg", size: 0.98, load: "apples", what: "goodwife, stout, round-faced: woad-blue kirtle, linen veil and wimple, apron",
       woman: true, cote: ["woad", 0.4], length: "ankle", sleeves: "long", hose: ["stone", 0.3], headwear: "veil", linen: 0.4, apron: ["pale", 0.36],
       girth: 1.2, armThick: 1.14, armOut: 1.1,
       headK: 1.0, skin: 0.47, hair: ["bark", 0.3], jaw: 1.04, nose: 0.24, noseWide: 0.002, noseHook: -0.002, brows: { up: 0.002, tilt: -0.008 }, smile: 0.005,
@@ -2674,7 +2675,7 @@
         P.torso.rotation.z += 0.045 * sw * g; P.head.rotation.z -= 0.035 * sw * g + 0.03 * (1 - g);
         P.torso.rotation.x -= 0.03 * (1 - W.running);
       } },
-    { name: "Joan", size: 0.85, load: "greens", what: "old widow, small, bent, sharp-nosed: dark undyed kirtle, veil and wimple, brown apron",
+    { name: "Joan", size: 0.96, load: "greens", what: "old widow, small, bent, sharp-nosed: dark undyed kirtle, veil and wimple, brown apron",
       woman: true, cote: ["stone", 0.24], length: "ankle", sleeves: "long", hose: ["soot", 0.5], headwear: "veil", linen: 0.3, apron: ["earth", 0.3], old: true, patch: [-2.4, 0.3, "stone", 0.32],
       girth: 0.95, armThick: 0.92,
       headK: 0.98, skin: 0.41, hair: ["plaster", 0.6], jaw: 0.84, nose: 0.78, noseHook: 0.006, pouch: true, brows: { tilt: 0.012 }, smile: -0.005,
@@ -2686,7 +2687,7 @@
         bow(P, 0.15 - 0.08 * W.running);
         P.torso.rotation.z += 0.03 * sw * g; P.head.rotation.z -= 0.03 * sw * g;
       } },
-    { name: "Tibb", size: 0.91, load: "bread", what: "a young woman not yet married, slight, freckled: bareheaded, fair braids, madder-red kirtle",
+    { name: "Tibb", size: 0.98, load: "bread", what: "a young woman not yet married, slight, freckled: bareheaded, fair braids, madder-red kirtle",
       woman: true, cote: ["madder", 0.46], length: "ankle", sleeves: "long", hose: ["earth", 0.3], braids: true, girdleEnd: true, laced: true, freckles: true,
       girth: 0.9, armThick: 0.88, armOut: 0.98,
       headK: 0.95, skin: 0.49, hair: ["straw", 0.62], hairStyle: "long", tufts: [[0.92, 0.12, 0.085, 0.12], [-0.92, 0.12, 0.11, -0.1]], jaw: 0.8, nose: 0.3, noseHook: -0.005, brows: { up: 0.002 }, smile: 0.004,
@@ -2710,7 +2711,7 @@
         P.torso.rotation.x -= 0.04 * (1 - W.running); P.head.rotation.x += 0.01;
         P.torso.rotation.z -= 0.012 * sw * g;
       } },
-    { name: "Alys", size: 0.94, load: "leeks", what: "working woman, wiry, sunburnt: kerchief, brown kirtle hitched over her smock, sleeves turned back, dark apron",
+    { name: "Alys", size: 0.98, load: "leeks", what: "working woman, wiry, sunburnt: kerchief, brown kirtle hitched over her smock, sleeves turned back, dark apron",
       woman: true, cote: ["earth", 0.36], length: "calf", hitched: true, laced: true, sleeves: "rolled", hose: ["bark", 0.25], headwear: "kerchief", linen: 0.32, apron: ["bark", 0.22],
       armThick: 1.06,
       headK: 0.98, skin: 0.39, hair: ["bark", 0.22], hairStyle: "long", jaw: 0.9, nose: 0.42, noseHook: 0.002, brows: { tilt: 0.008 }, smile: 0.002,
@@ -2721,7 +2722,7 @@
         bow(P, 0.03 + 0.05 * W.walk); P.torso.rotation.z -= 0.02 * (1 - g);
       } },
     // ---- Ten more
-    { name: "Wenzel", size: 0.95, sackTint: 1.15, what: "the miller, short and round as his sacks, floury: pale grey cote, linen coif, apron",
+    { name: "Wenzel", size: 0.99, sackTint: 1.15, what: "the miller, short and round as his sacks, floury: pale grey cote, linen coif, apron",
       cote: ["stone", 0.46], length: "knee", sleeves: "rolled", hose: ["earth", 0.34], headwear: "coif", linen: 0.42, apron: ["pale", 0.4], pouch: true,
       girth: 1.24, armThick: 1.0, armOut: 1.0, legThick: 1.06, headUp: -0.018, headOut: 0.012,
       headK: 1.09, skin: 0.5, hair: ["bay", 0.4], jaw: 1.14, nose: 0.3, noseWide: 0.004, noseHook: -0.004, brows: { up: 0.005, tilt: -0.01 }, smile: 0.005,
@@ -2747,10 +2748,10 @@
         bow(P, 0.085 * (1 - W.running)); P.head.rotation.x += 0.05 + 0.02 * up * g;
         P.torso.position.y -= 0.006 * up * g; P.torso.rotation.z -= 0.025 * (1 - g);
       } },
-    { name: "Veltin", size: 0.91, sackTint: 0.98, what: "the tailor, a small dry man of fifty, big ears, thin on top, a pointed copper beard, crooked from the bench: grey cote",
+    { name: "Veltin", size: 0.99, sackTint: 0.98, what: "the tailor, a small dry man of fifty, big ears, thin on top, a pointed copper beard, crooked from the bench: grey cote",
       cote: ["stone", 0.3], length: "knee", sleeves: "long", hose: ["bark", 0.3], patch: [-0.7, 0.3, "woad", 0.36], pouch: true,
       girth: 0.92, armThick: 0.9, armOut: 0.98, legThick: 0.88, headOut: 0.02,
-      headK: 1.03, skin: 0.45, hair: ["bay", 0.5], hairLine: 0.232, beard: ["bay", 0.5, true], beardTo: [-0.012, 0.36, 0.9], beardTop: -0.012, old: true, jaw: 0.88, nose: 0.58, noseHook: 0.002, ears: 1.5, brows: { up: 0.004, tilt: -0.008 }, smile: 0.002,
+      headK: 0.99, skin: 0.45, hair: ["bay", 0.5], hairLine: 0.232, beard: ["bay", 0.5, true], beardTo: [-0.012, 0.36, 0.9], beardTop: -0.012, old: true, jaw: 0.88, nose: 0.58, noseHook: 0.002, ears: 1.5, brows: { up: 0.004, tilt: -0.008 }, smile: 0.002,
       face: function (r) { r[4].w *= 0.97; r[5].d -= 0.003; },
       torso: function (r) { r[1].h *= 1.1; r[1].at[2] -= 0.004; r[2].w *= 0.95; r[2].h *= 1.08; r[2].at[2] -= 0.006; r[3].w *= 0.97; return r; },
       // One shoulder low, quick short steps, looking up at everybody.
@@ -2841,11 +2842,11 @@
         bow(P, 0.03 * (1 - W.running)); P.head.rotation.x += 0.05 * g; P.torso.position.y -= 0.004 * up * g;
         P.head.rotation.z += 0.03 * (1 - g);
       } },
-    { name: "Hedwig", size: 0.87, load: "leeks", what: "an old widow who has seen it all and laughed: small, round, dark kirtle, grey kerchief, blue apron",
+    { name: "Hedwig", size: 0.96, load: "leeks", what: "an old widow who has seen it all and laughed: small, round, dark kirtle, grey kerchief, blue apron",
       woman: true, cote: ["bark", 0.26], length: "ankle", sleeves: "long", hose: ["soot", 0.5], headwear: "kerchief", linen: 0.18, apron: ["woad", 0.32], old: true, pouch: true,
       girth: 1.22, armThick: 1.12, armOut: 1.09, headUp: -0.014, headOut: 0.014,
       basketOut: 0.011,
-      headK: 1.06, skin: 0.44, hair: ["plaster", 0.56], hairStyle: "long", jaw: 1.0, nose: 0.5, noseWide: 0.005, noseHook: 0.001, brows: { up: 0.003, tilt: -0.014, light: 0.1 }, smile: 0.008,
+      headK: 1.02, skin: 0.44, hair: ["plaster", 0.56], hairStyle: "long", jaw: 1.0, nose: 0.5, noseWide: 0.005, noseHook: 0.001, brows: { up: 0.003, tilt: -0.014, light: 0.1 }, smile: 0.008,
       face: function (r) { r[4].w *= 1.06; r[4].d += 0.005; r[5].front -= 0.004; r[6].front += 0.003; },
       torso: function (r) { r[1].h *= 1.12; r[1].at[2] -= 0.004; r[2].h *= 1.12; r[2].at[2] -= 0.008; r[4].at[1] -= 0.03; return r; },
       look: function (a, side, y, c) { return flushed(side, y, tired(side, y, c), 0.72, 0.106, 0.017); },

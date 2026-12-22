@@ -109,6 +109,14 @@
       run: function () { Game.sound.toggle(); },
     },
     {
+      cmd: "voices calabrian", desc: "villagers talk in mock Calabrian",
+      run: function () { Game.voice.setCalabrian(true); Game.toast("Voices: Calabrian"); },
+    },
+    {
+      cmd: "voices normal", desc: "villagers talk as they used to",
+      run: function () { Game.voice.setCalabrian(false); Game.toast("Voices: normal"); },
+    },
+    {
       cmd: "resolution 240", desc: "240 lines, the real thing",
       run: function () { Game.setResolution(0); },
     },

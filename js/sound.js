@@ -312,6 +312,17 @@
   const loops = {}, last = {};
   const ear = { x: 0, z: 0, rx: 1, rz: 0 }; // position and right-hand side
 
+  function fill(made) {
+    Object.keys(made).forEach(function (name) {
+      bank[name] = made[name].map(function (data) {
+        const buffer = ctx.createBuffer(1, data.length, data.rate || RATE);
+        buffer.copyToChannel(data, 0);
+        return buffer;
+      });
+    });
+  }
+  // What people say, in the language they speak now (js/voice.js).
+  function revoice() { if (bank && Game.voice) fill(Game.voice.bank()); }
   function unlock() {
     if (!ctx) {
       const Context = window.AudioContext || window.webkitAudioContext;
@@ -320,15 +331,9 @@
       master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
-      const made = Object.assign(Game.withSeed(9, makeBank), Game.voice ? Game.voice.bank() : null); // (js/voice.js)
       bank = {};
-      Object.keys(made).forEach(function (name) {
-        bank[name] = made[name].map(function (data) {
-          const buffer = ctx.createBuffer(1, data.length, data.rate || RATE);
-          buffer.copyToChannel(data, 0);
-          return buffer;
-        });
-      });
+      fill(Game.withSeed(9, makeBank));
+      revoice();
       ["wind", "fire", "lapping", "rumble", "rain"].forEach(function (name) {
         loops[name] = voice(bank[name][0], 0, true);
       });
@@ -472,6 +477,7 @@
 
   Game.sound = {
     play: play,
+    revoice: revoice,
     // Hooves coming down at x, z: `count` of them at once.
     hoof: function (x, z, trot, count) {
       const name = Game.world.groundAt(x, z, 0) > 0.5 && Game.world.groundAt(x, z, 1) < 0.55 ? "clop" : "hoofSoft";

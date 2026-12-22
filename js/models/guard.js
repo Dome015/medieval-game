@@ -477,7 +477,7 @@
 
   GUARDS.push({
     name: "Rupp", what: "short and as wide as a door, black-bearded, his nose broken",
-    size: 0.93, girth: 1.16, armThick: 1.14, armOut: 1.12, legThick: 1.18, hem: -0.42, flare: 0.055,
+    size: 0.97, girth: 1.16, armThick: 1.14, armOut: 1.12, legThick: 1.18, hem: -0.42, flare: 0.055,
     headK: 1.08, headUp: -0.03, headOut: 0.045, skin: 0.4, hair: ["soot", 0.4], beard: ["soot", 0.55, false], jaw: 1.16, nose: 0.3, noseBent: 0.008, brow: 0.008,
     wear: {
       red: 0.31, burst: 0.08, dirt: 0.7, rags: 0.05, dent: 4.2, tilt: -0.03,
@@ -654,7 +654,7 @@
 
   GUARDS.push({
     name: "Heinz", what: "pear-shaped, heavy-lidded, ill-shaven, never quite awake",
-    size: 0.95, girth: 1.06, armThick: 1.0, armOut: 1.04, legThick: 1.06, hem: -0.46, flare: 0.05,
+    size: 0.98, girth: 1.06, armThick: 1.0, armOut: 1.04, legThick: 1.06, hem: -0.46, flare: 0.05,
     headK: 1.09, headUp: -0.03, headOut: 0.04, skin: 0.44, hair: ["bark", 0.22], stubble: true, calm: true, jaw: 1.16, nose: 0.9, brow: 0.003,
     wear: {
       red: 0.27, burst: 0.04, dirt: 0.45, rags: 0.03, dent: 1.8, tilt: 0.02, pitch: -0.09, hat: 0.216,

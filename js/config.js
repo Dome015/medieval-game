@@ -62,6 +62,7 @@ Game.CONFIG = {
   vignette: 0.36,
 
   soundVolume: 0.8,   // 0..1
+  calabrianVoices: false, // villagers talk in mock Calabrian (command: voices calabrian)
 
   vertexSnap: true,   // vertices land on whole pixels: the PS1 wobble
 };

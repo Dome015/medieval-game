@@ -15,6 +15,14 @@
 // shuts softly (glottal pulses, not a buzz), never twice quite alike,
 // with breath in between, and its pitch rises on the stressed syllables
 // and sinks towards the end of the sentence.
+//
+// There are two languages (LANGUAGES): the plain one nobody can place, and
+// one made to sound like the dialects of Calabria (words that mean nothing,
+// with their sounds, endings and tune). Game.CONFIG.calabrianVoices says
+// which to start with; the command "voices calabrian" changes it, and the
+// browser remembers.
+//   Game.voice.calabrian         whether they speak the second
+//   Game.voice.setCalabrian(on)
 // ------------------------------------------------------------------
 (function () {
   "use strict";
@@ -46,9 +54,35 @@
     f: { f: [320, 1000, 2250], v: 0, s: [0.1, 4200, 5000], ms: 80 }, v: { f: [280, 1000, 2250], v: 0.42, s: [0.04, 4200, 5000], ms: 55 },
     h: { f: null, v: 0.06, h: 0.7, ms: 58 }, // (the mouth is already on its way to the vowel)
   };
+  // Calabrian: clear vowels, a tapped r, stops with little breath after
+  // them, and what the plain language hasn't got.
+  const CALABRIAN_SOUNDS = Object.assign({}, SOUNDS, {
+    a: vowel([760, 1240, 2520]), e: vowel([560, 1840, 2550]), i: vowel([300, 2230, 2900]),
+    o: vowel([540, 900, 2450]), u: vowel([325, 800, 2300]),
+    r: { f: [420, 1420, 2350], v: 0.2, ms: 27, tap: true }, // (one tap of the tongue; r: is rolled)
+    p: { f: [300, 900, 2250], v: 0, ms: 62, burst: [0.42, 1000, 1000], puff: 10 }, t: { f: [320, 1750, 2650], v: 0, ms: 56, burst: [0.5, 3900, 2200], puff: 12 },
+    k: { f: [320, 1750, 2300], v: 0, ms: 62, burst: [0.5, 1900, 900], puff: 18 },
+    // rub: the hiss a stop opens into [loudness, Hz, width, ms].
+    c: { f: [320, 1900, 2600], v: 0, ms: 48, burst: [0.4, 3200, 1500], rub: [0.36, 3100, 1500, 52] },   // "ci"
+    j: { f: [250, 1950, 2600], v: 0.12, ms: 45, burst: [0.3, 3000, 1500], rub: [0.16, 3000, 1500, 42] }, // "gi"
+    Z: { f: [320, 1700, 2600], v: 0, ms: 50, burst: [0.4, 5200, 2200], rub: [0.32, 5600, 2400, 55] },   // "zz"
+    T: { f: [320, 1420, 1900], v: 0, ms: 50, burst: [0.45, 2500, 1200], rub: [0.32, 2500, 1300, 48] },  // "tr", the tongue curled back
+    D: { f: [240, 1320, 1850], v: 0.16, ms: 52, burst: [0.3, 2100, 1100] },                             // "ddh", the same
+    G: { f: [240, 2200, 2900], v: 0.12, ms: 52, burst: [0.28, 2900, 1200] },                            // "gghi"
+    H: { f: [300, 2150, 2850], v: 0.05, h: 0.15, s: [0.2, 3500, 1700], ms: 78 },                        // "hj"
+    N: { f: [280, 2050, 2750], v: 0.5, nose: 1, ms: 80 },                                               // "gn"
+  });
   // The language. ' comes before the stressed vowel.
   const WORDS = ("w'ani m'ela d'Ob@ sul'A n'Ola k'ori v'esh@ gr'ap@ '@mba t'ili br'En h'ala d@n'u f'irbi l'Om@ " +
     "m'@ndi s@l'e y'o n'E p'od@l sh'an@ r'uv@ t@m'ari bl'ish@ 'Ela dr'u g'ab@ n'i v@r'O k'el@m h'Oy b@l'A z'im@ m'a").replace(/sh/g, "S").split(" ");
+  // The Calabrian ones: : comes after a doubled consonant. Words end in u, i or a and lean on the last syllable but
+  // one; calls are cut short on the stress. None of them mean anything.
+  const CALABRIAN_WORDS = ("karm'uD:u SkuT'ala mbrik'ilu p'it:aru fiT'ula zagar'eD:a Him'uri st'ok:ia ng'arpa kat'or:a sp'aGu n'uT:iku " +
+    "T'iZ:a m'aN:u kunT'ati arv'uGa b'aSku sur'ic:a muntikar'eD:u v'oHi jir'uni lup'ar:u ncim'ata fr'is:ula kuk:uv'ia par'aG:u " +
+    "ndrang'iD:a sk'at:i mal'uHa str'umbulu peT'usa Hur'it:u ak:ut'ari T'emula cirm'eD:a nz'ol:a ruk:ul'ia vast'un:i c'ot:u kal'im:a").split(" ");
+  const LITTLE = "u a i ku mi ka nci ndi pi si".split(" ");       // run into the word after them
+  const FIRST = ["'oi", "m'o", "mb'e", "'e", "ka", "kump'a"];     // to open with
+  const CUT = ["ntuN'u", "mik'e", "T'a", "Hav'o", "kat'i", "per'u"]; // called out
 
   // ---- One voice -------------------------------------------------------
   // hz: pitch; size: how much shorter the throat (higher resonances);
@@ -83,10 +117,48 @@
     });
     return list;
   }
+  // The same for Calabrian.
+  const ROLL = { f: [480, 1420, 2350], v: 0.75 }; // between the taps of a rolled r
+  function calabrianScore(words, V0, tune, rng) {
+    const list = [];
+    words.forEach(function (word, w) {
+      if (word === ",") { list.push({ rest: 0.12 + rng() * 0.1 }); return; }
+      let stress = 0;
+      Array.from(word).forEach(function (c) {
+        if (c === "'") { stress = 1; return; }
+        const was = list[list.length - 1];
+        if (c === ":") { // doubled: held; an r rolls
+          if (was.c !== "r") { was.ms *= 1.95; was.long = true; return; }
+          for (let k = 0; k < 2; k++) list.push({ S: ROLL, c: "", ms: 21 }, { S: was.S, c: "r", ms: was.ms * 0.9 });
+          return;
+        }
+        const S = CALABRIAN_SOUNDS[c], next = S.vowel ? stress : 0;
+        // (Every syllable its full vowel, none swallowed.)
+        list.push({ S: S, c: c, stress: next, ms: S.ms * (S.tap ? 1 : V0.pace) * (S.vowel ? (next ? 1.4 : 0.86) : 1) * (0.92 + rng() * 0.16), word: w });
+        if (S.vowel) stress = 0;
+      });
+    });
+    // Before a stop the last stressed syllable is drawn out, sung nearly.
+    list.forEach(function (n, i) {
+      if (!n.S || !n.S.vowel) return;
+      const later = list.slice(i + 1), stop = later.findIndex(function (m) { return m.rest; });
+      const rest = stop < 0 ? later : later.slice(0, stop);
+      if (n.stress && !rest.some(function (m) { return m.stress; })) { n.ms *= stop < 0 ? 1.45 : 1.25; n.peak = stop < 0; }
+      if (!rest.some(function (m) { return m.S.vowel; })) { n.ms *= 1.2; n.last = stop < 0; }
+    });
+    return list;
+  }
 
-  function phrase(voice, words, tune, seed) {
-    const V = VOICES[voice], rng = Game.makeRng(seed), noise = function () { return rng() * 2 - 1; };
-    const notes = score(words, V, tune, rng);
+  const LANGUAGES = {
+    plain: { sounds: SOUNDS, score: score, unstressed: 0.72, voices: VOICES },
+    calabrian: { sounds: CALABRIAN_SOUNDS, score: calabrianScore, unstressed: 0.8, voices: { // (quicker, and more of a song)
+      M: Object.assign({}, VOICES.M, { lively: 0.46, pace: 0.92 }), F: Object.assign({}, VOICES.F, { lively: 0.42, pace: 0.9 }),
+    } },
+  };
+
+  function phrase(voice, words, tune, seed, language) {
+    const L = LANGUAGES[language || "plain"], V = L.voices[voice], rng = Game.makeRng(seed), noise = function () { return rng() * 2 - 1; };
+    const notes = L.score(words, V, tune, rng);
     // ---- When things happen: targets, frame by frame
     let t = 0.03;
     const marks = []; // from, to, f, g, v, h, s
@@ -96,16 +168,17 @@
       let f = S.f;
       if (!f || S.burst && n.c !== "b" && n.c !== "p") { // h, and the tongue's stops, lean towards the vowel that follows
         const after = notes.slice(i + 1).find(function (m) { return m.S && m.S.vowel; }) || notes.slice(0, i).reverse().find(function (m) { return m.S && m.S.vowel; });
-        const vf = after ? after.S.f : SOUNDS["@"].f;
+        const vf = after ? after.S.f : L.sounds["@"].f;
         f = f ? [f[0], lerp(f[1], vf[1], n.c === "g" || n.c === "k" ? 0.75 : 0.3), f[2]] : vf;
       }
-      const m = { from: t, to: t + len, f: f, g: S.g, v: S.v * (S.vowel ? (n.stress ? 1 : 0.72) : 1), h: S.h || 0, s: S.s, nose: S.nose, note: n };
+      const m = { from: t, to: t + len, f: f, g: S.g, v: S.v * (S.vowel ? (n.stress ? 1 : L.unstressed) : 1), h: S.h || 0, s: S.s, nose: S.nose, note: n };
       marks.push(m);
       t += len;
       if (S.burst) {
         marks.push({ from: t, to: t + 0.009, f: f, v: 0.1, h: 0.05, s: S.burst, crisp: true });
         t += 0.009;
-        if (S.puff) { marks.push({ from: t, to: t + S.puff / 1000, f: null, v: 0, h: 0.5 }); t += S.puff / 1000; }
+        if (S.rub) { const d = S.rub[3] / 1000 * (n.long ? 1.25 : 1); marks.push({ from: t, to: t + d, f: f, v: S.v, h: 0, s: S.rub }); t += d; }
+        if (S.puff) { const d = S.puff / 1000 * (n.long ? 2.6 : 1); marks.push({ from: t, to: t + d, f: null, v: 0, h: 0.5 }); t += d; } // (doubled ones are breathed)
       }
     });
     const seconds = t + 0.09, n = Math.floor(seconds * RATE), out = new Float32Array(n);
@@ -115,13 +188,18 @@
       return { at: lerp(m.from, m.to, 0.45), up: V.lively * (i === 0 ? 1.1 : 0.55 + rng() * 0.6) * (rng() < 0.14 ? -0.4 : 1), wide: 0.1 + rng() * 0.05 };
     });
     const end = t, lastVowel = marks.filter(function (m) { return m.note && m.note.last; })[0] || { from: end - 0.2 };
+    const high = marks.filter(function (m) { return m.note && m.note.peak; })[0] || lastVowel;
+    const peak = { at: lerp(high.from, high.to || end, 0.7), wide: 0.13 };
     const wander = [rng() * 9, rng() * 9, 1.3 + rng(), 2.9 + rng()];
     const pitch = function (t) {
       const u = t / end;
       let k = 1.1 - 0.2 * u + 0.02 * Math.sin(t * wander[2] * TAU + wander[0]) + 0.012 * Math.sin(t * wander[3] * TAU + wander[1]);
       beats.forEach(function (b) { const d = (t - b.at) / b.wide; k += b.up * Math.exp(-d * d); });
       const tail = clamp((t - lastVowel.from) / Math.max(0.08, end - lastVowel.from), 0, 1), e = tail * tail * (3 - 2 * tail);
-      if (tune === "ask") k += 0.55 * e; else if (tune === "call") k += 0.25 * e * (1 - e) * 4 - 0.12 * e; else k -= 0.24 * e;
+      // A Calabrian question climbs on its last stressed syllable and falls again.
+      const p = (t - peak.at) / peak.wide; let top = Math.exp(-p * p);
+      if (L === LANGUAGES.plain) top = 0;
+      if (tune === "ask") k += L === LANGUAGES.plain ? 0.55 * e : 0.5 * top - 0.12 * e; else if (tune === "call") k += 0.25 * e * (1 - e) * 4 - 0.12 * e; else k += L === LANGUAGES.plain ? -0.24 * e : 0.12 * top - 0.26 * e;
       return V.hz * Math.max(0.62, k);
     };
 
@@ -210,30 +288,42 @@
 
   // ---- What there is to say ----------------------------------------------
   // Longer and shorter sentences: things told, asked and called out.
-  const PER = 14;
-  const jobs = [];
-  ["M", "F"].forEach(function (voice, v) {
-    const rng = Game.makeRng(311 + v), pick = function () { return WORDS[Math.floor(rng() * WORDS.length)]; };
-    for (let i = 0; i < PER; i++) {
-      const many = [3, 4, 2, 5, 3, 6, 2, 4, 5, 3, 1, 4, 6, 2][i], words = [];
-      for (let k = 0; k < many; k++) {
-        let w = pick();
-        while (words.indexOf(w) >= 0) w = pick();
-        words.push(w);
-        if (many > 4 && k === (many >> 1) - 1) words.push(",");
-      }
-      const tune = ["tell", "ask", "call", "tell", "tell", "tell", "ask", "call", "tell", "ask", "call", "tell", "tell", "tell"][i];
-      jobs.push(["talk" + voice, voice, words, tune, 900 + v * 100 + i]);
-    }
-    // While listening: mm-hm, ah, oh.
-    [["m'@m"], ["m@hm'@m"], ["'a"], ["'O"], ["hm'm@"]].forEach(function (words, i) { jobs.push(["hum" + voice, voice, words, i % 2 ? "ask" : "tell", 700 + v * 50 + i]); });
+  const TUNES = ["tell", "ask", "call", "tell", "tell", "tell", "ask", "call", "tell", "ask", "call", "tell", "tell", "tell"];
+  const MANY = { plain: [3, 4, 2, 5, 3, 6, 2, 4, 5, 3, 1, 4, 6, 2], calabrian: [3, 3, 1, 4, 2, 5, 2, 2, 4, 3, 2, 3, 5, 2] };
+  // While listening: mm-hm, ah, oh (or eh, and eh eh).
+  const HUMS = { plain: [["m'@m"], ["m@hm'@m"], ["'a"], ["'O"], ["hm'm@"]], calabrian: [["m'@m"], ["m@hm'@m"], ["'a"], ["'e"], ["e", "'e"]] };
+  const jobs = { plain: [], calabrian: [] }, made = { plain: {}, calabrian: {} };
+  Object.keys(jobs).forEach(function (language) {
+    const calabrian = language === "calabrian", from = calabrian ? CALABRIAN_WORDS : WORDS;
+    ["M", "F"].forEach(function (voice, v) {
+      const rng = Game.makeRng(311 + v), any = function (list) { return list[Math.floor(rng() * list.length)]; };
+      TUNES.forEach(function (tune, i) {
+        const many = MANY[language][i], words = [];
+        if (calabrian && rng() < 0.5) words.push(any(FIRST));
+        for (let k = 0; k < many; k++) {
+          let w = any(from);
+          while (words.indexOf(w) >= 0) w = any(from);
+          if (calabrian && rng() < 0.6) words.push(any(LITTLE));
+          words.push(w);
+          if (many > (calabrian ? 3 : 4) && k === (many >> 1) - 1) words.push(",");
+        }
+        if (calabrian && i % 5 === 2) words.push(",", any(CUT)); // (the ones called out: to somebody)
+        jobs[language].push(["talk" + voice, voice, words, tune, 900 + v * 100 + i]);
+      });
+      HUMS[language].forEach(function (words, i) { jobs[language].push(["hum" + voice, voice, words, i % 2 ? "ask" : "tell", 700 + v * 50 + i]); });
+    });
   });
 
-  const made = {};
+  let calabrian = !!(Game.CONFIG && Game.CONFIG.calabrianVoices);
+  try { const kept = localStorage.getItem("calabrianVoices"); if (kept !== null) calabrian = kept === "1"; } catch (e) { /* no storage */ }
+  const spoken = function () { return calabrian ? "calabrian" : "plain"; };
+
+  // The next phrase of the language they speak now; the other one isn't
+  // made until somebody asks for it.
   function one() {
-    const j = jobs.shift();
+    const L = spoken(), j = jobs[L].shift(), to = made[L];
     if (!j) return false;
-    (made[j[0]] = made[j[0]] || []).push(phrase(j[1], j[2], j[3], j[4]));
+    (to[j[0]] = to[j[0]] || []).push(phrase(j[1], j[2], j[3], j[4], L));
     return true;
   }
   // One at a time behind the title screen, so the first click needn't wait.
@@ -242,6 +332,12 @@
 
   Game.voice = {
     RATE: RATE, WORDS: WORDS, phrase: phrase,
-    bank: function () { while (one()) { /* go on */ } return made; },
+    bank: function () { while (one()) { /* go on */ } return made[spoken()]; },
+    get calabrian() { return calabrian; },
+    setCalabrian: function (on) {
+      calabrian = !!on;
+      try { localStorage.setItem("calabrianVoices", on ? "1" : "0"); } catch (e) { /* no storage */ }
+      if (Game.sound && Game.sound.revoice) Game.sound.revoice();
+    },
   };
 })();

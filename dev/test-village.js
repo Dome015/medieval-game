@@ -571,7 +571,7 @@
       people.push({
         id: "villager-" + (i + 1), x: home.x, z: home.z, rotY: home.rotY, home: home.id,
         kind: "peasant" + k + (r > 0.38 ? "" : Game.rigs["peasant" + k + "-bag"] ? "-bag" : "-basket"),
-        size: H.round(rand(0.96, 1.04)),
+        size: H.round(rand(0.98, 1.04)),
       });
     }
     // The farmers, each in the house nearest to where a path is trodden to
@@ -601,7 +601,7 @@
     objects.filter(function (o) { return o.type === "marketStall"; }).forEach(function (o, i) {
       const home = homes.filter(function (h) { return !minded.has(h); }).sort(function (a, b) { return Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z); })[2];
       minded.add(home);
-      people.push({ id: "seller-" + (i + 1), kind: "peasant" + ((i * 9 + 2) % Game.peasants.length + 1), x: home.x, z: home.z, rotY: home.rotY, home: home.id, stall: o.id, size: H.round(0.97 + (i % 4) * 0.02) });
+      people.push({ id: "seller-" + (i + 1), kind: "peasant" + ((i * 9 + 2) % Game.peasants.length + 1), x: home.x, z: home.z, rotY: home.rotY, home: home.id, stall: o.id, size: H.round(0.98 + (i % 4) * 0.02) });
     });
     // The watch: two at every gate, with spears, outside it on either side of the way through; the others, with
     // swords, on their rounds, two about the market and the rest in a ring between it and the wall.
