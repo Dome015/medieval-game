@@ -560,14 +560,14 @@
     for (let i = 0; i < 9; i++) grown.alder.push([H.round(-250 + Math.sin(i * 0.7) * 21), H.round(168 + Math.cos(i * 0.7) * 21), H.round(rand(0.8, 1.1))]);
 
     // ---- The people --------------------------------------------------------------------
-    // Two or three to a house, the children of nobody yet.
+    // Two or three to a house, all of them grown men and women.
     const homes = objects.filter(function (o) { return HOMES.indexOf(o.type) >= 0; }), people = [];
     homes.slice().forEach(function (o) { if (o.type === "row") homes.push(o, o); }); // (more than one family)
     for (let i = homes.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = homes[i]; homes[i] = homes[j]; homes[j] = t; }
     // Five in six live inside the wall.
     const inTown = homes.filter(function (o) { return within(o.x, o.z); }), outside = homes.filter(function (o) { return !within(o.x, o.z); });
     for (let i = 0; i < 136; i++) {
-      const home = i % 6 === 5 ? outside[Math.floor(i / 6) % outside.length] : inTown[Math.floor(i / 1.4) % inTown.length], k = i % 10 + 1, r = rng();
+      const home = i % 6 === 5 ? outside[Math.floor(i / 6) % outside.length] : inTown[Math.floor(i / 1.4) % inTown.length], k = i * 7 % Game.peasants.length + 1, r = rng();
       people.push({
         id: "villager-" + (i + 1), x: home.x, z: home.z, rotY: home.rotY, home: home.id,
         kind: "peasant" + k + (r > 0.38 ? "" : Game.rigs["peasant" + k + "-bag"] ? "-bag" : "-basket"),
@@ -601,7 +601,7 @@
     objects.filter(function (o) { return o.type === "marketStall"; }).forEach(function (o, i) {
       const home = homes.filter(function (h) { return !minded.has(h); }).sort(function (a, b) { return Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z); })[2];
       minded.add(home);
-      people.push({ id: "seller-" + (i + 1), kind: "peasant" + ((i * 3 + 2) % 10 + 1), x: home.x, z: home.z, rotY: home.rotY, home: home.id, stall: o.id, size: H.round(0.97 + (i % 4) * 0.02) });
+      people.push({ id: "seller-" + (i + 1), kind: "peasant" + ((i * 9 + 2) % Game.peasants.length + 1), x: home.x, z: home.z, rotY: home.rotY, home: home.id, stall: o.id, size: H.round(0.97 + (i % 4) * 0.02) });
     });
     // The watch: two at every gate, with spears, outside it on either side of the way through; the others, with
     // swords, on their rounds, two about the market and the rest in a ring between it and the wall.

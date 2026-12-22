@@ -308,7 +308,6 @@
             return R(0, y0 + q[1] * k, z0 + q[0] * k * D, 0.013, 0.007);
           }), 4, { start: true, end: true, turn: 0.5 });
         }); });
-        if (P.hair3d) P.hair3d(b, G);
       },
       torso: function (b) {
         // Mail bunched round the neck, filling the collar: when the head
@@ -371,14 +370,7 @@
   const tail = function (b, P, G, pts) {
     b.loft(P.id + "Beard", pts.map(function (q) { return R(q[0], G.Y(q[1]), G.at(2, G.Y(Math.max(q[1], 0.05)), q[2])[2], q[3], q[4]); }), 5, { fit: true, start: true, end: true, side: [1, 0, 0] });
   };
-  // The same on the face wherever x falls, between its front and the corner
-  // beside it: a lock of beard, or of hair (tex: "Hair").
-  const lock = function (b, P, G, pts, tex) {
-    b.loft(P.id + (tex || "Beard"), pts.map(function (q) {
-      const y = Math.max(q[1], 0.05), f = G.at(2, G.Y(y), 0)[2], c = G.at(1, G.Y(y), 0);
-      return R(q[0], G.Y(q[1]), lerp(f, c[2], Math.min(1.2, Math.abs(q[0]) / c[0])) + q[2], q[3], q[4]);
-    }), 5, { fit: true, start: true, end: true, side: [1, 0, 0] });
-  };
+  const lock = Q.lock;
 
   GUARDS.push({
     name: "Ortolf", what: "the sergeant: a barrel with no neck, a great moustache, the gate's keys",
@@ -561,7 +553,7 @@
   });
 
   GUARDS.push({
-    name: "Matthes", what: "the youngest: a thin, freckled lad in a coat cut for somebody bigger",
+    name: "Matthes", what: "the newest of them: a thin, freckled man in a coat cut for somebody bigger",
     size: 0.97, girth: 0.86, armThick: 0.84, armOut: 1.03, legThick: 0.84, hem: -0.49, flare: 0.085,
     headK: 0.99, headUp: 0.004, headOut: 0.03, skin: 0.46, hair: ["straw", 0.24], hairLine: 0.186, fringe: true, freckles: true, calm: true, jaw: 0.9, nose: 0.4, brow: -0.003,
     wear: { red: 0.38, burst: 0, dirt: 0.12, rags: 0, dent: 0.9, pitch: -0.1, hat: 0.214 },

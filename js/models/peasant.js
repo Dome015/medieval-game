@@ -6,10 +6,10 @@
 // walker motion (js/models/walker.js), and each stands with a slow idle
 // of their own (idleOf, below).
 //
-//   dev/model-lab.html?model=rig-peasant1 ... rig-peasant10
-//   carrying variants: rig-peasant1-bag ... rig-peasant5-bag (men, a
-//   large tied sack over the shoulder), rig-peasant6-basket ...
-//   rig-peasant10-basket (women, a wicker basket of market goods in hand)
+//   dev/model-lab.html?model=rig-peasant1 ... rig-peasant20
+//   carrying variants: rig-peasant1-bag (men, 1-5 and 11-15: a large
+//   tied sack over the shoulder), rig-peasant6-basket (women, 6-10 and
+//   16-20: a wicker basket of market goods in hand)
 //
 // What they wear, from the pictures of the time (the Sachsenspiegel
 // picture books, the Codex Manesse, the Luttrell Psalter, the Wenceslas
@@ -25,7 +25,7 @@
 //    work, often an apron. A married woman covers her hair: a veil with
 //    a wimple round the throat, or the German Gebende (a linen band under
 //    the chin with a stiff round fillet on the head), or a plain kerchief
-//    knotted at the nape for work. A girl goes bareheaded, her hair in
+//    knotted at the nape for work. An unmarried woman goes bareheaded, her hair in
 //    braids.
 //  - Colours: undyed wool (browns, greys) most of all; woad blue, madder
 //    red and weld greens and yellows, never bright; linen undyed or
@@ -81,16 +81,17 @@
   // and the arm carries on from under it, so the line runs on into the
   // sleeve: the body's sides below the shoulder are inside the arm.
   function torsoOf(P) {
-    if (P.woman) return [
+    const g = P.girth || 1, own = P.torso || function (rings) { return rings; };
+    const f = function (k) { return 1 + (g - 1) * k; }; // (a stout woman is broad in the waist first)
+    if (P.woman) return own([
       H(0, 0.594, 0.014, 0.039, 0.038),  // 0 neck (inside the neck piece, so no top of the body shows round it)
       H(0, 0.56, 0.004, 0.11, 0.08),     // 1 the slope of the shoulders
-      H(0, 0.505, -0.004, 0.172, 0.1),   // 2 the shoulder's point
-      H(0, 0.43, 0.004, 0.176, 0.118),   // 3 under the arms
-      Object.assign(H(0, 0.34, 0.022, 0.17, 0.132), { shape: bust(1.16) }), // 4 the bust
-      H(0, 0.16, 0.012, 0.142, 0.104),   // 5 the waist
-      H(0, 0.1, 0.014, 0.136, 0.098),    // 6 into the skirt
-    ];
-    const g = P.girth || 1, own = P.torso || function (rings) { return rings; };
+      H(0, 0.505, -0.004, 0.172 * f(0.4), 0.1 * f(0.4)),   // 2 the shoulder's point
+      H(0, 0.43, 0.004, 0.176 * f(0.7), 0.118 * f(0.8)),   // 3 under the arms
+      Object.assign(H(0, 0.34, 0.022, 0.17 * f(0.8), 0.132 * f(0.9)), { shape: bust(1.16) }), // 4 the bust
+      H(0, 0.16, 0.012 + (g - 1) * 0.04, 0.142 * f(1.3), 0.104 * f(1.5)),   // 5 the waist
+      H(0, 0.1, 0.014 + (g - 1) * 0.04, 0.136 * f(1.2), 0.098 * f(1.4)),    // 6 into the skirt
+    ]);
     return own([
       H(0, 0.598, 0.014, 0.044, 0.043),          // 0 neck (inside the neck piece, so no top of the body shows round it)
       H(0, 0.565, 0.002, 0.135, 0.095),          // 1 the slope of the shoulders
@@ -190,28 +191,28 @@
     // Six-sided, flat on top and on the sole, few rings.
     {
       const M = function (dx, z, w, h) { return R(x + s * dx, 0.866 * h + 0.002, z * f, w * f, h); };
-      return [M(0, -0.07, 0.024, 0.032), M(0, -0.055, 0.04, 0.056), M(0.002, 0.03, 0.044, 0.044), M(0.006, 0.105, 0.044, 0.028), M(0.012, 0.172, 0.013, 0.012)];
+      return [M(0, -0.066, 0.034, 0.048), M(0.002, 0.03, 0.044, 0.044), M(0.006, 0.105, 0.044, 0.028), M(0.012, 0.172, 0.013, 0.012)];
     }
   }
   // The skirt of the cote or kirtle, from up inside the body to the hem:
   // to the knee, the calf, or the ankle.
   function skirtOf(P) {
-    const g = P.woman ? 1 : P.girth || 1;
+    const g = P.woman ? 1 : P.girth || 1, f = P.woman ? 1 + ((P.girth || 1) - 1) * 0.9 : 1;
     const top = P.woman ? [
       // (up inside the body, clear of its lower edge)
-      H(0, 0.24, 0.016, 0.128, 0.094), H(0, 0.12, 0.016, 0.152, 0.114), H(0, 0.04, 0.018, 0.185, 0.145), H(0, 0.0, 0.018, 0.205, 0.16),
+      H(0, 0.2, 0.016, 0.136 * f, 0.1 * f), H(0, 0.04, 0.018, 0.185 * f, 0.145 * f), H(0, 0.0, 0.018, 0.205 * f, 0.16 * f),
     ] : K.SKIRT.slice(0, 4).map(function (r) { return R(0, r.at[1], r.at[2] + (g - 1) * 0.1, r.w * g, r.h * g); });
     const hem = P.hem || { knee: -0.44, calf: -0.62, ankle: -0.8 }[P.length || "knee"];
     const out = top.slice();
     // (a woman's skirt falls in one straight cone from the hips, with a
     // ring halfway down on the cone's line, where it bends round a knee
-    // as she walks; a man's in fewer rings)
-    const n = Math.max(2, Math.round(-hem / 0.22)), w0 = top[3].w, h0 = top[3].h;
+    // as she walks; a hitched one bends with the smock under it: one more)
+    const n = P.hitched ? 3 : 2, w0 = top[top.length - 1].w, h0 = top[top.length - 1].h;
     for (let i = 1; i <= n; i++) {
       const t = i / n, flare = P.woman ? 0.1 : (P.flare || 0.06) + (P.length === "knee" ? 0 : 0.01);
       out.push(H(0, hem * t, 0.018 - 0.002 * t, w0 + flare * t * (1 + 0.15 * (g - 1)), h0 + flare * 1.05 * t));
     }
-    return out;
+    return P.skirt ? P.skirt(out) : out;
   }
   // The linen smock showing under a hitched-up kirtle.
   // The thigh: the farmer's, its top lower and slimmer, well inside the
@@ -463,7 +464,7 @@
   // The nose: a ridge from the bridge to the tip, its wings either side
   // and its foot back into the lip.
   function noseOf(b, P) {
-    const tip = 0.126 + (P.nose || 0.3) * 0.026, wide = 0.016 + (P.jaw || 1) * 0.003;
+    const tip = 0.126 + (P.nose || 0.3) * 0.026, wide = 0.016 + (P.jaw || 1) * 0.003 + (P.noseWide || 0);
     solid(b, P, [
       [0, 0.153, 0.108 + (P.noseBridge || 0)], // 0 the bridge, in the face between the eyes
       [P.noseBent || 0, 0.1 - (P.noseHook || 0), tip],            // 1 the tip
@@ -479,8 +480,8 @@
   // picture painted for it (EAR) on the side of the head it closes over.
   const EAR = { top: 0.163, foot: 0.097, front: 1.64, back: 1.94 };
   function earOf(b, P, s) {
-    const yt = EAR.top, yb = EAR.foot, ym = 0.135;
-    const x = function (y, out) { return s * (headAt(P, y).w + out); };
+    const yt = EAR.top, yb = EAR.foot, ym = 0.135, big = P.ears || 1; // (big: standing out further)
+    const x = function (y, out) { return s * (headAt(P, y).w + (out > 0 ? out * (1 + (big - 1) * 2.5) : out)); };
     const u = function (side) { const a = (-s * side + Math.PI / 2) / TAU; return a < 0 ? a + 1 : a; };
     const v = function (y) { return (HEAD_TOP - longer(y)) / (HEAD_TOP - HEAD_FOOT); };
     const uvAt = function (f, y) { return [u(Game.lerp(EAR.front, EAR.back, f)), v(y)]; };
@@ -550,6 +551,16 @@
     L.forEach(function (q, j) { out.push(R(q.x, q.y - top, Game.lerp(z0, z1, j / n) - dz, q.r, q.r * 0.9)); });
     return out;
   }
+  // Hair loose down the back: flat and broad, out of the back of the head
+  // in one line with it, onto the back to height P.mane (over the hips).
+  function maneOf(P) {
+    // (flush with the skull at the top, leaving it little by little)
+    const k = P.headK, G = gauge(P), out = [[0.2, 0.05, 0.03, -0.004], [0.15, 0.068, 0.036, 0.003], [0.08, 0.076, 0.036, 0.01]].map(function (q) {
+      return R(0, q[0] * k, G.at(6, q[0] * k, q[3])[2] + q[2] * k * 0.87, q[1] * k, q[2] * k);
+    });
+    [[0.555, 0.074, 0.03], [0.48, 0.066, 0.02], [P.mane, 0.04, 0.012]].forEach(function (q) { out.push(R(0, q[0] - 0.6, backOf(P, 0, q[0]) - 0.022 - q[2] * 0.4, q[1], q[2])); });
+    return out;
+  }
   // A full beard, built over the head's corners: from inside the face,
   // out round the chin's own corners (so it carries on the chin's planes
   // with no step), under the chin and along the jaw, its back into the
@@ -570,6 +581,46 @@
       ring(y6 - 0.066, wide * 0.24, front - 0.026, d[0] * 0.24, d[2] - 0.016, 0.04),  // its point, on the chest
     ];
   }
+  // A beard is not a piece put on the chin: it is the head itself, the
+  // jaw's own corners drawn out from the mouth down and hung to an end
+  // below, the sides running to it straight from the corners of the jaw.
+  // P.beardTo: [the height of its end (head units), how broad it is there
+  // (of the chin's width), its fullness, how far to one side it hangs].
+  // The head's rings of eight down to the chin, and the beard's from there,
+  // back in under it to the throat.
+  function beardedHead(P) {
+    const G = gauge(P), e = P.beardTo, full = e[2], dx = e[3] || 0, y6 = G.y(6), up = [];
+    for (let i = 0; i < 6; i++) up.push(G.ring(G.y(i), 0, i === 5 && function (j) { if (j >= 1 && j <= 3) return G.at(j, G.y(5), 0.003 * full); }));
+    const chin = G.ring(y6, 0, function (j) { return j < 5 && G.at(j, y6, [0.003, 0.009, 0.012, 0.009, 0.003][j] * full); });
+    up.push(chin);
+    const hang = function (t, wide, fwd, side) {
+      const y = G.Y(Game.lerp(0.045, e[0], t)), lift = (y6 - y) * 0.16;
+      return chin.map(function (p, j) {
+        if (j > 4) return p;
+        if (j === 0 || j === 4) return [p[0] * side, Game.lerp(y6, G.y(7), t * 0.8), p[2] + 0.02 * t]; // (never under the throat's ring)
+        return [p[0] * wide + dx * t, y + (j === 2 ? 0 : lift), p[2] + fwd];
+      });
+    };
+    const end = hang(1, e[1], -0.003, 0.86);
+    // Back in under it to the throat, always inside the beard's end (a
+    // double chin is broader than a trimmed beard).
+    const under = G.ring(G.y(7), 0, function (j, p) {
+      if (j > 4) return p;
+      const q = end[j], x = Math.min(Math.abs(p[0]), Math.abs(q[0] - dx) - 0.005);
+      return [j === 2 ? 0 : Math.sign(p[0]) * x, p[1], j === 0 || j === 4 ? p[2] : Math.min(p[2], q[2] - 0.01)];
+    });
+    return { head: up, beard: [chin, hang(0.55, Game.lerp(1, e[1], 0.42), 0.004 * full, 0.97), end, under] };
+  }
+  // The hair of it at column x of w round the head, t (head units) down
+  // from the lip: the same on the face and on what hangs from it, so it
+  // runs on from cheek to end without a break.
+  const beardHair = function (P, x, w, t) {
+    const u = (x + 0.5) * 128 / w + Math.sin(t * 60 + x * 0.35) * 0.9, sd = P.seed;
+    const tuft = hash(Math.floor(u / 3), 1, 61 + sd), hair = hash(Math.floor(u), Math.floor(t / 0.02 + tuft * 3), 62 + sd);
+    const gap = ((Math.floor(u) + (tuft > 0.5 ? 1 : 0)) % 6 + 6) % 6 === 0;
+    return [P.beard[0], P.beard[1] + (tuft - 0.5) * 0.12 + (hair - 0.5) * 0.13 - (gap ? 0.06 + Math.min(0.14, Math.max(0, t - 0.02) * 2) : 0) - Math.min(0.08, Math.max(0, t) * 0.6)];
+  };
+  const LIP = 0.08;
   // The flat of the crown, closing the head's loft, in the hair painted
   // round its first ring (the loft's own cap would take the picture
   // flat across, wherever it falls).
@@ -676,6 +727,7 @@
     for (let k = 0; k + 1 < m; k++) {
       const v0 = vOf(k), v1 = vOf(k + 1);
       for (let i = 0; i < n; i++) {
+        if (o.skip && o.skip(k, i)) continue; // (a face nobody sees)
         const i1 = (i + 1) % n, u0 = i / n, u1 = (i + 1) / n;
         const p = [rings[k][i], rings[k][i1], rings[k + 1][i1], rings[k + 1][i]].map(P3);
         const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
@@ -1020,6 +1072,7 @@
     for (let k = 0; k + 1 < m; k++) {
       const v0 = vAt(k / (m - 1)), v1 = vAt((k + 1) / (m - 1));
       for (let i = 0; i < n; i++) {
+        if (o.skip && o.skip(k, i)) continue; // (a face nobody sees)
         const i1 = (i + 1) % n, u0 = i / n, u1 = (i + 1) / n;
         const p = [rings[k][i], rings[k][i1], rings[k + 1][i1], rings[k + 1][i]].map(P3), uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
         const left = (i + 0.5) / n > 0.25 && (i + 0.5) / n < 0.75; // (the -x half)
@@ -1514,6 +1567,8 @@
       const n = noise(w, h, 4, 4, P.seed + 18);
       return function (x, row) {
         const kk = (row + 0.5) / h * (HAT.length - 1);
+        if (P.hat) // (or of felt, greasy where it is handled, a cord round the crown: P.hat its colour)
+          return kk > 1.9 && kk < 2.5 ? ["wood", 0.12] : [P.hat[0], P.hat[1] + (n(x, row) - 0.5) * 0.2 + (hash(x, row, 8) - 0.5) * 0.05 + (kk > 3.6 && kk < 4.4 ? 0.08 : 0) - (kk > 4.5 ? 0.05 : 0)];
         let v = 0.5 + (n(x, row) - 0.5) * 0.08;
         if (row % 3 === 0) v -= 0.1;                                      // between the coils
         else v += ((x + (row % 3) * 2) >> 1) % 2 ? 0.05 : -0.03;          // the plait
@@ -1539,7 +1594,7 @@
     // the cheekbones, ears; the hair in strands; age in lines.
     tex(id + "Head", 128, 96, function (w, h) {
       const n = noise(w, h, 24, 16, P.seed + 20), m = noise(w, h, 12, 8, P.seed + 21), strand = noise(w, h, 40, 3, P.seed + 22), at = ringAt(HEADR);
-      const k0 = P.headK, hair = P.hair, sk = skin, W = P.woman;
+      const k0 = P.headK, hair = P.hair, sk = skin, W = P.woman, BR = P.brows || {};
       return function (x, row) {
         const k = at(row, h), i = Math.min(Math.floor(k), HEADR.length - 2);
         const y0 = Game.lerp(HEADR[i].at[1], HEADR[i + 1].at[1], k - i) / k0, y = faceY(y0), a = fromFront(x, w), side = Math.abs(a);
@@ -1594,10 +1649,12 @@
           if (y > line || side > burn[0] && y > burn[1] + ragged + Math.max(0, EAR.front - side) * (burn[2] || 0) || side > 1.9 && y > 0.07 + ragged - (side > 2.5 ? 0.012 : 0)) return [hair[0], hv];
           if (side > 1.25 && y > 0.09) s -= 0.04; // shaven
         }
-        if (side > 1.25) return [SK, s];
+        if (side > 1.25 && !(P.beardTo && y < 0.13)) return [SK, s];
         // Brows.
-        if (side > 0.24 && side < 0.68 && (W ? y > 0.166 && y < 0.172 : y > 0.162 && y < 0.173 - (side > 0.55 ? 0.003 : 0)))
-          return [hair[0], Math.max(0.06, hair[1] - 0.18) + (hash(x, row, 4) - 0.5) * 0.08];
+        // (P.brows: `up`, metres; `tilt`, the outer ends higher (stern) or lower; `thick`; `light`, paler)
+        const yb = y - (BR.up || 0) - (BR.tilt || 0) * (side - 0.46) * 0.5, th = BR.thick || 0;
+        if (side > 0.24 && side < 0.68 && (W ? yb > 0.166 - th && yb < 0.172 + th : yb > 0.162 - th && yb < 0.173 + th - (side > 0.55 ? 0.003 : 0)))
+          return [hair[0], Math.max(0.06, hair[1] - 0.18) + (BR.light || 0) + (hash(x, row, 4) - 0.5) * 0.08];
         // The eyes: in shadow under the brow, a lid, the white, the iris.
         if (y > 0.133 && y <= 0.163 && side > 0.2 && side < 0.72) {
           const eye = side > 0.3 && side < 0.6;
@@ -1623,7 +1680,24 @@
         // The beard and moustache, in strands: the moustache over the lip
         // and down past the mouth's corners, the beard on the chin and
         // along the jaw (a full one up the cheeks), the mouth showing.
-        if (P.beard) {
+        if (P.beardTo) {
+          const rag = (hash(x, 3, 71 + P.seed) - 0.5) * 0.007, t = longer(LIP) - y0;
+          const low = 0.0835 - side * 0.05, high = 0.0935 - Math.max(0, side - 0.12) * 0.034; // the moustache, falling to either side
+          if (side < 0.44 && y < high && y > low) {
+            const m = beardHair(P, x, w, t);
+            m[1] += 0.07 - (side < 0.03 ? 0.14 : 0) - (y < low + 0.0025 ? 0.08 : 0);
+            return m;
+          }
+          if (side < 0.17 && y > 0.0765 && y <= 0.084) return [SK, sk - 0.32];            // the mouth, in its shadow
+          if (side < 0.14 && y > 0.071 && y <= 0.0765) return [SK, sk - 0.15];            // the lower lip
+          const top = Math.min(0.128, 0.08 + (P.beardTop || 0) + Math.max(0, side - 0.3) * 0.04) + rag;
+          if (y < top && side < 1.95) {
+            const c = beardHair(P, x, w, t);
+            if (side < 0.16 && y > 0.064 || side < 0.46 && y > low - 0.005) c[1] -= 0.12;   // under the lip, under the moustache
+            if (y > top - 0.005) c[1] += (hash(x, row, 72) - 0.5) * 0.1;
+            return c;
+          }
+        } else if (P.beard) {
           const B = P.beard, bv = B[1] + (m(x, row) - 0.5) * 0.1 + (strand(x, row) - 0.5) * 0.16 - (B[2] ? 0.06 : 0);
           if (side < (B[2] ? 0.1 : 0.15) && Math.abs(y - 0.079) < (B[2] ? 0.0014 : 0.002)) return [SK, sk - 0.3]; // the mouth
           const hair = B[2] ? locks(x, row) : 0; // (a full one in locks)
@@ -1639,7 +1713,7 @@
         if (y > 0.083 && y < 0.094 && side < 0.16) s -= 0.04;
         if (y > 0.083 && y < 0.094 && side < 0.03) s -= 0.03;
         // The mouth: a straight dark line, the lower lip a little lit.
-        const mouth = 0.079, mw = W ? 0.2 : 0.23;
+        const mw = W ? 0.2 : 0.23, mouth = 0.079 + (P.smile || 0) * (Math.min(1, side / mw) - 0.4); // (its corners up or down)
         if (side < mw && Math.abs(y - mouth) < 0.0022) return [SK, sk - (side > mw - 0.04 ? 0.18 : 0.26)];
         if (side < mw - 0.05 && y < mouth - 0.0022 && y > mouth - 0.008) s += W ? 0.02 : 0.03;
         if (side < mw - 0.04 && y > mouth + 0.0022 && y < mouth + 0.005) s -= 0.04;
@@ -1812,15 +1886,16 @@
       };
     });
     // Locks of hair modelled on their own (js/models/guard.js).
-    if (P.fringe) tex(id + "Hair", 24, 32, function (w, h) {
+    if (P.fringe || P.mane) tex(id + "Hair", 24, 32, function (w, h) {
       const strand = noise(w, h, 12, 2, P.seed + 29);
       return function (x, row) {
-        return [P.hair[0], P.hair[1] + (strand(x, row) - 0.5) * 0.18 - row / h * 0.05 + (hash(x, row >> 2, 41) - 0.5) * 0.08];
+        return [P.hair[0], P.hair[1] + (strand(x, row) - 0.5) * 0.18 - row / h * 0.05 + (P.mane ? 0.04 : 0) + (hash(x, row >> 2, 41) - 0.5) * 0.08];
       };
     });
-    if (P.beard) tex(id + "Beard", 32, 48, function (w, h) {
+    if (P.beard) tex(id + "Beard", P.beardTo ? 128 : 32, P.beardTo ? 32 : 48, function (w, h) {
       const strand = noise(w, h, 16, 2, P.seed + 23);
       return function (x, row) {
+        if (P.beardTo) { const t = longer(LIP) - longer(0.045) + (row + 0.5) / h * (longer(0.045) - longer(P.beardTo[0])); return beardHair(P, x, w, t); }
         return [P.beard[0], P.beard[1] - (P.beard[2] ? 0.06 : 0) + (strand(x, row) - 0.5) * 0.2 - row / h * 0.08 + (hash(x, row >> 1, 37) - 0.5) * 0.07 + (P.beard[2] ? locks(x, row) : 0)];
       };
     });
@@ -1872,9 +1947,8 @@
       pleat(0.14, H(-0.166, 0.6, 0.01, 0.06, 0.044)), // 5 over the shoulder
       pleat(0.09, H(-0.15, 0.562, -0.13 - g * 0.05, 0.112, 0.074)), // 6 behind it, filling out
       H(-0.115, 0.43, -0.24 - g * 0.1, 0.172, 0.122),
-      H(-0.095, 0.2, -0.312 - g * 0.14, 0.218, 0.178), // 8 the belly of it
-      H(-0.088, 0.02, -0.312 - g * 0.14, 0.214, 0.158),
-      H(-0.088, -0.06, -0.295 - g * 0.14, 0.186, 0.05), // 10 the seam at its foot
+      H(-0.092, 0.11, -0.316 - g * 0.14, 0.222, 0.182), // 8 the belly of it
+      H(-0.088, -0.06, -0.295 - g * 0.14, 0.192, 0.07), // 9 the seam at its foot
     ];
   }
   const alongOf = function (rings) { // where each ring falls down the picture, 0..1
@@ -1918,13 +1992,13 @@
       const s = Math.min(Math.abs(x - 56), Math.abs(x - 120));
       if (y > at[6]) { if (s === 0) v -= 0.26; else if (s === 1) v += y % 4 < 2 ? 0.2 : -0.04; }
       // A patch on the side that shows, its stitches round it.
-      const px = x - 90, py = y - (at[8] + 7);
+      const px = x - 90, py = y - (at[8] - 4);
       if (px >= 0 && px < 17 && py >= 0 && py < 15) {
         const edge = px === 0 || px === 16 || py === 0 || py === 14;
         if (edge) return ["earth", (px + py) % 3 ? 0.14 : 0.85];
         v -= 0.17;
       }
-      v -= 0.24 * Game.smoothstep(at[9] - 8, h, y) + (y > h - 3 ? 0.08 : 0);
+      v -= 0.24 * Game.smoothstep(h - 18, h, y) + (y > h - 3 ? 0.08 : 0);
       return ["earth", Game.clamp(v, 0.06, 0.9)];
     };
   });
@@ -1977,6 +2051,20 @@
     const n = noise(w, h, 4, 4, 251);
     return function (x, y) { const v = n(x, y); return v > 0.68 ? ["straw", 0.5] : ["madder", 0.5 + v * 0.45]; };
   });
+  // A basket's heap seen from above: apples (or turnip tops) close together, dark between.
+  Game.defineTexture("pzApples", 48, 48, { metres: [0.3, 0.3], blend: true }, function (w, h) {
+    const n = noise(w, h, 8, 8, 255);
+    return function (x, y) {
+      const r = Math.floor(y / 9), u = (((x + (r & 1) * 5) % 10) + 10) % 10 - 4.5, t = y % 9 - 4, d = Math.hypot(u, t), q = hash(Math.floor((x + (r & 1) * 5) / 10), r, 256);
+      if (d > 4.7) return ["bark", 0.06];
+      const v = 0.3 + q * 0.2 - (u + t) * 0.045 - (d > 3.8 ? 0.14 : 0) + (n(x, y) - 0.5) * 0.1;
+      return Math.hypot(u + 0.5, t + 0.5) < 0.8 ? ["bark", 0.12] : q > 0.72 && u < 1 ? ["straw", 0.16 + v * 0.6] : ["madder", 0.3 + v * 0.8];
+    };
+  });
+  Game.defineTexture("pzTops", 48, 48, { metres: [0.3, 0.3], blend: true }, function (w, h) {
+    const n = noise(w, h, 9, 9, 257);
+    return function (x, y) { const a = n(x, y) * 14 + x * 0.7, t = ((a % 5) + 5) % 5; return ["moss", (t < 1 ? 0.12 : t < 2 ? 0.8 : 0.42) + (hash(x, y, 258) - 0.5) * 0.12]; };
+  });
   Game.defineTexture("pzLeaf", 32, 32, { metres: [0.16, 0.16], blend: true }, function (w, h) { // cabbage and leek: pale ribs
     const n = noise(w, h, 7, 7, 252);
     return function (x, y) {
@@ -2016,34 +2104,36 @@
   }
   // The basket, hung from its handle's crown at the origin.
   function drawBasket(b, P) {
-    const N = 10, r = BASKET.r, rim = -BASKET.drop, foot = rim - BASKET.deep, load = P.load || "bread";
+    const N = 8, r = BASKET.r, rim = -BASKET.drop, foot = rim - BASKET.deep, load = P.load || "bread";
     const wall = load === "bread" ? "pzWickerCloth" : "pzWicker";
-    const W = [roundOf(N, r * 0.7, foot), roundOf(N, r * 0.93, foot + BASKET.deep * 0.5), roundOf(N, r, rim - 0.03),
-      roundOf(N, r + 0.012, rim - 0.024), roundOf(N, r + 0.012, rim), roundOf(N, r - 0.014, rim), roundOf(N, r - 0.02, rim - 0.035)];
-    rounds(b, wall, W, [1, 0.55, 0.2, 0.18, 0.02, 0.1, 0.2]);
+    // (its rim's band and its weave are painted: "pzWicker")
+    const W = [roundOf(N, r * 0.72, foot), roundOf(N, r + 0.004, rim - 0.034), roundOf(N, r + 0.01, rim), roundOf(N, r - 0.016, rim), roundOf(N, r - 0.02, rim - 0.035)];
+    rounds(b, wall, W, [1, 0.2, 0.02, 0.1, 0.2]);
     lid(b, wall, W[0], V(0, foot, 0), true);
     // The handle: a bent rod bound with withy, from inside the rim's band
     // on one side over to the other.
-    const hr = r + 0.002, arch = [], M = 6;
+    const hr = r + 0.002, arch = [], M = 5;
     for (let i = 0; i <= M; i++) {
       const a = i / M * Math.PI;
       arch.push(R(-hr * Math.cos(a) * (i === 0 || i === M ? 1 : 1.02), rim - 0.02 + (BASKET.drop + 0.02) * Math.pow(Math.sin(a), 0.85), 0, 0.017, 0.012));
     }
     b.loft("pzWithy", arch, 4, { start: true, end: true, side: [0, 0, 1], turn: 0.5 });
     // What is in it, on a floor just under the rim.
-    const floor = W[6], heap = function (tex, k, up) { // a mound of cloth (or straw) filling it
+    const on = function (p) { return [0.5 + p.x / 0.3, 0.5 + p.z / 0.3]; }; // (its picture laid flat over it)
+    const heap = function (tex, k, up) { // a mound of cloth (or straw) filling it
       const m = roundOf(N, r * 0.55, rim + up * 0.8);
       m.forEach(function (p, i) { p.y += (i % 3 - 1) * 0.007; });
       const outer = roundOf(N, r - 0.012, rim - 0.03);
       b.tinted(k, function () {
-        for (let i = 0; i < N; i++) { const j = (i + 1) % N; b.quad(tex, outer[i], outer[j], m[j], m[i]); }
-        lid(b, tex, m, V(0, rim + up, 0));
+        for (let i = 0; i < N; i++) { const j = (i + 1) % N; b.quad(tex, outer[i], outer[j], m[j], m[i], { uv: [on(outer[i]), on(outer[j]), on(m[j]), on(m[i])] }); }
+        const c = V(0, rim + up, 0);
+        m.forEach(function (p, i) { const q = m[(i + 1) % N]; b.tri(tex, c, p, q, { uv: [on(c), on(p), on(q)] }); });
       });
     };
     const loaf = function (x, z, turn, y, k) {
       b.at(x, rim + y, z, { y: turn, z: 0.1 }, function () {
         b.loft("pzCrust", [R(-0.082 * k, -0.004, 0, 0.022, 0.018), R(-0.05 * k, 0, 0, 0.046, 0.036), R(0.05 * k, 0, 0, 0.046, 0.036), R(0.082 * k, -0.004, 0, 0.022, 0.018)],
-          6, { fit: true, start: true, end: true, side: [0, 0, 1] });
+          5, { fit: true, start: true, end: true, side: [0, 0, 1] });
       });
     };
     const lump = function (tex, s, x, y, z, k) { b.tinted(k || 1, function () { b.rock(tex, s, s * 0.88, s, x, rim + y, z, 0.07); }); };
@@ -2051,29 +2141,25 @@
       heap("linen", 0.8, 0.012);
       loaf(-0.02, -0.055, 0.3, 0.016, 1); loaf(0.012, 0.045, -0.2, 0.014, 1);
     } else if (load === "apples") {
-      heap("pzApple", 0.45, -0.012);
-      [[-0.07, -0.05], [0.0, -0.085], [0.075, -0.04], [0.07, 0.045], [-0.005, 0.085], [-0.08, 0.035]].forEach(function (p, i) {
-        lump("pzApple", 0.037, p[0], 0.004 + (i % 2) * 0.006, p[1], 0.8 + (i % 3) * 0.12);
-      });
-      lump("pzApple", 0.039, -0.02, 0.034, 0.01, 1); lump("pzApple", 0.036, 0.035, 0.03, -0.015, 0.85);
+      heap("pzApples", 0.85, 0.012);
+      [[-0.05, -0.04], [0.055, -0.012], [-0.012, 0.055]].forEach(function (p, i) { lump("pzApple", 0.038, p[0], 0.02, p[1], 0.82 + i * 0.1); });
     } else if (load === "greens") {
       heap("pzLeaf", 0.45, -0.012);
       lump("pzLeaf", 0.066, -0.05, 0.012, -0.03, 1); lump("pzLeaf", 0.06, 0.055, 0.008, -0.04, 0.85); lump("pzLeaf", 0.058, 0.015, 0.008, 0.062, 0.93);
     } else if (load === "roots") { // turnips on their greens, crowns up or lolling
-      heap("pzLeaf", 0.5, -0.008);
-      [[-0.07, -0.045, 0.9], [0.02, -0.078, -0.7], [0.078, 0.0, 0.8], [0.025, 0.07, 0.6], [-0.06, 0.05, -0.8], [0.0, -0.005, 0.35]].forEach(function (p, i) {
-        b.at(p[0], rim + (i === 5 ? 0.028 : 0.004), p[1], { y: i * 1.3, z: p[2] }, function () {
-          b.loft("pzTurnip", [R(0, -0.046, 0, 0.006, 0.006), R(0, -0.02, 0, 0.034, 0.034), R(0, 0.012, 0, 0.04, 0.04), R(0, 0.03, 0, 0.022, 0.022), R(0, 0.043, 0, 0.007, 0.007)],
-            6, { fit: true, start: true, end: true });
+      heap("pzTops", 0.8, 0.0);
+      [[-0.055, -0.045, 0.9], [0.06, -0.01, -0.8], [-0.015, 0.06, 0.6]].forEach(function (p, i) {
+        b.at(p[0], rim + 0.014, p[1], { y: i * 1.3, z: p[2] }, function () {
+          b.loft("pzTurnip", [R(0, -0.046, 0, 0.008, 0.008), R(0, 0.0, 0, 0.042, 0.042), R(0, 0.038, 0, 0.014, 0.014)], 5, { fit: true, start: true, end: true });
         });
       });
     } else { // leeks laid along the basket, their leaves out over the rim in front, a cabbage behind
       heap("pzLeaf", 0.45, -0.012);
       lump("pzLeaf", 0.056, 0.05, 0.004, -0.055, 1);
-      [[-0.075, -0.1, 0], [-0.035, 0.05, 0.008], [0.012, 0.16, 0.002], [0.055, 0.3, 0.006]].forEach(function (p, i) {
+      [[-0.065, -0.1, 0], [-0.015, 0.06, 0.008], [0.045, 0.24, 0.003]].forEach(function (p, i) {
         b.at(p[0], rim + 0.012 + p[2], -0.01, { y: p[1] }, function () {
-          b.loft("pzLeek", [R(0, 0, -0.095, 0.015, 0.014), R(0, 0.004, 0.04, 0.016, 0.015), R(0, 0.012, 0.12, 0.024, 0.013), R(0.008 * (i % 2 ? 1 : -1), 0.002, 0.2 + 0.015 * (i % 2), 0.034, 0.006)],
-            5, { fit: true, start: true, end: true });
+          b.loft("pzLeek", [R(0, 0, -0.095, 0.017, 0.016), R(0, 0.01, 0.09, 0.022, 0.016), R(0.008 * (i % 2 ? 1 : -1), 0.002, 0.2 + 0.015 * (i % 2), 0.034, 0.006)],
+            4, { fit: true, start: true, end: true });
         });
       });
     }
@@ -2082,6 +2168,12 @@
   // ---- Building one ----------------------------------------------------------
   function build(P, carry, ARM) {
     const id = P.id, T = torsoOf(P), S = skirtOf(P), HEADR = headOf(P), k = P.headK;
+    // Nothing is built that is never seen: the legs above the calf in a
+    // skirt to the ground, and the crown and back of a head under a hood,
+    // a veil or a net (only its face, from the brow down, is).
+    const hidden = P.length === "ankle" && !P.hitched && !P.hem;
+    const covered = !P.on && (P.gugel === true || P.headwear === "veil" || P.headwear === "gebende");
+    const capped = covered || !P.on && (P.headwear === "cap" || P.headwear === "kerchief");
     return function (r) {
       r.part("hips", null, J.hips, function (b) {
         if (P.on && P.on.hips) P.on.hips(b, S);
@@ -2106,6 +2198,10 @@
             b.loft("pzSheath", [R(0, 0.004, 0, 0.017, 0.01), R(0, -0.06, 0, 0.015, 0.009), R(0, -0.15, 0, 0.006, 0.006)], 4, { start: true, end: true, turn: 0.5 });
           });
         });
+        // A cow's horn, to blow: its tip up at the belt, curving down to its mouth.
+        if (P.horn) hang(0.14 * g, 0.06, -0.12, 0.026, function () {
+          b.loft("pzHorn", [R(-0.004, 0.0, 0, 0.007, 0.007), R(-0.004, -0.08, 0, 0.016, 0.014), R(0.014, -0.148, 0.004, 0.025, 0.02)], 4, { fit: true, end: true, side: [1, 0, 0], turn: 0.5 });
+        });
         // Keys on a ring hung from the girdle.
         if (P.keys) hang(0.06, 0.07, -0.07, 0.004, function () {
           b.box("pzIron", 0.006, 0.14, 0.006, 0, -0.14, 0);       // the ring's shank and the keys' stems
@@ -2114,7 +2210,7 @@
       });
       r.part("torso", "hips", J.torso, function (b) {
         if (P.on && P.on.torso) P.on.torso(b);
-        b.loft(id + "Torso", T, SIDES, { fit: true, start: true, end: true, turn: TURN, fan: !!P.woman });
+        b.loft(id + "Torso", T, SIDES, { fit: true, start: true, end: true, turn: TURN });
         if (P.gugel === "down") sheet(b, id + "Torso", rollRings(P), { two: true, v: [torsoV(P, 0.43), torsoV(P, 0.4)] });
         if (P.gugel === true) { const M = hoodRings(P).mark; sheet(b, id + "Hood", capeRings(P), { two: true, v: [(M.throat - 0.5) / (M.n - 1) * SPLIT.hood, SPLIT.hood] }); }
         // A veil's fall over the shoulders and down the back.
@@ -2125,7 +2221,7 @@
         // up into the head: none of it under the collar.
         const neck = [H(0, P.woman ? 0.594 : 0.598, 0.014, 0.062 * nk, 0.06 * nk), H(0, 0.68 + (P.headUp || 0), 0.03 + (P.headOut || 0), 0.04 * nk, 0.04 * nk)];
         if (P.neck) P.neck(neck);
-        b.loft(id + "Skin", neck, 6, { fit: true, start: true, end: true });
+        b.loft(id + "Skin", neck, 6, { fit: true, start: true }); // (open at the top, in the head)
       });
       if (carry === "bag") r.part("sack", "torso", SACK.fist.toArray(), function (b) { drawSack(b, P); });
       if (carry === "basket") {
@@ -2137,12 +2233,16 @@
           if (P.on && P.on.head) P.on.head(b);
           { // (in two triangles to a face, fewer: see sheet)
             const G0 = gauge(P), y0 = HEADR[0].at[1], y1 = HEADR[HEADR.length - 1].at[1];
-            sheet(b, id + "Head", HEADR.map(function (r) { return G0.ring(r.at[1], 0); }), {
-              two: true, start: false, endTex: P.beard ? id + "Beard" : id + "Skin",
+            const grown = P.beardTo && beardedHead(P);
+            if (grown) {
+              sheet(b, id + "Head", grown.head, { two: true, start: false, end: false, skip: capped && function (k) { return k < 1; }, vs: HEADR.slice(0, 7).map(function (r) { return (y0 - r.at[1]) / (y0 - y1); }) });
+              sheet(b, id + "Beard", grown.beard, { two: true, start: false, endTex: id + "Skin", vs: [0, 0.55, 1, 0.5] });
+            } else sheet(b, id + "Head", HEADR.map(function (r) { return G0.ring(r.at[1], 0); }), {
+              two: true, start: false, end: !covered, skip: capped && function (k, i) { return k < 1 || covered && i > 3; }, endTex: P.beard ? id + "Beard" : id + "Skin",
               vs: HEADR.map(function (r) { return (y0 - r.at[1]) / (y0 - y1); }),
             });
           }
-          crownOf(b, P);
+          if (!capped) crownOf(b, P);
           noseOf(b, P);
           if (earsShow(P)) { earOf(b, P, 1); earOf(b, P, -1); }
           const hw = P.headwear;
@@ -2153,7 +2253,7 @@
           if (hw === "straw") {
             const y0 = G.Y(0.207), z0 = G.zc - 0.004;
             if (P.pouch || P.knife) b.lathe("strawHat", HAT.slice().reverse().map(function (p) { return [p[0] * k, p[1] * k]; }), 8, { y: y0, z: z0, cap: "strawHat", bottom: true });
-            else sheet(b, id + "Pouch", HAT.map(function (p) { return oval(y0 + p[1] * k, p[0] * k, p[0] * k, z0); }), { two: true });
+            else sheet(b, id + "Pouch", HAT.map(function (p) { return oval(y0 + p[1] * k, p[0] * k, p[0] * k, z0, P.hat && p[0] > 0.2 && function (j, q) { if (j % 4 === 0) q[1] -= 0.02 * k; }); }), { two: true }); // (felt hangs at the sides)
           }
           if (hw === "cap") sheet(b, id + "Cap", capRings(P).rings, { two: true });
           if (P.gugel === true) {
@@ -2162,7 +2262,8 @@
           if (hw === "coif") sheet(b, id + "Linen", coifRings(P).rings, { two: true });
           if (hw === "veil") {
             sheetLow(b, id + "Linen", veilRings(P).rings, { v: [0, SPLIT.veil] });
-            sheetLow(b, id + "Linen", wimpleRings(P).rings, { v: [SPLIT.veil, 1] });
+            const wr = wimpleRings(P), wc = wr.mark.chin;
+            sheetLow(b, id + "Linen", wr.rings, { v: [SPLIT.veil, 1], start: false, skip: function (k, i) { return i > 3 && k < wc; } }); // (not behind, under the veil)
           }
           if (hw === "gebende") {
             sheetLow(b, id + "Linen", gebendeRings(P).rings);
@@ -2174,11 +2275,11 @@
             // over the cloth of its point.
             const kn = knotAt(P), ky = kn.y, kz = kn.z, kv = { v: [SPLIT.kerchief, 1] };
             // (a knot as big as a walnut; the ends broad, flat on the cloth, splayed)
-            sheetLow(b, id + "Linen", tube([R(0, ky, kz + 0.018, 0.022, 0.016), R(0, ky - 0.001, kz - 0.002, 0.026, 0.018), R(0, ky - 0.002, kz - 0.014, 0.016, 0.011)], 6), kv);
+            sheetLow(b, id + "Linen", tube([R(0, ky, kz + 0.018, 0.022, 0.016), R(0, ky - 0.001, kz - 0.002, 0.026, 0.018), R(0, ky - 0.002, kz - 0.014, 0.016, 0.011)], 4), kv);
             [1, -1].forEach(function (s) {
               const on = function (fy, dx, w, h) { const y = G.Y(fy); return R(s * dx, y, G.at(6, y, 0.008)[2] - h - 0.001, w, h); };
               sheetLow(b, id + "Linen", tube([
-                R(s * 0.006, ky, kz + 0.004, 0.012, 0.005), on(0.085, 0.02, 0.016, 0.004), on(0.058, 0.03, 0.012, 0.003),
+                R(s * 0.006, ky, kz + 0.004, 0.013, 0.005), on(0.058, 0.03, 0.014, 0.003),
               ], 4), kv);
             });
           }
@@ -2186,8 +2287,13 @@
           // A full beard: from inside the jaw, under the chin and along
           // both sides of it, its back into the throat, hanging to a
           // blunt point on the chest and no further.
-          if (P.beard && P.beard[2] && !P.locks) sheet(b, id + "Beard", beardRings(P), { two: true });
+          if (P.hair3d) P.hair3d(b, G);
+          if (P.beard && P.beard[2] && !P.beardTo && !P.locks) sheet(b, id + "Beard", beardRings(P), { two: true });
         });
+      });
+      // (Its own part, so that it stays on her back when she turns her head, see poseOf.)
+      if (P.mane) r.part("mane", "head", [0, J.head[1] + (P.headUp || 0), J.head[2] + (P.headOut || 0)], function (b) {
+        b.at(0, HIP + 0.6 + (P.headUp || 0), 0.022 + (P.headOut || 0), 0, function () { b.loft(id + "Hair", maneOf(P), 6, { fit: true, start: true, end: true }); });
       });
       if (P.on && P.on.parts) P.on.parts(r); // (what else hangs from them, or is held)
       [["L", 1], ["R", -1]].forEach(function (e) {
@@ -2220,10 +2326,10 @@
           });
         });
         r.part("thigh" + n, "hips", at3(J.hip, s), function (b) {
-          b.loft(id + "Thigh", mirror([THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : P.legThick || 1), 6, { fit: true, start: true, end: true }); // (a man's straight, under his skirt)
+          if (!hidden) b.loft(id + "Thigh", mirror([THIGH[0], THIGH[1], THIGH[4]], s, P.woman ? 0.92 : P.legThick || 1), 6, { fit: true, end: true }); // (straight, under the skirt)
         });
         r.part("shin" + n, "thigh" + n, at3(J.knee, s), function (b) {
-          b.loft(id + "Shin", mirror(SHIN, s, P.woman ? 0.9 : P.legThick || 1), 6, { fit: true, start: true, end: true });
+          b.loft(id + "Shin", mirror(hidden ? SHIN.slice(2) : SHIN, s, P.woman ? 0.9 : P.legThick || 1), 6, { fit: true, start: true, end: true });
         });
         r.part("foot" + n, "shin" + n, at3(J.ankle, s), function (b) {
           b.loft(id + "Shoe", shoeOf(P, s * 0.1, s), 6, { fit: true, start: true, end: true });
@@ -2235,6 +2341,14 @@
   // Iron and a sheath's leather, the same for all (the textures are many).
   plain("pzIron", "iron", 0.45, 317);
   plain("pzSheath", "bark", 0.2, 318);
+  Game.defineTexture("pzHorn", 16, 32, { metres: [0.1, 0.16], blend: true }, function (w, h) { // black at the tip (the loft's start), a thong round it
+    const n = noise(w, h, 5, 5, 319);
+    return function (x, y) {
+      const k = h - 1 - y, v = (n(x, y) - 0.5) * 0.18;
+      if (k > 9 && k < 14) return ["bark", k === 11 ? 0.08 : 0.24];
+      return k < 9 ? ["soot", 0.5 + v] : ["straw", 0.2 + (k - 9) * 0.013 + v];
+    };
+  });
 
   // ---- Standing idle -------------------------------------------------------------
   // What a peasant does with themselves when they are just standing:
@@ -2388,7 +2502,7 @@
   // arm that holds it. The load rides on the torso, and the hand is held
   // to a point of the torso's frame, so neither leaves the other in any
   // gait, breath or blow; the other arm keeps its swing.
-  function carryPose(rig, s, carry, B, ARM) {
+  function carryPose(rig, s, carry, B, ARM, out) {
     const P = rig.parts, W = Game.walker.weights(s), bag = carry === "bag";
     // Two dips a stride as the feet take the weight, one sway side to side;
     // the load answers a little after the body.
@@ -2407,6 +2521,7 @@
       return;
     }
     const wrist = inTorso(BASKET.wrist);
+    wrist.x += out; // (clear of a stout woman's hips)
     wrist.y += 0.008 * dip; // the arm gives under it
     const r = Game.walker.bendArm(B, P.armL, P.foreL, 1, wrist, BASKET.pole);
     P.handL.rotation.set(0, 0, 0);
@@ -2417,45 +2532,338 @@
     P.basket.rotation.set(-P.torso.rotation.x + 0.05 * dip, Math.atan2(r.f.x, r.f.z), -P.torso.rotation.z + 0.04 * sway, "XZY");
   }
 
-  // ---- The ten ------------------------------------------------------------------
+  // ---- What makes one of them --------------------------------------------------
+  // A lock of beard, or of hair (tex: "Hair", with P.fringe), on the face
+  // wherever x falls, between its front and the corner beside it. Points:
+  // [x, y (head units), out from the face, half width, half thickness].
+  const lock = function (b, P, G, pts, tex) {
+    b.loft(P.id + (tex || "Beard"), pts.map(function (q) {
+      const y = Math.max(q[1], 0.05), f = G.at(2, G.Y(y), 0)[2], c = G.at(1, G.Y(y), 0);
+      return R(q[0], G.Y(q[1]), Game.lerp(f, c[2], Math.min(1.2, Math.abs(q[0]) / c[0])) + q[2], q[3], q[4]);
+    }), 5, { fit: true, start: true, end: true, side: [1, 0, 0] });
+  };
+  // Hair hanging in the face, painted on it: from under what they wear, or
+  // their own hair, down to a point. P.tufts: [[how far round (radians, + his
+  // left), half its width there, the height of its end, how far the end
+  // leans over]].
+  const tuft = function (P, a, y, c, x, row) {
+    for (let i = 0; i < P.tufts.length; i++) {
+      const q = P.tufts[i], t = (y - q[2]) / (0.21 - q[2]), d = a - q[0] - q[3] * (1 - t), w = q[1] * Math.min(1.1, 0.12 + t * 0.95);
+      if (t > 0 && y < 0.225 && Math.abs(d) < w) return [P.hair[0], P.hair[1] + (hash(x, row >> 3, 43) - 0.5) * 0.16 - (d < -w * 0.5 ? 0.08 : 0) + (t < 0.5 ? 0.03 : 0)];
+      if (t > -0.12 && y < 0.2 && d < w + 0.05 && d > 0 && c[0] === "weathered") c[1] -= 0.09; // the shadow beside it
+    }
+    return c;
+  };
+  // Bent forward from the hips, the head held up and the arms hanging straight.
+  const bow = function (P, by) {
+    P.torso.rotation.x += by; P.head.rotation.x -= by * 0.75;
+    P.armL.rotation.x -= by; P.armR.rotation.x -= by;
+  };
+  // Over a face: bags under the eyes; a flush across the nose and cheeks, its edge clean.
+  const tired = function (side, y, c) {
+    if (c[0] === "weathered" && Math.abs(y - (0.13 + Math.pow((side - 0.45) * 5, 2) * 0.004)) < 0.0016 && side > 0.28 && side < 0.64) c[1] -= 0.13;
+    return c;
+  };
+  // A moustache hanging past the corners of the mouth, down to y0.
+  const drooping = function (P, side, y, c, x, row, y0) {
+    const x0 = 0.24 + (0.085 - y) * 1.6, w = 0.11 * Math.min(1, 0.25 + (y - y0) / 0.02); // its ends: straight down beside the mouth, thinning
+    const over = side < 0.3 && y < 0.0945 - Math.max(0, side - 0.12) * 0.03 && y > 0.0825 - side * 0.012;
+    if (!over && !(y > y0 && y < 0.088 && Math.abs(side - x0) < w)) return c;
+    return [P.hair[0], P.hair[1] - 0.02 + (hash(x, row >> 2, 47) - 0.5) * 0.18 - (side < 0.03 ? 0.1 : 0)];
+  };
+  const flushed = function (side, y, c, wide, at, high) {
+    return c[0] === "weathered" && Math.hypot(side / wide, (y - at) / high) < 1 ? ["blush", c[1] * 0.98] : c;
+  };
+
+  // ---- The twenty ------------------------------------------------------------------
   // cote: [ramp, value] of the outer garment; hose likewise; apron,
   // hood, cap: [ramp, value]; linen: how white the linen is.
   // size: how tall they are next to the farmer (1), all of them together
   // (js/rig.js, def.size).
+  // girth, armThick, armOut, legThick, torso, face: the body's shape and
+  // the head's; brows, smile, nose..., ears: the features; look: paints
+  // over the face; tufts: hair painted hanging in it; beardTo: a beard,
+  // grown out of the head's own jaw (beardedHead); gait: how they carry themselves, on top of the shared
+  // motion. What is odd about each is in the body, the face and the walk:
+  // no scars, no costumes, and few polygons (about 1100 each): the shape
+  // makes the outline, everything finer is painted.
+  // (Grown men and women, all of them: no children in this game.)
   const PEASANTS = [
-    { name: "Hob", size: 0.96, sackTint: 0.95, what: "young cowherd, woad-blue gugel, its hood drawn to a point",
+    { name: "Hob", size: 0.98, sackTint: 0.95, what: "young cowherd, lanky, woad-blue gugel, its hood drawn to a point, a cow's horn at his belt",
       cote: ["earth", 0.26], length: "knee", sleeves: "long", hose: ["bark", 0.22], gugel: true, point: 1.8, hood: ["woad", 0.42], patch: [2.6, 0.26, "earth", 0.36],
-      headK: 1.03, skin: 0.45, hair: ["bark", 0.3], stubble: true, pouch: true, nose: 0.26 },
-    { name: "Elis", size: 0.93, sackTint: 0.85, what: "old man, russet cote to the calf, bald, grey beard",
+      girth: 0.9, armThick: 0.9, armOut: 0.98, legThick: 0.88, headOut: 0.014,
+      headK: 1.03, skin: 0.45, hair: ["bark", 0.3], stubble: true, pouch: true, horn: true, tufts: [[-0.42, 0.17, 0.176, 0.06], [-0.1, 0.17, 0.168, 0.08], [0.24, 0.16, 0.18, 0.05], [0.52, 0.12, 0.172, 0.04]], jaw: 0.9, nose: 0.6, noseHook: -0.004, brows: { up: 0.003 }, smile: 0.003,
+      // All knees and elbows, his head nodding along in front of him.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, up = Math.cos(2 * TAU * (s.phase - 0.3));
+        bow(P, 0.05 * (1 - W.running)); P.torso.rotation.z += 0.03 * (1 - g);
+        P.head.rotation.z -= 0.035 * (1 - g); P.head.rotation.x += 0.035 * up * g;
+        P.torso.position.y += 0.006 * up * g;
+      } },
+    { name: "Elis", size: 0.93, sackTint: 0.85, what: "old man, bent, russet cote to the calf, bald, big ears, a long grey beard",
       cote: ["rust", 0.36], length: "calf", sleeves: "long", hose: ["stone", 0.3],
-      headK: 1.05, skin: 0.42, hair: ["stone", 0.6], hairStyle: "bald", beard: ["stone", 0.78, true], old: true, pouch: true, jaw: 0.95, nose: 0.38 },
-    { name: "Gilot", size: 1.0, sackTint: 1.05, what: "stout woodman, moss-green cote, leather apron, felt cap, red beard",
+      girth: 0.95, armThick: 0.94, headOut: 0.034, headUp: -0.016,
+      headK: 1.05, skin: 0.42, hair: ["stone", 0.6], hairStyle: "bald", beard: ["stone", 0.72, true], beardTo: [-0.045, 0.3, 1, -0.006], old: true, pouch: true, jaw: 0.93, nose: 0.8, noseHook: 0.005, ears: 1.3, brows: { thick: 0.002, light: 0.14, tilt: -0.012 },
+      torso: function (r) { // round-backed, his shoulders come forward
+        r[1].h *= 1.14; r[1].at[2] -= 0.008; r[2].w *= 0.95; r[2].h *= 1.14; r[2].at[2] -= 0.012; r[3].h *= 1.05; r[3].at[2] -= 0.006;
+        return r;
+      },
+      look: function (a, side, y, c) { return tired(side, y, c); },
+      // Short careful steps, looking where he puts his feet.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        bow(P, 0.07 * (1 - W.running)); P.head.rotation.x += 0.03 * g;
+        P.torso.rotation.z += 0.025 * sw * g; P.head.rotation.z -= 0.03 * sw * g;
+      } },
+    { name: "Gilot", size: 1.0, sackTint: 1.05, what: "woodman, broad and heavy, moss-green cote, leather apron, felt cap, a great red beard",
       cote: ["moss", 0.4], length: "knee", sleeves: "rolled", hose: ["earth", 0.2], headwear: "cap", cap: ["soot", 0.75], bib: ["wood", 0.3], apron: ["wood", 0.3],
-      girth: 1.1, headK: 1.1, skin: 0.46, hair: ["rust", 0.55], beard: ["rust", 0.5, false], knife: true, jaw: 1.08, nose: 0.28 },
-    { name: "Robin", size: 1.07, sackTint: 0.9, what: "haymaker in summer: shirt and braies, hose rolled down, straw hat",
+      girth: 1.18, armThick: 1.08, armOut: 1.02, legThick: 1.1, headUp: -0.026, headOut: 0.016,
+      headK: 1.1, skin: 0.46, hair: ["rust", 0.45], beard: ["rust", 0.45, true], beardTo: [0.0, 0.62, 1.5, 0.003], burns: [1.2, 0.045], knife: true, jaw: 1.12, nose: 0.5, noseWide: 0.005, brows: { thick: 0.002, tilt: 0.01 },
+      torso: function (r) { // no neck, a back as broad as the door
+        r[1].w *= 1.14; r[1].h *= 1.1; r[2].w *= 1.06; r[2].h *= 1.06;
+        return r;
+      },
+      look: function (a, side, y, c) { return flushed(side, y, c, 0.55, 0.104, 0.017); },
+      // He rolls from foot to foot.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.z += 0.04 * sw * g; P.head.rotation.z -= 0.03 * sw * g;
+        P.torso.rotation.x -= 0.03 * (1 - W.running); P.head.rotation.x += 0.03;
+      } },
+    { name: "Robin", size: 1.1, sackTint: 0.9, what: "haymaker in summer, long and loose, shirt and braies, hose rolled down, straw hat, a straw in his mouth",
       shirtOnly: true, cote: ["pale", 0.34], length: "knee", sleeves: "long", hose: ["bark", 0.3], bareShins: true, headwear: "straw", burns: [1.5, 0.13, 0.2],
-      headK: 1.02, skin: 0.47, hair: ["straw", 0.54], stubble: true, shoes: ["wood", 0.2], nose: 0.28 },
-    { name: "Herry", size: 1.03, sackTint: 1, what: "the reeve: madder-red cote to the calf, brown gugel worn down, knife and purse",
+      girth: 0.92, armThick: 0.95, armOut: 0.98, legThick: 0.9, headUp: 0.014,
+      headK: 0.99, skin: 0.42, hair: ["straw", 0.5], stubble: true, tufts: [[-0.4, 0.17, 0.176, -0.05], [-0.16, 0.12, 0.184, -0.04], [0.36, 0.2, 0.174, 0.08]], shoes: ["wood", 0.2], jaw: 0.94, nose: 0.52, ears: 1.3, brows: { up: 0.002, tilt: -0.01 }, smile: 0.004,
+      hair3d: function (b, G) { // the straw, from the corner of his mouth: three thin sides
+        const k = this.headK, y = G.Y(0.079), z = G.at(2, y, 0)[2] - 0.004, e = V(0.042 * k, G.Y(0.064), z + 0.062);
+        const q = [V(0.014 * k, y + 0.004, z), V(0.01 * k, y - 0.003, z), V(0.018 * k, y - 0.003, z)];
+        for (let i = 0; i < 3; i++) b.tri("pzLeek", q[i], q[(i + 1) % 3], e, { uv: [[0.4, 0.9], [0.5, 0.9], [0.45, 0.95]] });
+      },
+      // A long slack stride, leaning back on it.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.15));
+        P.torso.rotation.x -= 0.05 * (1 - W.running); P.head.rotation.x += 0.03;
+        P.torso.rotation.z += 0.03 * (1 - g) + 0.025 * sw * g; P.head.rotation.z += 0.03 * (1 - g);
+        P.torso.rotation.y += 0.04 * sw * g; P.head.rotation.y -= 0.03 * sw * g;
+      } },
+    { name: "Herry", size: 1.03, sackTint: 1, what: "the reeve, well fed and knows it: madder-red cote to the calf, brown gugel worn down, knife and purse",
       cote: ["madder", 0.42], length: "calf", sleeves: "long", hose: ["soot", 0.55], gugel: "down", hood: ["earth", 0.16], brooch: true, buttons: ["iron", 0.7],
-      headK: 1.06, skin: 0.44, hair: ["bark", 0.18], hairLine: 0.21, beard: ["bark", 0.26, false], pouch: true, knife: true, shoes: ["bark", 0.18], jaw: 1.02 },
-    { name: "Mogg", size: 0.95, load: "apples", what: "goodwife: woad-blue kirtle, linen veil and wimple, apron",
+      girth: 1.12, armThick: 0.95, armOut: 1.01, headUp: 0.004,
+      headK: 1.08, skin: 0.46, hair: ["bark", 0.18], hairLine: 0.224, beard: ["bark", 0.26, true], beardTo: [0.034, 0.8, 0.5], beardTop: -0.008, pouch: true, knife: true, shoes: ["bark", 0.18], jaw: 1.12, nose: 0.42, noseWide: 0.003, brows: { up: 0.004, tilt: -0.014 },
+      face: function (r) { // a second chin
+        r[4].w += 0.004; r[6].w += 0.004; r[7].w += 0.012; r[7].front += 0.012; r[7].d += 0.01;
+      },
+      torso: function (r) { // narrow above, his dinner in front of him
+        r[1].w *= 0.95; r[2].w *= 0.94; r[4].h *= 1.06; r[4].at[2] += 0.016; r[5].h *= 1.08; r[5].at[2] += 0.02;
+        return r;
+      },
+      // His belly first, his chin up, nobody to hurry for.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.x -= 0.06 * (1 - W.running); P.head.rotation.x += 0.025;
+        P.torso.rotation.y += 0.035 * sw * g; P.head.rotation.y -= 0.035 * sw * g;
+      } },
+    { name: "Mogg", size: 0.95, load: "apples", what: "goodwife, stout, round-faced: woad-blue kirtle, linen veil and wimple, apron",
       woman: true, cote: ["woad", 0.4], length: "ankle", sleeves: "long", hose: ["stone", 0.3], headwear: "veil", linen: 0.4, apron: ["pale", 0.36],
-      headK: 0.97, skin: 0.47, hair: ["bark", 0.3], jaw: 0.88, nose: 0.22 },
-    { name: "Joan", size: 0.86, load: "greens", what: "old widow: dark undyed kirtle, veil and wimple, brown apron",
+      girth: 1.2, armThick: 1.14, armOut: 1.1,
+      headK: 1.0, skin: 0.47, hair: ["bark", 0.3], jaw: 1.04, nose: 0.24, noseWide: 0.002, noseHook: -0.002, brows: { up: 0.002, tilt: -0.008 }, smile: 0.005,
+      face: function (r) { r[4].w *= 1.06; r[4].d += 0.003; r[6].w *= 1.06; r[6].front -= 0.003; },
+      look: function (a, side, y, c) { return Math.hypot((side - 0.5) / 0.2, (y - 0.104) / 0.015) < 1 && c[0] === "weathered" ? ["blush", c[1]] : c; },
+      gait: function (P, s, W) { // from side to side, like a goose
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.z += 0.045 * sw * g; P.head.rotation.z -= 0.035 * sw * g + 0.03 * (1 - g);
+        P.torso.rotation.x -= 0.03 * (1 - W.running);
+      } },
+    { name: "Joan", size: 0.85, load: "greens", what: "old widow, small, bent, sharp-nosed: dark undyed kirtle, veil and wimple, brown apron",
       woman: true, cote: ["stone", 0.24], length: "ankle", sleeves: "long", hose: ["soot", 0.5], headwear: "veil", linen: 0.3, apron: ["earth", 0.3], old: true, patch: [-2.4, 0.3, "stone", 0.32],
-      headK: 0.96, skin: 0.43, hair: ["plaster", 0.6], jaw: 0.86, nose: 0.3, pouch: true },
-    { name: "Tibb", size: 0.91, load: "bread", what: "unmarried girl: bareheaded, fair braids, madder-red kirtle",
+      girth: 0.95, armThick: 0.92,
+      headK: 0.98, skin: 0.41, hair: ["plaster", 0.6], jaw: 0.84, nose: 0.78, noseHook: 0.006, pouch: true, brows: { tilt: 0.012 }, smile: -0.005,
+      face: function (r) { r[4].d -= 0.002; r[5].front -= 0.004; r[6].front += 0.005; }, // no teeth behind her lips, the chin come up to meet her nose
+      torso: function (r) { r[1].h *= 1.12; r[1].at[2] -= 0.006; r[2].h *= 1.16; r[2].at[2] -= 0.012; r[3].h *= 1.05; r[3].at[2] -= 0.006; return r; },
+      look: function (a, side, y, c) { return tired(side, y, c); },
+      gait: function (P, s, W) { // bent well over, looking up from under it
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        bow(P, 0.15 - 0.08 * W.running);
+        P.torso.rotation.z += 0.03 * sw * g; P.head.rotation.z -= 0.03 * sw * g;
+      } },
+    { name: "Tibb", size: 0.91, load: "bread", what: "a young woman not yet married, slight, freckled: bareheaded, fair braids, madder-red kirtle",
       woman: true, cote: ["madder", 0.46], length: "ankle", sleeves: "long", hose: ["earth", 0.3], braids: true, girdleEnd: true, laced: true, freckles: true,
-      headK: 0.93, skin: 0.49, hair: ["straw", 0.62], hairStyle: "long", jaw: 0.8, nose: 0.2 },
-    { name: "Agnes", size: 0.99, load: "roots", what: "German goodwife: Gebende (barbette and fillet), weld-green kirtle, keys",
+      girth: 0.9, armThick: 0.88, armOut: 0.98,
+      headK: 0.95, skin: 0.49, hair: ["straw", 0.62], hairStyle: "long", tufts: [[0.92, 0.12, 0.085, 0.12], [-0.92, 0.12, 0.11, -0.1]], jaw: 0.8, nose: 0.3, noseHook: -0.005, brows: { up: 0.002 }, smile: 0.004,
+      look: function (a, side, y, c, n, x, row) { // her freckles
+        if (c[0] === "weathered" && side < 0.75 && y > 0.1 && y < 0.134 && hash(x, row, 17) < 0.14) c[1] -= 0.11;
+        return c;
+      },
+      gait: function (P, s, W) { // light on her feet
+        const g = W.walk + W.running, up = Math.cos(2 * TAU * (s.phase - 0.32)), sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.x -= 0.03 * (1 - W.running); P.torso.position.y += 0.008 * up * g;
+        P.torso.rotation.y += 0.05 * sw * g; P.head.rotation.y -= 0.04 * sw * g; P.head.rotation.z += 0.045 * (1 - g);
+      } },
+    { name: "Agnes", size: 1.05, load: "roots", what: "German goodwife, tall, square-shouldered: Gebende (barbette and fillet), weld-green kirtle, keys",
       woman: true, cote: ["moss", 0.5], length: "ankle", sleeves: "long", hose: ["stone", 0.3], headwear: "gebende", linen: 0.42, cap: ["pale", 0.44], hair: ["bark", 0.26],
-      keys: true, pouch: true, girdleEnd: true, buttons: ["wood", 0.5], headK: 0.97, skin: 0.46, jaw: 0.9, nose: 0.24 },
-    { name: "Alys", size: 0.93, load: "leeks", what: "working woman: kerchief, brown kirtle hitched over her smock, sleeves turned back, dark apron",
+      armThick: 1.04, armOut: 1.06,
+      keys: true, pouch: true, girdleEnd: true, buttons: ["wood", 0.5], headK: 0.99, skin: 0.46, jaw: 1.04, nose: 0.5, noseBridge: 0.003, brows: { tilt: 0.016, thick: 0.001 }, smile: -0.002,
+      face: function (r) { r[4].w *= 1.03; r[4].d += 0.002; r[6].front += 0.002; }, // high cheekbones, a square chin
+      torso: function (r) { r[1].w *= 1.08; r[2].w *= 1.08; r[3].w *= 1.04; r[5].w *= 1.03; return r; },
+      gait: function (P, s, W) { // she holds herself like a post
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.x -= 0.04 * (1 - W.running); P.head.rotation.x += 0.01;
+        P.torso.rotation.z -= 0.012 * sw * g;
+      } },
+    { name: "Alys", size: 0.94, load: "leeks", what: "working woman, wiry, sunburnt: kerchief, brown kirtle hitched over her smock, sleeves turned back, dark apron",
       woman: true, cote: ["earth", 0.36], length: "calf", hitched: true, laced: true, sleeves: "rolled", hose: ["bark", 0.25], headwear: "kerchief", linen: 0.32, apron: ["bark", 0.22],
-      headK: 0.98, skin: 0.45, hair: ["bark", 0.22], hairStyle: "long", jaw: 0.92, nose: 0.26 },
+      armThick: 1.06,
+      headK: 0.98, skin: 0.39, hair: ["bark", 0.22], hairStyle: "long", jaw: 0.9, nose: 0.42, noseHook: 0.002, brows: { tilt: 0.008 }, smile: 0.002,
+      face: function (r) { r[4].d -= 0.003; r[5].d -= 0.003; r[6].front += 0.002; },
+      look: function (a, side, y, c) { return flushed(side, y, c, 0.6, 0.11, 0.018); },
+      gait: function (P, s, W) { // leaning into it, there is more to do
+        const g = W.walk + W.running;
+        bow(P, 0.03 + 0.05 * W.walk); P.torso.rotation.z -= 0.02 * (1 - g);
+      } },
+    // ---- Ten more
+    { name: "Wenzel", size: 0.95, sackTint: 1.15, what: "the miller, short and round as his sacks, floury: pale grey cote, linen coif, apron",
+      cote: ["stone", 0.46], length: "knee", sleeves: "rolled", hose: ["earth", 0.34], headwear: "coif", linen: 0.42, apron: ["pale", 0.4], pouch: true,
+      girth: 1.24, armThick: 1.0, armOut: 1.0, legThick: 1.06, headUp: -0.018, headOut: 0.012,
+      headK: 1.09, skin: 0.5, hair: ["bay", 0.4], jaw: 1.14, nose: 0.3, noseWide: 0.004, noseHook: -0.004, brows: { up: 0.005, tilt: -0.01 }, smile: 0.005,
+      face: function (r) { r[4].w *= 1.05; r[4].d += 0.004; r[6].w += 0.003; r[7].w += 0.01; r[7].front += 0.012; r[7].d += 0.01; },
+      torso: function (r) { r[1].w *= 0.98; r[2].w *= 0.95; r[4].h *= 1.05; r[4].at[2] += 0.012; r[5].h *= 1.06; r[5].at[2] += 0.014; return r; },
+      look: function (a, side, y, c) { return flushed(side, y, c, 0.7, 0.106, 0.018); },
+      // Small quick steps under a big load, even with no load.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.z += 0.05 * sw * g; P.head.rotation.z -= 0.045 * sw * g;
+        P.torso.rotation.x -= 0.045 * (1 - W.running); P.head.rotation.x += 0.03;
+      } },
+    { name: "Kunz", size: 1.12, sackTint: 0.88, what: "a ditcher hired by the day, very tall, gaunt, a drooping moustache: patched brown cote, dirty yellow gugel",
+      cote: ["bark", 0.44], length: "knee", sleeves: "long", hose: ["earth", 0.24], gugel: true, hood: ["straw", 0.17], patch: [0.7, 0.24, "stone", 0.34],
+      girth: 0.9, armThick: 0.92, armOut: 0.99, legThick: 0.88, headOut: 0.014,
+      headK: 0.98, skin: 0.4, hair: ["bark", 0.34], stubble: true, jaw: 0.9, nose: 0.72, noseBent: 0.003, brows: { tilt: -0.02, thick: 0.001 }, smile: -0.006,
+      face: function (r) { r[4].w *= 0.96; r[5].d -= 0.007; r[6].front += 0.004; },
+      torso: function (r) { r[2].w *= 1.03; r[4].h *= 0.94; r[5].h *= 0.94; return r; },
+      look: function (a, side, y, c, n, x, row) { return drooping(this, side, y, tired(side, y, c), x, row, 0.052); },
+      // Shoulders down, arms hanging, one heavy foot after the other.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, up = Math.cos(2 * TAU * (s.phase - 0.12));
+        bow(P, 0.085 * (1 - W.running)); P.head.rotation.x += 0.05 + 0.02 * up * g;
+        P.torso.position.y -= 0.006 * up * g; P.torso.rotation.z -= 0.025 * (1 - g);
+      } },
+    { name: "Veltin", size: 0.91, sackTint: 0.98, what: "the tailor, a small dry man of fifty, big ears, thin on top, a pointed copper beard, crooked from the bench: grey cote",
+      cote: ["stone", 0.3], length: "knee", sleeves: "long", hose: ["bark", 0.3], patch: [-0.7, 0.3, "woad", 0.36], pouch: true,
+      girth: 0.92, armThick: 0.9, armOut: 0.98, legThick: 0.88, headOut: 0.02,
+      headK: 1.03, skin: 0.45, hair: ["bay", 0.5], hairLine: 0.232, beard: ["bay", 0.5, true], beardTo: [-0.012, 0.36, 0.9], beardTop: -0.012, old: true, jaw: 0.88, nose: 0.58, noseHook: 0.002, ears: 1.5, brows: { up: 0.004, tilt: -0.008 }, smile: 0.002,
+      face: function (r) { r[4].w *= 0.97; r[5].d -= 0.003; },
+      torso: function (r) { r[1].h *= 1.1; r[1].at[2] -= 0.004; r[2].w *= 0.95; r[2].h *= 1.08; r[2].at[2] -= 0.006; r[3].w *= 0.97; return r; },
+      // One shoulder low, quick short steps, looking up at everybody.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        bow(P, 0.06 * (1 - W.running)); P.head.rotation.x -= 0.03;
+        P.torso.rotation.z += 0.045 + 0.025 * sw * g; P.head.rotation.z -= 0.04 + 0.02 * sw * g;
+      } },
+    { name: "Urban", size: 1.03, sackTint: 0.8, what: "the smith, all shoulders and forearms, bald, a short black beard, sooty: dark leather apron",
+      cote: ["earth", 0.2], length: "knee", sleeves: "rolled", hose: ["soot", 0.5], bib: ["bark", 0.16], apron: ["bark", 0.16], knife: true,
+      girth: 1.08, armThick: 1.24, armOut: 1.09, legThick: 1.0, headUp: -0.02, headOut: 0.02,
+      headK: 1.02, skin: 0.41, hair: ["bark", 0.16], hairStyle: "bald", beard: ["bark", 0.2, true], beardTo: [0.022, 0.78, 0.8], beardTop: -0.003, jaw: 1.12, nose: 0.46, noseWide: 0.003, noseBent: -0.004, brow: 0.004, brows: { thick: 0.002, tilt: 0.008 },
+      torso: function (r) { // a wedge: the hammer has made him so
+        r[1].w *= 1.18; r[1].h *= 1.12; r[2].w *= 1.12; r[2].h *= 1.1; r[3].w *= 1.06; r[3].h *= 1.05; r[4].w *= 0.96; r[4].h *= 0.94; r[5].w *= 0.94; r[5].h *= 0.92;
+        return r;
+      },
+      look: function (a, side, y, c, n) { // soot where he has wiped his face with the back of his hand
+        if (c[0] === "weathered" && n > 0.6 && y > 0.1) c[1] -= Math.min(0.09, (n - 0.6) * 0.6);
+        return c;
+      },
+      // Square on, the arms held off by their own thickness.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.y += 0.05 * sw * g; P.head.rotation.y -= 0.05 * sw * g;
+        P.torso.rotation.x += 0.02; P.armL.rotation.z += 0.05; P.armR.rotation.z -= 0.05;
+      } },
+    { name: "Jobst", size: 1.06, sackTint: 1, what: "an old shepherd, long and dry, white hair to his collar: undyed cote to the calf, wide felt hat",
+      cote: ["pale", 0.18], length: "calf", sleeves: "long", hose: ["bark", 0.3], headwear: "straw", hat: ["earth", 0.4], gugel: "down", hood: ["moss", 0.24],
+      girth: 0.92, armThick: 0.92, armOut: 0.98, headOut: 0.022,
+      headK: 1.0, skin: 0.36, hair: ["plaster", 0.62], hairStyle: "long", stubble: true, old: true, jaw: 0.92, nose: 0.86, noseBridge: 0.003, noseHook: 0.003, brows: { thick: 0.002, tilt: -0.012 }, smile: 0.002,
+      face: function (r) { r[4].w *= 0.97; r[5].d -= 0.004; r[6].front += 0.003; },
+      torso: function (r) { r[1].h *= 1.1; r[1].at[2] -= 0.006; r[2].h *= 1.08; r[2].at[2] -= 0.008; return r; },
+      look: function (a, side, y, c) { return tired(side, y, c); },
+      // He has walked further than any of them: long, slow, the head still.
+      gait: function (P, s, W) {
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.12));
+        bow(P, 0.045 * (1 - W.running)); P.head.rotation.x -= 0.02;
+        P.torso.rotation.z += 0.02 * sw * g; P.head.rotation.z -= 0.02 * sw * g; P.torso.rotation.y += 0.03 * sw * g; P.head.rotation.y -= 0.03 * sw * g;
+      } },
+    { name: "Else", size: 0.98, load: "apples", what: "the weaver, narrow above and broad below, never hurried: weld-yellow kirtle, kerchief",
+      woman: true, cote: ["straw", 0.24], length: "ankle", sleeves: "long", hose: ["stone", 0.3], headwear: "kerchief", linen: 0.42, girdleEnd: true,
+      girth: 1.0, armThick: 0.98, armOut: 1.0,
+      basketOut: 0.053,
+      headK: 1.0, skin: 0.49, hair: ["bay", 0.36], hairStyle: "long", jaw: 0.96, nose: 0.34, noseHook: -0.003, brows: { up: 0.003, tilt: -0.012 }, smile: 0.003,
+      face: function (r) { r[4].w *= 1.04; },
+      torso: function (r) { r[1].w *= 0.94; r[2].w *= 0.93; r[3].w *= 0.95; r[5].w *= 1.06; r[6].w *= 1.12; r[6].h *= 1.06; return r; },
+      skirt: function (r) { r[1].w *= 1.13; r[1].h *= 1.1; r[2].w *= 1.14; r[2].h *= 1.12; r[3].w *= 1.09; r[3].h *= 1.08; r[4].w *= 1.04; r[4].h *= 1.04; return r; },
+      look: function (a, side, y, c) { return flushed(side, y, c, 0.55, 0.108, 0.014); },
+      gait: function (P, s, W) { // all of it from the hips
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.z -= 0.035 * sw * g; P.head.rotation.z += 0.03 * sw * g; P.torso.rotation.y += 0.04 * sw * g; P.head.rotation.y -= 0.04 * sw * g;
+        P.torso.rotation.x -= 0.02; P.head.rotation.z += 0.035 * (1 - g);
+      } },
+    { name: "Grete", size: 1.08, load: "greens", what: "the washerwoman, long and bony with a long nose: faded blue kirtle, sleeves turned back, kerchief",
+      woman: true, cote: ["woad", 0.56], length: "ankle", sleeves: "rolled", hose: ["soot", 0.5], headwear: "kerchief", linen: 0.26, apron: ["pale", 0.28], patch: [2.5, 0.28, "stone", 0.4],
+      girth: 0.86, armThick: 0.98, armOut: 1.0, headUp: 0.012, headOut: 0.01,
+      headK: 0.98, skin: 0.44, hair: ["earth", 0.3], hairStyle: "long", jaw: 0.94, nose: 0.88, noseBridge: 0.002, brows: { up: 0.004, tilt: -0.004 }, smile: -0.002,
+      face: function (r) { r[4].w *= 0.95; r[5].d -= 0.004; r[6].front += 0.004; },
+      torso: function (r) { r[1].w *= 1.05; r[2].w *= 1.06; r[4].h *= 0.94; return r; },
+      look: function (a, side, y, c) { return flushed(side, y, c, 0.16, 0.112, 0.02); }, // the steam gets into the nose
+      gait: function (P, s, W) { // all length, the head going on before
+        const g = W.walk + W.running, up = Math.cos(2 * TAU * (s.phase - 0.3)), sw = Math.sin(TAU * (s.phase - 0.12));
+        bow(P, 0.05 * (1 - W.running)); P.head.rotation.x += 0.03 * up * g;
+        P.torso.rotation.z -= 0.03 * (1 - g); P.head.rotation.z += 0.05 * (1 - g); P.torso.rotation.y += 0.03 * sw * g;
+      } },
+    { name: "Walburga", size: 1.07, load: "roots", what: "the alewife, as big as a door and not to be argued with: russet kirtle, Gebende, keys",
+      woman: true, cote: ["bay", 0.44], length: "ankle", sleeves: "rolled", hose: ["stone", 0.3], headwear: "gebende", linen: 0.36, cap: ["pale", 0.36], apron: ["stone", 0.42], keys: true,
+      girth: 1.32, armThick: 1.3, armOut: 1.2,
+      basketOut: 0.009,
+      headK: 1.06, skin: 0.45, hair: ["soot", 0.5], jaw: 1.18, nose: 0.36, noseWide: 0.004, brows: { tilt: 0.014, thick: 0.002 }, smile: -0.003,
+      face: function (r) { r[4].w *= 1.05; r[4].d += 0.003; r[6].w *= 1.06; r[7].w += 0.008; r[7].front += 0.01; r[7].d += 0.008; },
+      torso: function (r) { r[1].w *= 1.18; r[1].h *= 1.1; r[2].w *= 1.1; r[2].h *= 1.1; return r; },
+      look: function (a, side, y, c) { return flushed(side, y, c, 0.75, 0.104, 0.016); },
+      gait: function (P, s, W) { // people make way
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        P.torso.rotation.z += 0.05 * sw * g; P.head.rotation.z -= 0.05 * sw * g;
+        P.torso.rotation.x -= 0.035 * (1 - W.running); P.armL.rotation.z += 0.05; P.armR.rotation.z -= 0.05;
+      } },
+    { name: "Barbel", size: 1.0, load: "bread", what: "the herb woman, lean and weathered, long grey hair loose down her back: dark green kirtle",
+      woman: true, cote: ["moss", 0.26], length: "ankle", sleeves: "long", hose: ["earth", 0.3], laced: true, pouch: true, girdleEnd: true, mane: 0.36,
+      girth: 0.93, armThick: 0.95, armOut: 0.99, headOut: 0.008,
+      headK: 1.0, skin: 0.38, hair: ["plaster", 0.36], hairStyle: "long", old: true, jaw: 0.94, nose: 0.56, noseBridge: 0.003, brows: { tilt: 0.01, light: 0.06 }, smile: 0,
+      face: function (r) { r[4].d += 0.003; r[5].d -= 0.005; r[6].front += 0.003; },
+      torso: function (r) { r[1].w *= 1.04; r[2].w *= 1.03; r[4].h *= 0.95; return r; },
+      look: function (a, side, y, c) { return tired(side, y, c); },
+      gait: function (P, s, W) { // without a sound, her eyes on the ground
+        const g = W.walk + W.running, up = Math.cos(2 * TAU * (s.phase - 0.12));
+        bow(P, 0.03 * (1 - W.running)); P.head.rotation.x += 0.05 * g; P.torso.position.y -= 0.004 * up * g;
+        P.head.rotation.z += 0.03 * (1 - g);
+      } },
+    { name: "Hedwig", size: 0.87, load: "leeks", what: "an old widow who has seen it all and laughed: small, round, dark kirtle, grey kerchief, blue apron",
+      woman: true, cote: ["bark", 0.26], length: "ankle", sleeves: "long", hose: ["soot", 0.5], headwear: "kerchief", linen: 0.18, apron: ["woad", 0.32], old: true, pouch: true,
+      girth: 1.22, armThick: 1.12, armOut: 1.09, headUp: -0.014, headOut: 0.014,
+      basketOut: 0.011,
+      headK: 1.06, skin: 0.44, hair: ["plaster", 0.56], hairStyle: "long", jaw: 1.0, nose: 0.5, noseWide: 0.005, noseHook: 0.001, brows: { up: 0.003, tilt: -0.014, light: 0.1 }, smile: 0.008,
+      face: function (r) { r[4].w *= 1.06; r[4].d += 0.005; r[5].front -= 0.004; r[6].front += 0.003; },
+      torso: function (r) { r[1].h *= 1.12; r[1].at[2] -= 0.004; r[2].h *= 1.12; r[2].at[2] -= 0.008; r[4].at[1] -= 0.03; return r; },
+      look: function (a, side, y, c) { return flushed(side, y, tired(side, y, c), 0.72, 0.106, 0.017); },
+      gait: function (P, s, W) { // rocking along
+        const g = W.walk + W.running, sw = Math.sin(TAU * (s.phase - 0.1));
+        bow(P, 0.05 * (1 - W.running)); P.torso.rotation.z += 0.065 * sw * g; P.head.rotation.z -= 0.05 * sw * g;
+      } },
   ];
   // Their pictures painted and their motion made, from their parameters.
   function dress(P) {
+    if ((P.look || P.tufts) && !P.over) P.over = { Head: function (w, h, f) { // (the guards paint more over: js/models/guard.js)
+      const Y = yAlong(headOf(P)), n = noise(w, h, 26, 18, P.seed + 81);
+      return function (x, row) { const a = fromFront(x, w); const y = faceY(Y(row, h) / P.headK);
+        let c = f(x, row);
+        if (P.look) c = P.look(a, Math.abs(a), y, c, n(x, row), x, row);
+        return P.tufts ? tuft(P, a, y, c, x, row) : c;
+      };
+    } };
     paint(P);
     // Their motion: standing, walking, running, looking round, as every
     // walker does (js/models/walker.js), with this body's own arms and
@@ -2489,9 +2897,13 @@
     const poseOf = function (carry) {
       return function (rig, s) {
         basePose(rig, s);
-        idlePose(rig, s, idle, Game.walker.weights(s).stand);
-        if (carry) carryPose(rig, s, carry, body, ARM);
+        const W = Game.walker.weights(s);
+        idlePose(rig, s, idle, W.stand);
+        if (P.gait) P.gait(rig.parts, s, W);
+        if (carry) carryPose(rig, s, carry, body, ARM, P.woman ? Math.max(0, (P.girth || 1) - 1) * 0.27 + (P.basketOut || 0) : 0);
         talkPose(rig, s, carry, P.seed);
+        const p = rig.parts;
+        if (p.mane) p.mane.rotation.set(-0.8 * p.head.rotation.x, -0.88 * p.head.rotation.y, -0.8 * p.head.rotation.z);
       };
     };
     const rigDef = function (label, carry) {
@@ -2520,17 +2932,19 @@
   Object.keys(Game.textureInfo).forEach(function (n) { if (/^pz/.test(n)) Game.textureInfo[n].rig = true; });
   Game.peasants = PEASANTS;
   // For others built on the same body (js/models/guard.js). Their P may
-  // have, besides what the ten have, their own shape: `torso(rings)` and
+  // have, besides what the villagers have, their own shape: `torso(rings)` and
   // `face(rings)` change the rings, `armOut`, `armThick`, `legThick`,
-  // `hem`, `flare`, `capeAt` (where a hood's cape ends), `headUp`, `headOut` (metres), `locks` (his full beard is built by himself, in `on.head`), `noseHook`, `noseBent`,
-  // `noseBridge`; `on` (functions that add to a part: hips, torso, head,
+  // `hem`, `flare`, `capeAt` (where a hood's cape ends), `headUp`, `headOut`
+  // (metres), `locks` (his full beard is built by himself, in `hair3d`),
+  // `noseHook`, `noseBent`, `noseBridge`, `noseWide`; `hair3d(b, gauge)`
+  // builds what else is on the head; `on` (functions that add to a part: hips, torso, head,
   // arm, fore; `parts(r)` adds parts); `over` (by piece, "Torso": a
   // function that paints over its picture); cloth given as ["steel", v]
   // is mail.
   Game.peasantKit = {
     dress: dress, build: build, idlePose: idlePose, talkPose: talkPose, holdArm: holdArm,
     torsoOf: torsoOf, skirtOf: skirtOf, armOf: armOf, headOf: headOf, onSkirt: onSkirt, skirtFacing: skirtFacing, onTorso: onTorso,
-    gauge: gauge, sheet: sheet, oval: oval, tube: tube, hoodRings: hoodRings,
+    gauge: gauge, sheet: sheet, lock: lock, oval: oval, tube: tube, hoodRings: hoodRings,
     wool: wool, leather: leather, mail: mail, round: round, seam: seam, faceY: faceY, sleeve: mirror,
   };
 })();

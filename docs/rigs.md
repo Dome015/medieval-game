@@ -12,7 +12,7 @@ js/models/horse.js   the horse rig, its gaits and its pose
 js/models/wagon.js   the wagon rig and its pose
 js/models/farmer.js  the farmer (Wat): his shape, pictures and motion
 js/models/walker.js  Game.walker: standing, walking and running, shared by
-                     anyone on two legs (the farmer, the ten peasants)
+                     anyone on two legs (the farmer, the twenty peasants)
 js/wagon.js          moves both through the world; driving and wandering
 ```
 
@@ -314,8 +314,31 @@ clenched: the walker shows the fist and hides the open hand. The farmer uses the
 (`Game.walker.state/step/legs/cloth`) and adds his hoeing on top.
 js/people.js moves any rig with a `def.walker`; a rig with a
 `labAct` (the farmer) also stops to work now and then.
-The villagers' carrying variants (`peasant1-bag` ... `peasant5-bag`,
-`peasant6-basket` ... `peasant10-basket`, js/models/peasant.js) are
+The twenty villagers (`PEASANTS`, js/models/peasant.js; grown men and
+women, all of them: there are no children in this game) differ in body, face
+and walk before clothes: `girth`, `torso(rings)` and `face(rings)` change
+the shape without adding to it, `brows`, `smile`, `nose` and `ears` the
+features, and `gait(parts, state, weights)` is their own bearing, added
+after the idle and before what they carry. Keep them low: about 1100
+triangles each, 1400 with a basket or sack. Hair in the face (`tufts`),
+flushed cheeks, tired eyes (`look`), the hair of a beard and most of a basket's load are painted, and what is never seen
+(legs in a skirt to the ground, a head's back under a veil) isn't built.
+
+Hair loose down the back (`mane`, Barbel) is a part of its own, hung on
+the head but turned back against it in `poseOf`: she looks round, and it
+stays on her back instead of cutting through her shoulder. `skirt(rings)`
+shapes a woman's skirt as `torso` does her body, `basketOut` (metres)
+holds the basket clear of a wide one, `hat` makes the straw hat one of felt.
+
+A beard is never a piece put on the chin: it always shows. With `beardTo`
+(`beardedHead`) the jaw's own corners are drawn out and hung down, so the
+beard is the same surface as the cheeks, and one hair pattern
+(`beardHair`) is painted across both, from a ragged edge on the cheek to
+the end.
+
+The villagers' carrying variants (js/models/peasant.js: `-bag` for the
+men, `peasant1` to `5` and `11` to `15`; `-basket` for the women,
+`peasant6` to `10` and `16` to `20`) are
 separate rigs on the same motion, with one more part hung on the torso:
 
 - **`sack`** (men): over the right shoulder, its weight on the back, the
